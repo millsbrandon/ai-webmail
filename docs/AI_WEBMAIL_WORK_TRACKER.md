@@ -662,3 +662,20 @@ It does not exit the physical-device authentication or public release gates.
   for complete wizard and release acceptance.
 - Documentation-only checkpoint. Reviewed the diff, passed whitespace
   checks and scanned staged changes and Git history for secrets.
+
+## W39 — Owner-requested public test preview
+
+D030. The owner explicitly requested the existing hostname serve the app for
+normal browser testing. Published application 127f6fa behind the existing
+TLS proxy and changed APP_ORIGIN to the final HTTPS origin. Preserved the
+previous proxy and environment configuration for rollback. Database and
+application listeners remain on loopback. Public login returned 200 and
+health returned ok. An invitation was prepared for the owned test mailbox.
+No existing mail was imported. FreeScout background services still need
+deliberate reconciliation before any live app worker is enabled.
+
+This is a public test preview. Sending, durable provider integration,
+attachments and physical passkey acceptance remain unfinished. It does
+not meet full product acceptance and must not be represented as a complete
+production release. The owner invitation expires after 24 hours.
+Documentation diff and staged secret checks passed.
