@@ -343,3 +343,17 @@ The test table stores the current content, author, latest editor, version
 and time. The version is a concurrency check, not a revision history.
 The sample file is a boolean fixture. Real attachment bytes, provider
 draft synchronization and sending are outside this checkpoint.
+
+## W13 transport tests
+
+Run `npm run test:integration -w @ai-webmail/worker` with OpenSSL on PATH.
+The test starts loopback IMAP and SMTP fixtures with a temporary self-signed
+certificate explicitly trusted by the test client only. TLS remains mandatory.
+The fixture permits mailbox discovery and checks for unexpected outbound
+commands. Negative cases cover an untrusted IMAP certificate and refused
+SMTP STARTTLS.
+
+The adapter uses a fixed [DreamHost profile](https://help.dreamhost.com/hc/en-us/articles/214918038-Email-client-configuration-overview)
+with IMAP over TLS on 993 and required STARTTLS on 587. Public provider hostnames
+are static. No dashboard input can choose a host. Nothing calls the adapter
+from the scheduler or accepts real credentials through the application.

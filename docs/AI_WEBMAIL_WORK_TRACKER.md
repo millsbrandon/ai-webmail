@@ -502,3 +502,29 @@ blocked for persistence and provider work. Only W19 is active.
   W20 local attribution and assignment can be reviewed independently.
   Roll back by reverting the application changes and retaining the unused
   table and migration metadata. No production database was changed.
+
+## W13 transport preparation — 26 December 2026 UTC
+
+D024. Following the owner's deployment request, Codex resumes the first
+unresolved provider prerequisite, W13 (A05), from verified W19 `63f3730`.
+Build and test the worker transport against local TLS fixtures only.
+Require explicit operator-selected settings and verified TLS. No change to
+the live-connection gate, no SMTP envelope, no credentials in Git and no
+production service switch. W19 and later feature work remain blocked while
+this task is active. Branch `feat/W13-mail-transport`.
+
+- W13 technical review by Codex. Added a worker transport module, isolated
+  protocol tests, pinned dependencies, updated inventory and developer notes.
+  A05 remains blocked for real provider proof, secret storage and W10/W04.
+  No production worker call site or provisioning was enabled.
+- Node 24.24.0, npm 11.16.0, local PostgreSQL 18.6. Passed
+  `npm ci --ignore-scripts`, `npm audit` (0), `npm run lint`,
+  `npm run typecheck`, `npm run test:unit` (47),
+  `npm run test:integration` (37), `npm run test:e2e` (19),
+  `npm run worker:build`, `npm run build`, `git diff --check`,
+  `git diff --cached --check`, `gitleaks git --no-banner --redact --log-opts='--all'`
+  and `gitleaks protect --staged --no-banner --redact`. The negative TLS
+  test allows a delayed QUIT from the preceding SMTP verification.
+- No actual message was sent or downloaded. Revert this checkpoint and
+  reinstall the prior lockfile to roll back. See stacked PR for verified SHA.
+  W15 read-only ingestion can be exercised with these local fixtures.
