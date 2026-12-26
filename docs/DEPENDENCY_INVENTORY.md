@@ -78,3 +78,11 @@ typecheck, unit/integration/end-to-end tests, web build, and worker build pass
 locally on Node.js 24.21.0. Auth integration/browser tests use only synthetic
 users and `webmail_test`; see the W09 tracker record for local validation
 evidence and current checkpoint state.
+
+### W18 lockfile review, 26 December 2026 UTC
+
+The initial audit flagged transitive cross-spawn 7.0.6 and semver 7.8.5.
+`npm audit fix --package-lock-only --ignore-scripts` selected cross-spawn
+7.1.2 (MIT) and semver 7.8.6 (ISC) within existing ranges. No direct pins
+changed. A clean install with scripts disabled and a new audit reported zero
+known vulnerabilities.

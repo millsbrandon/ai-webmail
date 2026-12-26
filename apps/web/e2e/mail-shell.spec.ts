@@ -183,3 +183,52 @@ test("supports keyboard navigation and a focus-managed mailbox drawer", async ({
 		page.getByRole("button", { name: "Open mailbox navigation" }),
 	).toBeFocused();
 });
+
+test("combines search, shared labels and personal read markers", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/mail/demo/inbox");
+	const search = page.getByRole("searchbox");
+	await search.fill("Morgan");
+	await search.fill("RILEY replacement");
+	const links = page.getByRole("link", { name: /Open thread:/ });
+	await expect(links).toHaveCount(1);
+	await links.first().click();
+	await page.getByRole("button", { name: "Mark read", exact: true }).click();
+	await page.getByLabel("Change shared label").selectOption("Follow up");
+	await page.getByLabel("Filter by label").selectOption("Follow up");
+	await page.getByRole("button", { name: "Unread", exact: true }).click();
+	await expect(links).toHaveCount(0);
+	await page.getByLabel("Preview read state for").selectOption("Casey");
+	await expect(links).toHaveCount(1);
+	await expect(links).toContainText("Follow up");
+	await page.getByLabel("Change shared label").selectOption("Follow up");
+	await expect(links).toHaveCount(0);
+	await page.getByRole("button", { name: "Clear filters" }).click();
+	await expect(links).toHaveCount(12);
+	await expect(search).toHaveValue("");
+});
+
+test("moves a conversation on mobile and resets the preview on reload", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 320, height: 740 });
+	await page.goto("/mail/demo/inbox");
+	await page.getByRole("searchbox").fill("delivery");
+	const thread = page.getByRole("link", {
+		name: /Open thread: A quick update/,
+	});
+	await thread.click();
+	await page.getByLabel("Move conversation to folder").selectOption("Archive");
+	await page.screenshot({ path: info.outputPath("moved.png") });
+	await page.getByRole("link", { name: "Back to inbox" }).click();
+	await expect(thread).toHaveCount(0);
+	await page.getByRole("button", { name: "Open mailbox navigation" }).click();
+	await page.getByRole("link", { name: /Archive.*1 unread/ }).click();
+	await expect(page.getByRole("heading", { name: "Archive" })).toBeVisible();
+	await expect(thread).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+	await expect(thread).toBeVisible();
+});

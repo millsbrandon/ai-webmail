@@ -2,39 +2,39 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useRef, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	type Folder,
+	folders,
+	inboxView,
+	isUnread,
+	type Label,
+	labels,
+	type ThreadState,
+} from "../lib/inbox-view";
 import type { DemoThread } from "../lib/mail-demo";
 import { AppIcon } from "./icon";
 
 const inboxHref = "/mail/demo/inbox";
 
-function MailboxNavigation({
-	compact = false,
-	onNavigate,
-}: {
-	compact?: boolean;
-	onNavigate?: () => void;
-}) {
-	return (
-		<nav aria-label="Mailbox navigation" className="mail-navigation">
-			<p className="mail-navigation-label">Example Studio</p>
-			<Link
-				aria-current="page"
-				className="mail-navigation-link"
-				href={inboxHref}
-				onClick={onNavigate}
-			>
-				<AppIcon name="Inbox" />
-				<span>Inbox</span>
-			</Link>
-			{compact ? (
-				<p className="mail-navigation-note">
-					Only this synthetic mailbox is available in the preview.
-				</p>
-			) : null}
-		</nav>
-	);
+const actions = createContext<ReactNode>(null);
+export function ThreadActions() {
+	return <footer className="mail-thread-footer">{useContext(actions)}</footer>;
 }
+
+const folderIcons = {
+	Inbox: "Inbox",
+	Archive: "Archive",
+	Junk: "ShieldAlert",
+	Trash: "Trash2",
+} as const;
 
 export function MailShell({
 	children,
@@ -71,6 +71,143 @@ export function MailShell({
 		}
 	}
 
+	const [member, setMember] = useState("Alex");
+	const [folder, setFolder] = useState<Folder>("Inbox");
+	const [label, setLabel] = useState<Label | "">("");
+	const [query, setQuery] = useState("");
+	const [search, setSearch] = useState("");
+	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [states, setStates] = useState<Record<string, ThreadState>>(() =>
+		Object.fromEntries(
+			threads.map((t) => [
+				t.id,
+				{
+					folder: "Inbox",
+					labels:
+						t.id === "delivery-update"
+							? ["Orders"]
+							: t.id === "account-question"
+								? ["Accounts"]
+								: [],
+					unreadByMember: {},
+				},
+			]),
+		),
+	);
+	useEffect(() => {
+		const timer = setTimeout(() => setSearch(query), 250);
+		return () => clearTimeout(timer);
+	}, [query]);
+	const { results, counts } = inboxView(
+		threads,
+		states,
+		member,
+		folder,
+		label,
+		unreadOnly,
+		search,
+	);
+	const current = threads.find((t) => t.id === selectedThreadId);
+	const state = current && states[current.id];
+	const unread = current && state && isUnread(state, member, current.unread);
+
+	function update(id: string, patch: Partial<ThreadState>) {
+		setStates((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+	}
+
+	function resetFilters() {
+		setQuery("");
+		setSearch("");
+		setLabel("");
+		setUnreadOnly(false);
+	}
+	function navigation() {
+		return (
+			<nav aria-label="Mailbox navigation" className="mail-navigation">
+				<p className="mail-navigation-label">Support</p>
+				{folders.map((item) => (
+					<Link
+						key={item}
+						title={item}
+						aria-current={folder === item ? "page" : undefined}
+						className="mail-navigation-link"
+						href={inboxHref}
+						onClick={() => {
+							setFolder(item);
+							resetFilters();
+							closeDrawer();
+						}}
+					>
+						<AppIcon name={folderIcons[item]} />
+						<span>{item}</span>
+						<span className="mail-badge">{counts[item]} unread</span>
+					</Link>
+				))}
+			</nav>
+		);
+	}
+	function searchBox() {
+		return (
+			<label className="mail-search">
+				<AppIcon name="Search" size={18} />
+				<span className="visually-hidden">Search Support {folder}</span>
+				<input
+					type="search"
+					maxLength={200}
+					placeholder={`Search Support · ${folder}`}
+					value={query}
+					onChange={(e) => setQuery(e.target.value)}
+				/>
+			</label>
+		);
+	}
+	const controls = current && state && (
+		<div className="mail-tools">
+			<button
+				type="button"
+				onClick={() =>
+					update(current.id, {
+						unreadByMember: { ...state.unreadByMember, [member]: !unread },
+					})
+				}
+			>
+				Mark {unread ? "read" : "unread"}
+			</button>
+			<select
+				aria-label="Move conversation to folder"
+				value={state.folder}
+				onChange={(e) =>
+					update(current.id, { folder: e.target.value as Folder })
+				}
+			>
+				{folders.map((item) => (
+					<option key={item}>{item}</option>
+				))}
+			</select>
+			<select
+				aria-label="Change shared label"
+				value=""
+				onChange={(e) => {
+					const value = e.target.value as Label;
+					if (value)
+						update(current.id, {
+							labels: state.labels.includes(value)
+								? state.labels.filter((l) => l !== value)
+								: [...state.labels, value],
+						});
+				}}
+			>
+				<option value="" disabled>
+					Labels ({state.labels.length})
+				</option>
+				{labels.map((l) => (
+					<option key={l} value={l}>
+						{state.labels.includes(l) ? "Remove" : "Add"} {l}
+					</option>
+				))}
+			</select>
+		</div>
+	);
 	return (
 		<div className="mail-workspace" data-theme={theme}>
 			<a className="skip-link" href="#mail-main">
@@ -89,19 +226,7 @@ export function MailShell({
 					<AppIcon name="Inbox" size={22} />
 					<span>AI Webmail</span>
 				</Link>
-				<label className="mail-search">
-					<AppIcon name="Search" size={18} />
-					<span className="visually-hidden">Search synthetic inbox</span>
-					<input
-						aria-describedby="mail-search-help"
-						disabled
-						placeholder="Search"
-						type="search"
-					/>
-					<span className="visually-hidden" id="mail-search-help">
-						Search is not available in this layout preview.
-					</span>
-				</label>
+				{searchBox()}
 				<div className="mail-header-actions">
 					<span className="mail-sync-status">
 						<span aria-hidden="true" className="mail-status-dot" />
@@ -116,11 +241,11 @@ export function MailShell({
 						<span>Theme</span>
 					</button>
 					<span
-						aria-label="Synthetic demo user"
+						aria-label={`Synthetic demo user: ${member}`}
 						className="mail-profile"
 						role="img"
 					>
-						DE
+						{member[0]}E
 					</span>
 				</div>
 			</header>
@@ -133,7 +258,7 @@ export function MailShell({
 				tabIndex={-1}
 			>
 				<aside className="mail-sidebar">
-					<MailboxNavigation />
+					{navigation()}
 					<p className="mail-sidebar-status">
 						<span aria-hidden="true" className="mail-status-dot" />
 						No provider connected
@@ -144,25 +269,72 @@ export function MailShell({
 					<header className="mail-list-header">
 						<div>
 							<p className="mail-list-context">Support</p>
-							<h1 id="mail-list-title">Inbox</h1>
+							<h1 id="mail-list-title">{folder}</h1>
 						</div>
-						<p className="mail-list-count">
-							{threads.length} <span>conversations</span>
+						<p aria-live="polite" className="mail-list-count">
+							{results.length}{" "}
+							<span>
+								{results.length === 1 ? "conversation" : "conversations"}
+							</span>
 						</p>
 					</header>
-					<p className="mail-demo-notice">
-						Development preview. All people and messages are fictional.
-					</p>
+					<div>
+						<p className="mail-demo-notice">
+							Development preview. All people and messages are fictional.
+						</p>
+						{searchBox()}
+						<div className="mail-tools">
+							<select
+								aria-label="Preview read state for"
+								value={member}
+								onChange={(e) => setMember(e.target.value)}
+							>
+								<option>Alex</option>
+								<option>Casey</option>
+							</select>
+							<select
+								aria-label="Filter by label"
+								value={label}
+								onChange={(e) => setLabel(e.target.value as Label | "")}
+							>
+								<option value="">All labels</option>
+								{labels.map((l) => (
+									<option key={l}>{l}</option>
+								))}
+							</select>
+							<button
+								type="button"
+								aria-pressed={unreadOnly}
+								onClick={() => setUnreadOnly(!unreadOnly)}
+							>
+								Unread
+							</button>
+						</div>
+					</div>
 					<section aria-label="Conversations" className="mail-list-scroll">
+						{results.length === 0 && (
+							<div className="mail-empty">
+								<p>No conversations in this view.</p>
+								{(query || label || unreadOnly) && (
+									<button
+										type="button"
+										className="button button-secondary"
+										onClick={resetFilters}
+									>
+										Clear filters
+									</button>
+								)}
+							</div>
+						)}
 						<ul className="mail-thread-list">
-							{threads.map((thread) => {
+							{results.map((thread) => {
 								const selected = thread.id === selectedThreadId;
 
 								return (
 									<li key={thread.id}>
 										<Link
 											aria-current={selected ? "page" : undefined}
-											aria-label={`Open thread: ${thread.subject} from ${thread.sender}`}
+											aria-label={`Open thread: ${thread.subject} from ${thread.sender}${thread.unread ? ", unread" : ""}${thread.labels.length ? `, ${thread.labels.join(", ")}` : ""}`}
 											className={`mail-thread-link${selected ? " is-selected" : ""}`}
 											href={`${inboxHref}/${thread.id}`}
 											prefetch={false}
@@ -185,6 +357,11 @@ export function MailShell({
 													{thread.preview}
 												</span>
 												<span className="mail-thread-assignee">
+													{thread.labels.map((l) => (
+														<span className="mail-chip" key={l}>
+															{l}
+														</span>
+													))}
 													Assigned to {thread.assignee}
 												</span>
 											</span>
@@ -196,11 +373,17 @@ export function MailShell({
 					</section>
 				</section>
 
-				{children}
+				<actions.Provider value={controls}>{children}</actions.Provider>
 			</main>
 
 			<nav aria-label="Mobile inbox navigation" className="mail-mobile-bar">
-				<Link href={inboxHref}>
+				<Link
+					href={inboxHref}
+					onClick={() => {
+						setFolder("Inbox");
+						resetFilters();
+					}}
+				>
 					<AppIcon name="Inbox" size={18} />
 					<span>Inbox</span>
 				</Link>
@@ -222,7 +405,7 @@ export function MailShell({
 						Close
 					</button>
 				</div>
-				<MailboxNavigation compact onNavigate={closeDrawer} />
+				{navigation()}
 			</dialog>
 		</div>
 	);

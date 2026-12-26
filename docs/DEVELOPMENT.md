@@ -292,3 +292,23 @@ no move hint and stay distinct. Reset/initial suppression takes precedence even
 when a move hint exists. Full W15 still needs a gated provider adapter,
 transactional persistence, concurrency/fencing, restart/cursor and failure
 evidence; fixture success alone does not complete it.
+
+## W18 inbox walkthrough
+
+Open `/mail/demo/inbox` in development. Try searching for `Riley replacement`.
+Search matches every word across the sender, address, subject, preview and
+labels within the current folder. It never searches bodies or internal notes.
+The list shows matching conversations. Folder badges count all unread
+conversations in that folder for the selected fictional reader.
+
+1. Open Riley's thread as Alex. Mark it read and add **Follow up**.
+2. Filter by **Follow up** and **Unread**. Switch to Casey to see the same
+   label and Casey's independent unread marker.
+3. Move the conversation to Archive. On mobile use the menu to open Archive.
+   Move it back to Inbox or reload the page to reset all changes.
+
+Both readers share Support access. The switch only demonstrates read state.
+The demo uses explicit local overrides of the initial unread flag. It never
+writes IMAP flags. Folder moves (even Trash) are reversible in memory.
+The production route is disabled. Before exposing any persisted search,
+reuse W11 membership checks in SQL before fetching rows or computing counts.
