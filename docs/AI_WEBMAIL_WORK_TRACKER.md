@@ -132,11 +132,11 @@ Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate sig
 
 ## G9 — Deployment and cutover
 Entry: G8 owner sign-off; no unapproved package or paid service changes.
-Gate status: NOT STARTED. Reviewer/date: —
+Gate status: Closed for cutover. D027 permits owner-requested archive verification only. G8 acceptance remains open.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W37 | Inspect and archive FreeScout and server config | todo | Checked backup, all related workers/cron/dependencies identified | A12 |
+| W37 | Inspect and archive FreeScout and server config | blocked | D027 preflight verified. Refresh archive and reconcile jobs at actual cutover | A12 |
 | W38 | Stage least-privileged app and dark-launch sync | todo | TLS/private ports/resources, read-only parity and health checks | A04,A11 |
 | W39 | Cut over hostname with rollback ready | todo | nginx test, login, sync, owned-recipient send, pending sends reconciled | A02,A06,A15 |
 | W40 | Verify operations then retire obsolete FreeScout components | todo | Operational report, restore path, no unrelated services removed | A12 |
@@ -589,3 +589,26 @@ W18 is the only active task. The missing provider and release checks stand.
   `gitleaks protect --staged --no-banner --redact`. See stacked PR for
   remote verification. Roll back the web changes and retain the additive
   table. No production database or provider changes. No phase exit.
+
+## W37 — Pre-cutover preservation check, 26 December 2026 UTC
+
+D027. Owner requested server preparation. Codex technical review, A12,
+`docs/W37-archive-verification` from `127f6fa`. Only preservation and
+inspection are covered by this decision. G8 acceptance remains outstanding.
+
+- Inspected systemd services and timers, supervisor definitions, scheduled
+  jobs, web configuration, PHP and database consumers, storage, listeners
+  and certificate renewal. No service retirement or mail migration.
+- Archived application files, configuration and a transactional database
+  dump under administrator-only permissions. Passed `sha256sum -c`,
+  `gzip -t`, `tar -tzf` and a byte comparison of restored configuration.
+  Restored the dump to a separate temporary schema, ran `mysqlcheck` and
+  compared every table's row count. All matched. Removed the test schema.
+- The archive is local to the host. This does not prove independent
+  disaster recovery, an application-level restore or a final frozen backup.
+  Keep the old site serving traffic. Before switchover repeat the inventory,
+  reconcile pending sends and take a final verified archive. Keep evidence
+  and identifiers private. W37 remains blocked at the release gate.
+- Documentation only. Reviewed the diff and ran `git diff --check`,
+  `git diff --cached --check`, `gitleaks protect --staged --no-banner --redact`
+  and `gitleaks git --no-banner --redact --log-opts='--all'`.
