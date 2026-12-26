@@ -101,8 +101,7 @@ synthetic users, but there is no public invitation issuance, production
 provisioning, verified personal recovery address, or source/IP rate limiter.
 W11 adds unprovisioned organization/mailbox memberships and scoped metadata
 reads only. Do not use real user accounts. There are no
-mailbox credentials, mail content, provider synchronization jobs, send routes, or
-external integrations. The public landing page explicitly states that no
+live mailbox credentials, customer messages, live sync jobs or send routes. The public landing page explicitly states that no
 mailbox is connected. Use synthetic data only.
 
 ## Mailbox authorization foundation
@@ -346,7 +345,8 @@ draft synchronization and sending are outside this checkpoint.
 
 ## W13 transport tests
 
-Run `npm run test:integration -w @ai-webmail/worker` with OpenSSL on PATH.
+Run `npm run test:integration -w @ai-webmail/worker` with OpenSSL on PATH
+and DATABASE_URL set for the migrated, isolated development database.
 The test starts loopback IMAP and SMTP fixtures with a temporary self-signed
 certificate explicitly trusted by the test client only. TLS remains mandatory.
 The fixture permits mailbox discovery and checks for unexpected outbound
@@ -357,3 +357,19 @@ The adapter uses a fixed [DreamHost profile](https://help.dreamhost.com/hc/en-us
 with IMAP over TLS on 993 and required STARTTLS on 587. Public provider hostnames
 are static. No dashboard input can choose a host. Nothing calls the adapter
 from the scheduler or accepts real credentials through the application.
+
+## W15 read-only import
+
+Migration 0007 adds folder revisions and a scoped plain-text message cache.
+The worker integration suite runs an encrypted loopback IMAP server and
+opens INBOX with EXAMINE. It reads metadata first and requests only new
+source bytes with BODY.PEEK. No provider flags are written. A complete
+inventory and a matching database revision are required for any cache
+change. Removals affect only the test cache. A UIDVALIDITY reset rebuilds
+the folder in one transaction. No network calls hold database locks.
+
+The fixture path is intentionally small. It rejects inventories above 500
+messages, more than 100 new messages, sources above 2 MiB or more than
+8 MiB of new data per run. It stops the batch rather than treating incomplete
+results as deletion evidence. Only plain text, metadata and attachment
+counts are retained. There is no background live sync or outbound action.

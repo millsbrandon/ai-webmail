@@ -54,13 +54,13 @@ Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate sig
 
 ## G3 — Mail storage and code-only sync
 Entry: G2 security gate reviewed before real mailbox connection.
-Gate status: BLOCKED FOR PROVIDER WORK under D016–D020. Reviewer/date: Copilot technical gate review, 11 November 2026. W13 still requires the unresolved G2 security evidence and complete W04 configuration. Independent W14 synthetic queue work is verified under D017; W13's disconnected preview is verified under D018, without provider access. W15's pure fixture metadata planner is verified under D019. W16's bounded parser, threading and download-policy helpers are verified under D020, without persistence, routes or provider access. No real mailbox connection has started. W15/W16 provider import/storage work has not started.
+Gate status: BLOCKED FOR PROVIDER WORK under D016–D020. Reviewer/date: Copilot technical gate review, 11 November 2026. W13 still requires the unresolved G2 security evidence and complete W04 configuration. Independent W14 synthetic queue work is verified under D017; W13's disconnected preview is verified under D018, without provider access. W15's pure fixture metadata planner is verified under D019. W16's bounded parser, threading and download-policy helpers are verified under D020, without persistence, routes or provider access. No real mailbox connection has started. D025 adds persistence for isolated read-only test imports. Live provider work remains blocked.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W13 | Build mailbox connection wizard and folder mapping | blocked | Offline owner-only mapping preview under D018; full connection/TLS/credential acceptance still blocked by G2/W10 and W04 | A05 |
+| W13 | Build mailbox connection wizard and folder mapping | blocked | Offline mapping under D018 and isolated TLS proof under D024. Real credential and provider acceptance blocked by G2/W10 and W04 | A05 |
 | W14 | Implement durable queue/scheduler and leases | done | 120 empty cycles, restarts, retries and no AI requests; synthetic-only independent work under D017 | A04 |
-| W15 | Implement incremental import and reconciliation | blocked | D019 fixture-only metadata planner verified; full provider/persistence work blocked on W13. UID reset, moves, duplicate/missing IDs and historical suppression required | A05,A15 |
+| W15 | Implement incremental import and reconciliation | blocked | D019 and D025 verify local IMAP import and PostgreSQL persistence. Live provider work blocked on W13. UID reset, moves, duplicate/missing IDs and historical suppression required | A05,A15 |
 | W16 | Implement MIME/thread/attachment storage | blocked | D020 verifies bounded synthetic parser/threading/download helpers only; durable scoped storage and routes are blocked pending G2/W13 provider gates | A01,A05 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -528,3 +528,34 @@ this task is active. Branch `feat/W13-mail-transport`.
 - No actual message was sent or downloaded. Revert this checkpoint and
   reinstall the prior lockfile to roll back. See stacked PR for verified SHA.
   W15 read-only ingestion can be exercised with these local fixtures.
+
+## W15 — Read-only test inbox import, 26 December 2026 UTC
+
+D025. Codex technical review for A05/A15. From verified W13 transport
+checkpoint `af3f55a`, branch `feat/W15-inbox-import`. W13 remains blocked
+for live operation. Use its local TLS fixture, the D019 reconciliation
+planner and D020 parser to test durable, scoped import into webmail_test.
+Check repeat sync, history, flag changes, partial reads, resets, removals
+and stale concurrent jobs. No live connection, send action or automated
+processing of imported data. W15 is the sole active implementation task.
+
+- Review by Codex. W13 [push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/51905698502)
+  and [PR CI](https://github.com/millsbrandon/ai-webmail/actions/runs/51905726904)
+  passed. W15 now has scoped folder and message tables (migration 0007),
+  a transactional domain importer, a read-only worker reader and an
+  end-to-end TLS/DB fixture in `apps/worker/src/transport.integration.test.ts`.
+  W15 remains blocked for live provider parity, multi-folder operations
+  and large inbox paging. W16 still requires thread and attachment storage.
+- Node 24.24.0, npm 11.16.0 and PostgreSQL 18.6. Passed
+  `npm run db:migrate:test`, `npm run test:integration -w @ai-webmail/worker`,
+  `npm run typecheck`, `npm run test:unit` (47), `npm run test:integration`
+  (38), `npm run worker:build`, `npm run build` and `npm run test:e2e` (19).
+  `npm run lint` passed after reformatting the insert. Verified that
+  wrong-tenant reads, partial response, stale revision and missing body
+  fail without publishing a partial cache. Flag-only updates avoided
+  a second source download. UID reset and empty inbox reconciliation passed.
+- Checked `git diff --check`, `git diff --cached --check`,
+  `gitleaks git --no-banner --redact --log-opts='--all'` and
+  `gitleaks protect --staged --no-banner --redact`. See W15 stacked PR for
+  remote verification. Roll back the reader and importer while retaining
+  the additive migration and data. No production schema change.

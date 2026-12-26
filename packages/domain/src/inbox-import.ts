@@ -1,0 +1,163 @@
+import type { WebmailDatabase } from "@ai-webmail/db/client";
+import { mailboxes, mailFolders, mailMessages } from "@ai-webmail/db/schema";
+import { and, eq } from "drizzle-orm";
+import {
+	type FolderInventory,
+	type ImportReason,
+	type MailboxScope,
+	planMailboxReconciliation,
+	type StoredFolder,
+} from "./mail-reconciliation";
+
+export type TextContent = Pick<
+	typeof mailMessages.$inferInsert,
+	"sender" | "subject" | "receivedAt" | "body" | "attachmentCount" | "truncated"
+>;
+export type ImportBatch = {
+	inventory: FolderInventory;
+	content: Map<number, TextContent>;
+};
+
+// Only the worker can call this boundary. Do not take a provider address
+// from a request. Check the binding both before I/O and inside the commit.
+export async function importInbox(
+	db: WebmailDatabase,
+	scope: MailboxScope,
+	address: string,
+	read: (previous: StoredFolder | undefined) => Promise<ImportBatch>,
+) {
+	const binding = and(
+		eq(mailboxes.organizationId, scope.organizationId),
+		eq(mailboxes.id, scope.mailboxId),
+		eq(mailboxes.address, address),
+		eq(mailboxes.status, "active"),
+	);
+	const folderKey = and(
+		eq(mailFolders.organizationId, scope.organizationId),
+		eq(mailFolders.mailboxId, scope.mailboxId),
+		eq(mailFolders.path, "INBOX"),
+	);
+	const messageKey = and(
+		eq(mailMessages.organizationId, scope.organizationId),
+		eq(mailMessages.mailboxId, scope.mailboxId),
+		eq(mailMessages.path, "INBOX"),
+	);
+	const { revision, previous } = await db.transaction(
+		async (tx) => {
+			const [bound] = await tx
+				.select({ id: mailboxes.id })
+				.from(mailboxes)
+				.where(binding);
+			if (!bound) throw new Error("Mailbox unavailable");
+			const [folder] = await tx.select().from(mailFolders).where(folderKey);
+			if (!folder) return { revision: 0, previous: undefined };
+			const rows = await tx
+				.select({
+					uid: mailMessages.uid,
+					messageId: mailMessages.messageId,
+					size: mailMessages.size,
+					contentHash: mailMessages.contentHash,
+					flags: mailMessages.flags,
+					importReason: mailMessages.importReason,
+				})
+				.from(mailMessages)
+				.where(messageKey)
+				.limit(501);
+			if (rows.length > 500) throw new Error("Inventory limit exceeded");
+			const previous: StoredFolder = {
+				path: folder.path,
+				uidValidity: folder.uidValidity,
+				uidNext: folder.uidNext,
+				messages: rows.map((r) => ({
+					...r,
+					importReason: r.importReason as ImportReason,
+				})),
+			};
+			return { revision: folder.revision, previous };
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+	const { inventory, content } = await read(previous);
+	if (inventory.path !== "INBOX" || inventory.messages.length > 500)
+		throw new Error("Unexpected inventory");
+	const plan = planMailboxReconciliation(
+		scope,
+		previous ? { ...scope, folders: [previous] } : null,
+		[inventory],
+	);
+	const next = plan.snapshot.folders[0];
+	const metadata = new Map(next.messages.map((m) => [m.uid, m]));
+	await db.transaction(async (tx) => {
+		const [bound] = await tx
+			.select({ id: mailboxes.id })
+			.from(mailboxes)
+			.where(binding)
+			.for("update");
+		if (!bound) throw new Error("Mailbox unavailable");
+		const [current] = await tx
+			.select({ revision: mailFolders.revision })
+			.from(mailFolders)
+			.where(folderKey);
+		if ((current?.revision ?? 0) !== revision)
+			throw new Error("Stale inbox revision");
+		const cursor = {
+			uidValidity: next.uidValidity,
+			uidNext: next.uidNext,
+			revision: revision + 1,
+			lastSuccess: new Date(),
+		};
+		if (current) await tx.update(mailFolders).set(cursor).where(folderKey);
+		else
+			await tx
+				.insert(mailFolders)
+				.values({ ...scope, path: "INBOX", ...cursor });
+		for (const ref of plan.removed)
+			await tx
+				.delete(mailMessages)
+				.where(
+					and(
+						messageKey,
+						eq(mailMessages.uidValidity, ref.uidValidity),
+						eq(mailMessages.uid, ref.uid),
+					),
+				);
+		for (const ref of plan.updated) {
+			const m = metadata.get(ref.uid);
+			if (!m) throw new Error("Missing update");
+			await tx
+				.update(mailMessages)
+				.set({ flags: [...m.flags] })
+				.where(
+					and(
+						messageKey,
+						eq(mailMessages.uidValidity, ref.uidValidity),
+						eq(mailMessages.uid, ref.uid),
+					),
+				);
+		}
+		for (const ref of plan.inserted) {
+			const m = metadata.get(ref.uid);
+			const text = content.get(ref.uid);
+			if (!m?.contentHash || !text) throw new Error("Incomplete message batch");
+			await tx.insert(mailMessages).values({
+				...text,
+				organizationId: scope.organizationId,
+				mailboxId: scope.mailboxId,
+				path: "INBOX",
+				uidValidity: ref.uidValidity,
+				uid: ref.uid,
+				size: m.size,
+				flags: [...m.flags],
+				importReason: m.importReason,
+				messageId: m.messageId,
+				contentHash: m.contentHash,
+			});
+		}
+	});
+	return {
+		inserted: plan.inserted.length,
+		updated: plan.updated.length,
+		removed: plan.removed.length,
+		revision: revision + 1,
+	};
+}

@@ -11,6 +11,9 @@ import {
 	createServer as secureServer,
 	TLSSocket,
 } from "node:tls";
+import { createDatabase } from "@ai-webmail/db/client";
+import { importInbox } from "@ai-webmail/domain/inbox-import";
+import { syncTestInbox } from "./read-inbox";
 import { verifyMailbox } from "./transport";
 
 const dir = mkdtempSync(join(tmpdir(), "mail-fixture-"));
@@ -20,6 +23,13 @@ const servers: Server[] = [];
 const sockets = new Set<Socket>();
 let fixture: { imapPort: number; smtpPort: number; ca: Buffer };
 let refuseTls = false;
+let exists = 1;
+let validity = 42;
+let seen = false;
+let partial = false;
+let downloads = 0;
+const raw =
+	"From: Fictional <sender@example.test>\r\nTo: fixture@example.test\r\nSubject: Test update\r\nMessage-ID: <one@example.test>\r\n\r\nA fictional message.\r\n";
 function lines(socket: Socket, handle: (line: string) => void) {
 	let buffer = "";
 	socket.on("error", () => {});
@@ -93,6 +103,23 @@ before(async () => {
 							s.write(
 								`* LIST (${name === "Shared" ? "\\Noselect" : ""}) "/" "${name}"\r\n`,
 							);
+				} else if (verb === "EXAMINE") {
+					s.write(
+						`* FLAGS (\\Seen)\r\n* ${exists} EXISTS\r\n* OK [UIDVALIDITY ${validity}] valid\r\n* OK [UIDNEXT 2] next\r\n${tag} OK [READ-ONLY] open\r\n`,
+					);
+					return;
+				} else if (verb === "FETCH") {
+					if (!partial)
+						s.write(
+							`* 1 FETCH (UID 1 FLAGS (${seen ? "\\Seen" : ""}) RFC822.SIZE ${raw.length} INTERNALDATE "01-Jan-2025 12:00:00 +0000")\r\n`,
+						);
+				} else if (
+					verb === "UID" &&
+					line.includes(" FETCH ") &&
+					line.includes("BODY.PEEK[]")
+				) {
+					downloads++;
+					s.write(`* 1 FETCH (UID 1 BODY[]<0> {${raw.length}}\r\n${raw})\r\n`);
 				} else if (!["LSUB", "LOGIN", "LOGOUT"].includes(verb)) {
 					s.write(`${tag} BAD unexpected\r\n`);
 					return;
@@ -170,4 +197,98 @@ test("rejects untrusted TLS and refused STARTTLS before submitting credentials",
 	);
 	assert.ok(commands.includes("STARTTLS"));
 	assert.ok(!commands.includes("AUTH"));
+});
+
+test("read-only TLS import stores text once and atomically reconciles changes", async () => {
+	if (!process.env.DATABASE_URL) throw new Error("Isolated database required");
+	const url = new URL(process.env.DATABASE_URL);
+	url.pathname = "/webmail_test";
+	const { db, pool } = createDatabase(url.href);
+	const organizationId = randomUUID(),
+		mailboxId = randomUUID();
+	const scope = { organizationId, mailboxId };
+	const run = () => syncTestInbox(db, scope, auth, fixture);
+	const stored = async () =>
+		(
+			await pool.query(
+				"select subject,body,flags,import_reason from app.mail_messages where mailbox_id=$1",
+				[mailboxId],
+			)
+		).rows;
+	try {
+		await pool.query(
+			"insert into app.organizations(id,name) values($1,'Test import')",
+			[organizationId],
+		);
+		await pool.query(
+			"insert into app.mailboxes(id,organization_id,address,display_name) values($1,$2,$3,'Test mailbox')",
+			[mailboxId, organizationId, auth.user],
+		);
+		await assert.rejects(
+			syncTestInbox(
+				db,
+				{ organizationId: randomUUID(), mailboxId },
+				auth,
+				fixture,
+			),
+			/Mailbox unavailable/,
+		);
+		commands.length = 0;
+		assert.equal((await run()).inserted, 1);
+		assert.equal(downloads, 1);
+		assert.ok(commands.includes("EXAMINE"));
+		assert.equal(commands.includes("SELECT"), false);
+		const first = await stored();
+		assert.equal(first[0].import_reason, "initial_history");
+		assert.equal(first[0].subject, "Test update");
+		assert.match(first[0].body, /fictional message/);
+		seen = true;
+		assert.equal((await run()).updated, 1);
+		assert.deepEqual((await stored())[0].flags, ["\\seen"]);
+		assert.equal(downloads, 1);
+		partial = true;
+		await assert.rejects(run(), /Mailbox operation failed/);
+		assert.equal((await stored()).length, 1);
+		partial = false;
+		validity++;
+		const reset = await run();
+		assert.deepEqual(reset, {
+			revision: 3,
+			inserted: 1,
+			removed: 1,
+			updated: 0,
+		});
+		assert.equal((await stored())[0].import_reason, "uid_reset");
+		assert.equal(downloads, 2);
+		await assert.rejects(
+			importInbox(db, scope, auth.user, async (previous) => {
+				assert.ok(previous);
+				await run();
+				return {
+					inventory: { ...previous, complete: true },
+					content: new Map(),
+				};
+			}),
+			/Stale inbox revision/,
+		);
+		await assert.rejects(
+			importInbox(db, scope, auth.user, async (previous) => {
+				assert.ok(previous);
+				return {
+					inventory: { ...previous, uidValidity: 777, complete: true },
+					content: new Map(),
+				};
+			}),
+			/Incomplete message batch/,
+		);
+		assert.equal((await stored()).length, 1);
+		exists = 0;
+		assert.equal((await run()).removed, 1);
+		assert.equal((await stored()).length, 0);
+	} finally {
+		await pool.query("delete from app.organizations where id=$1", [
+			organizationId,
+		]);
+		await pool.end();
+	}
 });

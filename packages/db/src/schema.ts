@@ -424,3 +424,80 @@ export const drafts = app.table(
 		),
 	],
 );
+
+export const mailFolders = app.table(
+	"mail_folders",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		path: text("path").notNull(),
+		uidValidity: bigint("uid_validity", { mode: "number" }).notNull(),
+		uidNext: bigint("uid_next", { mode: "number" }).notNull(),
+		revision: integer("revision").notNull(),
+		lastSuccess: timestamp("last_success", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.organizationId, t.mailboxId, t.path] }),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"folder_cursor_valid",
+			sql`${t.revision}>0 AND ${t.uidValidity} BETWEEN 1 AND 4294967295 AND ${t.uidNext} BETWEEN 1 AND 4294967295`,
+		),
+	],
+);
+
+export const mailMessages = app.table(
+	"mail_messages",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		path: text("path").notNull(),
+		uidValidity: bigint("uid_validity", { mode: "number" }).notNull(),
+		uid: bigint("uid", { mode: "number" }).notNull(),
+		messageId: text("message_id"),
+		contentHash: text("content_hash").notNull(),
+		size: integer("size").notNull(),
+		flags: jsonb("flags").$type<string[]>().notNull(),
+		importReason: text("import_reason").notNull(),
+		subject: text("subject").notNull(),
+		sender: text("sender").notNull(),
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+		body: text("body").notNull(),
+		truncated: boolean("truncated").notNull(),
+		attachmentCount: integer("attachment_count").notNull(),
+	},
+	(t) => [
+		unique("message_provider_key").on(
+			t.organizationId,
+			t.mailboxId,
+			t.path,
+			t.uidValidity,
+			t.uid,
+		),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.path],
+			foreignColumns: [
+				mailFolders.organizationId,
+				mailFolders.mailboxId,
+				mailFolders.path,
+			],
+		}).onDelete("cascade"),
+		index("messages_list").on(
+			t.organizationId,
+			t.mailboxId,
+			t.path,
+			t.receivedAt,
+			t.id,
+		),
+		check(
+			"message_uid_valid",
+			sql`${t.uid} BETWEEN 1 AND 4294967295 AND ${t.uidValidity} BETWEEN 1 AND 4294967295`,
+		),
+	],
+);
