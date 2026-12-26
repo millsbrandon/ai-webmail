@@ -24,7 +24,7 @@ test("session settings revoke individual and other sessions while preserving thi
 	url.pathname = "/webmail_test";
 	const database = createDatabase(url.toString());
 	const email = `w12-browser-${randomUUID()}@example.test`;
-	const password = "a synthetic session browser password";
+	const password = "a synthetic session browser password1!";
 	let userId: string | undefined;
 	try {
 		const invitation = await createInvitation(database.db, email, null);

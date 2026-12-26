@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import argon2 from "argon2";
 
 export const passwordPolicy = {
-	minimumCharacters: 15,
+	minimumCharacters: 8,
 	maximumCharacters: 128,
 	maximumBytes: 1024,
 } as const;
@@ -38,6 +38,9 @@ export function validatePassword(password: string) {
 		characters >= passwordPolicy.minimumCharacters &&
 		characters <= passwordPolicy.maximumCharacters &&
 		bytes <= passwordPolicy.maximumBytes &&
+		/[A-Za-z]/.test(password) &&
+		/[0-9]/.test(password) &&
+		/[^A-Za-z0-9\s]/.test(password) &&
 		!commonPasswords.has(password.toLowerCase())
 	);
 }

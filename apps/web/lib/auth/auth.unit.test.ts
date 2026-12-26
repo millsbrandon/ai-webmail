@@ -15,16 +15,21 @@ import {
 } from "./password";
 import { readBoundedJsonBody } from "./request-body";
 
-test("password policy accepts 15–128 Unicode characters within byte limits", async () => {
+test("password policy requires 8–128 characters with a letter, number and symbol", async () => {
 	assert.equal(validatePassword("12345678901234"), false);
-	assert.equal(validatePassword("open-source-passphrase"), true);
+	assert.equal(validatePassword("open-source-passphrase"), false);
 	assert.equal(validatePassword("123456789012345"), false);
 	assert.equal(validatePassword("PasswordPassword"), false);
 	assert.equal(validatePassword("a".repeat(129)), false);
-	assert.equal(validatePassword("😀".repeat(128)), true);
+	assert.equal(validatePassword("😀".repeat(128)), false);
 	assert.equal(passwordPolicy.maximumBytes, 1024);
 
-	const password = "correct horse battery staple";
+	assert.equal(validatePassword("Abcd1!x"), false);
+	assert.equal(validatePassword("Abcd1!xy"), true);
+	assert.equal(validatePassword("Abcdef1 "), false);
+	assert.equal(validatePassword("Abcdefg!"), false);
+	assert.equal(validatePassword("1234567!"), false);
+	const password = "correct horse battery staple1!";
 	const encoded = await hashPassword(password);
 	assert.match(encoded, /^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
 	assert.equal(await verifyPassword(password, encoded), true);
