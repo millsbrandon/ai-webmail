@@ -1,0 +1,133 @@
+import type { WebmailDatabase } from "@ai-webmail/db/client";
+import {
+	mailMessages as messages,
+	organizationMemberships,
+	readMarks,
+} from "@ai-webmail/db/schema";
+import {
+	getAccessibleMailbox,
+	listAccessibleMailboxes,
+	type MailboxActor,
+} from "@ai-webmail/domain/mailbox-access";
+import { and, desc, eq, sql } from "drizzle-orm";
+
+export async function inboxCatalog(db: WebmailDatabase, userId: string) {
+	const orgs = await db
+		.select({ organizationId: organizationMemberships.organizationId })
+		.from(organizationMemberships)
+		.where(eq(organizationMemberships.userId, userId));
+	const result = [];
+	for (const { organizationId } of orgs) {
+		for (const { id, address } of await listAccessibleMailboxes(db, {
+			organizationId,
+			userId,
+		}))
+			result.push({ id, organizationId, address });
+	}
+	return result;
+}
+
+type Query =
+	| { kind: "list"; query: string; unreadOnly: boolean; offset: number }
+	| { kind: "detail"; id: string }
+	| { kind: "mark"; id: string; unread: boolean };
+export function queryInbox(
+	db: WebmailDatabase,
+	actor: MailboxActor,
+	mailboxId: string,
+	query: Query,
+) {
+	return db.transaction(
+		async (tx) => {
+			const mailbox = await getAccessibleMailbox(
+				tx,
+				actor,
+				mailboxId,
+				"read",
+				true,
+			);
+			if (!mailbox) return null;
+			const scope = and(
+				eq(messages.organizationId, actor.organizationId),
+				eq(messages.mailboxId, mailboxId),
+				eq(messages.path, "INBOX"),
+			);
+			const personal = and(
+				eq(readMarks.userId, actor.userId),
+				eq(readMarks.messageId, messages.id),
+			);
+			const unread = sql<boolean>`coalesce(${readMarks.unread},not (${messages.flags} ? ${"\\seen"}))`;
+			const fields = {
+				id: messages.id,
+				sender: messages.sender,
+				subject: messages.subject,
+				receivedAt: messages.receivedAt,
+				attachmentCount: messages.attachmentCount,
+				unread,
+			};
+			if (query.kind === "mark") {
+				const [row] = await tx
+					.select({ id: messages.id })
+					.from(messages)
+					.where(and(scope, eq(messages.id, query.id)))
+					.for("share");
+				if (!row) return null;
+				await tx
+					.insert(readMarks)
+					.values({
+						userId: actor.userId,
+						messageId: row.id,
+						unread: query.unread,
+					})
+					.onConflictDoUpdate({
+						target: [readMarks.messageId, readMarks.userId],
+						set: { unread: query.unread },
+					});
+				return { unread: query.unread };
+			}
+			if (query.kind === "detail") {
+				const [message] = await tx
+					.select({
+						...fields,
+						body: messages.body,
+						truncated: messages.truncated,
+					})
+					.from(messages)
+					.leftJoin(readMarks, personal)
+					.where(and(scope, eq(messages.id, query.id)));
+				return message ? { message } : null;
+			}
+			const terms = query.query
+				.toLowerCase()
+				.trim()
+				.split(/\s+/)
+				.filter(Boolean);
+			const filter = and(
+				scope,
+				query.unreadOnly ? unread : undefined,
+				...terms.map(
+					(term) =>
+						sql`strpos(lower(concat_ws(' ',${messages.sender},${messages.subject},${messages.body})),${term})>0`,
+				),
+			);
+			const [counts] = await tx
+				.select({
+					total: sql<number>`count(*)::int`,
+					unread: sql<number>`(count(*) filter(where ${unread}))::int`,
+				})
+				.from(messages)
+				.leftJoin(readMarks, personal)
+				.where(filter);
+			const rows = await tx
+				.select(fields)
+				.from(messages)
+				.leftJoin(readMarks, personal)
+				.where(filter)
+				.orderBy(desc(messages.receivedAt), desc(messages.id))
+				.offset(query.offset)
+				.limit(50);
+			return { rows, counts };
+		},
+		{ isolationLevel: "repeatable read" },
+	);
+}

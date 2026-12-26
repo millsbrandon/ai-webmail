@@ -501,3 +501,17 @@ export const mailMessages = app.table(
 		),
 	],
 );
+
+export const readMarks = app.table(
+	"read_marks",
+	{
+		messageId: uuid("message_id")
+			.notNull()
+			.references(() => mailMessages.id, { onDelete: "cascade" }),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		unread: boolean("unread").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+);

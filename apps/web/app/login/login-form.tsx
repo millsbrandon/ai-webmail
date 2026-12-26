@@ -262,7 +262,9 @@ export function LoginForm() {
 		return (
 			<div aria-live="polite" className="auth-success">
 				<p>Signed in as {state.user.displayName}.</p>
-				<p>Mailbox access has not been configured.</p>
+				<a className="button button-primary" href="/inbox">
+					Open inbox
+				</a>
 				<Link href="/mailbox-setup">
 					Preview synthetic mailbox setup (owners only)
 				</Link>
