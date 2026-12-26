@@ -4,7 +4,7 @@ Version 1.0 • 7 October 2026
 Companion: AI_WEBMAIL_DESIGN_PLAYBOOK.md. Product: standalone open-source codebase; NO OpenClaw runtime.
 
 ## Current truth
-Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. D024–D026 add loopback mail transport tests, a bounded test importer and a signed-in inbox for the test cache alongside the D022 preview. W19 has a disconnected composer and authenticated synthetic PostgreSQL drafts under D023. Production authentication/provisioning and all external integrations remain disabled.
+Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. D024–D026 add loopback mail transport tests, a bounded test importer and a signed-in inbox for the test cache alongside the D022 preview. W19 has a disconnected composer and authenticated synthetic PostgreSQL drafts under D023. D028 verified private staging with a temporary synthetic user. Production provisioning and all external integrations remain disabled.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -132,12 +132,12 @@ Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate sig
 
 ## G9 — Deployment and cutover
 Entry: G8 owner sign-off; no unapproved package or paid service changes.
-Gate status: Closed for cutover. D027 permits owner-requested archive verification only. G8 acceptance remains open.
+Gate status: Closed for cutover. D027–D028 cover preservation and isolated staging. G8 acceptance remains open.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W37 | Inspect and archive FreeScout and server config | blocked | D027 preflight verified. Refresh archive and reconcile jobs at actual cutover | A12 |
-| W38 | Stage least-privileged app and dark-launch sync | todo | TLS/private ports/resources, read-only parity and health checks | A04,A11 |
+| W38 | Stage least-privileged app and dark-launch sync | blocked | D028 private HTTPS and synthetic login passed. Provider parity, resource testing and acceptance outstanding | A04,A11 |
 | W39 | Cut over hostname with rollback ready | todo | nginx test, login, sync, owned-recipient send, pending sends reconciled | A02,A06,A15 |
 | W40 | Verify operations then retire obsolete FreeScout components | todo | Operational report, restore path, no unrelated services removed | A12 |
 
@@ -610,5 +610,35 @@ inspection are covered by this decision. G8 acceptance remains outstanding.
   reconcile pending sends and take a final verified archive. Keep evidence
   and identifiers private. W37 remains blocked at the release gate.
 - Documentation only. Reviewed the diff and ran `git diff --check`,
+  `git diff --cached --check`, `gitleaks protect --staged --no-banner --redact`
+  and `gitleaks git --no-banner --redact --log-opts='--all'`.
+
+## W38 — Isolated web service, 26 December 2026 UTC
+
+D028. Owner requested deployment. Codex technical review, A04/A11,
+`docs/W38-private-stage` from W37 `1976128`. Verified private staging of
+application `127f6fa` only. No release gate exit, public traffic change,
+mailbox connection, mail worker, AI or outbound delivery.
+
+- Built the checked source archive with Node 24.24.0 and pinned npm
+  11.16.0 using `npm ci --ignore-scripts --no-audit --no-fund` and
+  `npm run build` as a non-login service user. PostgreSQL 16 staging uses
+  separate migration and runtime roles. The CLI attempt did not create
+  tables. Applied all nine journal migrations via Drizzle's node-postgres
+  migrator after checking the database name and role. Confirmed runtime
+  cannot delete audit records. Local development and CI use PostgreSQL 18.
+- Passed `systemd-analyze verify`, `nginx -t`, service health, listener
+  inspection and certificate-verified HTTPS smoke checks. Web, proxy and
+  database listeners are loopback only. Health and login returned 200,
+  anonymous inbox 401 and demo inbox 404. A temporary synthetic user passed
+  CSRF bootstrap, sign-in, empty inbox and logout. Removed that user and
+  confirmed zero users, sessions and connected mailboxes. Temporary
+  deployment access was revoked and rejection verified.
+- Rollback stops and disables only staging, removes its isolated proxy
+  configuration after validation and preserves the database and archive.
+  Prior public site remains active. Renew the private test certificate
+  before expiry. Test restart, sustained load, provider parity, passkeys,
+  outbound safety, restore and owner acceptance before public release.
+- Documentation only. Reviewed changes and passed `git diff --check`,
   `git diff --cached --check`, `gitleaks protect --staged --no-banner --redact`
   and `gitleaks git --no-banner --redact --log-opts='--all'`.
