@@ -1,3 +1,4 @@
+import { readableRows } from "./inbox-view";
 export type DemoMessage = {
 	id: string;
 	kind: "email" | "internal-note";
@@ -161,35 +162,43 @@ export const demoOrganization = {
 	},
 };
 
-export const demoThreads: DemoThread[] = threadSummaries.map(
-	(summary, index) => ({
-		...summary,
-		messages: [
-			{
-				id: `${summary.id}-message`,
-				kind: "email" as const,
-				sender: summary.sender,
-				senderAddress: summary.senderAddress,
-				recipient: `Support team <${demoOrganization.mailbox.address}>`,
-				time: summary.time,
-				body: `Hello Support,\n\n${summary.preview}\n\nThis is fictional content for the local webmail layout preview. Please ignore it as an actual request.\n\nThank you,\n${summary.sender}`,
-			},
-			...(index === 0
-				? [
-						{
-							id: `${summary.id}-note`,
-							kind: "internal-note" as const,
-							sender: "Casey Example",
-							senderAddress: "casey@example.invalid",
-							recipient: "Example Studio team",
-							time: "10:51 AM",
-							body: "Synthetic internal note: the layout preview does not contact a customer or change mailbox data.",
-						},
-					]
-				: []),
-		],
-	}),
-);
+const scope = {
+	organizationId: "studio",
+	mailboxId: demoOrganization.mailbox.id,
+};
+const grants = demoOrganization.members.map((member) => ({
+	...scope,
+	userId: member.email,
+	read: true,
+}));
+const demoThreads = threadSummaries.map((summary, index) => ({
+	...summary,
+	...scope,
+	messages: [
+		{
+			id: `${summary.id}-message`,
+			kind: "email" as const,
+			sender: summary.sender,
+			senderAddress: summary.senderAddress,
+			recipient: `Support team <${demoOrganization.mailbox.address}>`,
+			time: summary.time,
+			body: `Hello Support,\n\n${summary.preview}\n\nThis is fictional content for the local webmail layout preview. Please ignore it as an actual request.\n\nThank you,\n${summary.sender}`,
+		},
+		...(index === 0
+			? [
+					{
+						id: `${summary.id}-note`,
+						kind: "internal-note" as const,
+						sender: "Casey Example",
+						senderAddress: "casey@example.invalid",
+						recipient: "Example Studio team",
+						time: "10:51 AM",
+						body: "Synthetic internal note: the layout preview does not contact a customer or change mailbox data.",
+					},
+				]
+			: []),
+	],
+}));
 
 export function isSyntheticInboxPreviewEnabled(
 	environment = process.env.NODE_ENV,
@@ -197,10 +206,22 @@ export function isSyntheticInboxPreviewEnabled(
 	return environment !== "production";
 }
 
-export function getDemoThread(threadId: string) {
-	return demoThreads.find((thread) => thread.id === threadId);
+// The read-marker switch is not a login. Only send rows common to both members.
+function sharedThreads() {
+	return demoOrganization.members.reduce(
+		(rows, member) =>
+			readableRows(
+				rows,
+				grants,
+				{ organizationId: scope.organizationId, userId: member.email },
+				scope.mailboxId,
+			),
+		demoThreads,
+	);
 }
-
+export function getDemoThread(threadId: string) {
+	return sharedThreads().find((thread) => thread.id === threadId);
+}
 export function getDemoThreadSummaries() {
-	return threadSummaries.map((summary) => ({ ...summary }));
+	return sharedThreads().map(({ messages: _messages, ...summary }) => summary);
 }

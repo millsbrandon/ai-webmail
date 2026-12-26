@@ -26,3 +26,71 @@ test("inbox summaries contain only fictional identities and no message bodies", 
 	);
 	assert.equal("messages" in summaries[0], false);
 });
+
+import { inboxView, readableRows, type ThreadState } from "./inbox-view";
+
+test("scope precedes matching and counts even with overlapping thread IDs", () => {
+	const summary = getDemoThreadSummaries()[0];
+	const actor = { userId: "A", organizationId: "studio" };
+	const grant = { ...actor, mailboxId: "demo", read: true };
+	const rows = [
+		summary,
+		{ ...summary, mailboxId: "management", subject: "Restricted" },
+		{ ...summary, organizationId: "other", subject: "Restricted" },
+	];
+	const grants = [grant, { ...grant, userId: "B", mailboxId: "management" }];
+	const scoped = readableRows(rows, grants, actor, "demo");
+	assert.deepEqual(scoped, [summary]);
+	assert.deepEqual(readableRows(rows, grants, actor, "management"), []);
+	assert.deepEqual(readableRows(rows, [], actor, "demo"), []);
+	assert.deepEqual(
+		readableRows(rows, [{ ...grant, read: false }], actor, "demo"),
+		[],
+	);
+	assert.equal(
+		readableRows(rows, grants, { ...actor, userId: "B" }, "management").length,
+		1,
+	);
+	const state: ThreadState = {
+		folder: "Inbox",
+		labels: [],
+		unreadByMember: {},
+	};
+	const view = inboxView(
+		scoped,
+		{ [summary.id]: state },
+		"A",
+		"Inbox",
+		"",
+		false,
+		"restricted",
+	);
+	assert.equal(view.counts.Inbox, 1);
+	assert.deepEqual(view.results, []);
+});
+
+test("explicit read and unread markers override changing source flags only for their member", () => {
+	const row = getDemoThreadSummaries()[0];
+	const state: ThreadState = {
+		folder: "Archive",
+		labels: ["Orders"],
+		unreadByMember: { Alex: false, Casey: true },
+	};
+	for (const unread of [true, false]) {
+		const run = (member: string) =>
+			inboxView(
+				[{ ...row, unread }],
+				{ [row.id]: state },
+				member,
+				"Archive",
+				"Orders",
+				true,
+				"  RILEY@Example  replacement  ",
+			);
+		assert.equal(run("Alex").counts.Archive, 0);
+		assert.equal(run("Alex").results.length, 0);
+		assert.equal(run("Casey").results.length, 1);
+		assert.equal(run("Casey").counts.Inbox, 0);
+		assert.equal(run("Guest").results.length, Number(unread));
+	}
+});

@@ -4,12 +4,18 @@ An open-source, self-hosted shared-inbox webmail application for existing
 IMAP/SMTP accounts. The intended stack and safety requirements are documented
 in [`docs/AI_WEBMAIL_DESIGN_PLAYBOOK.md`](docs/AI_WEBMAIL_DESIGN_PLAYBOOK.md).
 
-**Status: foundation work in progress.** No application features have been
-implemented or tested against a mail provider, and nothing has been deployed.
-The 40-task tracker records completion only when evidence and acceptance
-criteria are met; W01, W05, and W06 are complete, and W07 test/CI work is in
-progress. See the
-[`docs/AI_WEBMAIL_WORK_TRACKER.md`](docs/AI_WEBMAIL_WORK_TRACKER.md).
+**Development preview · 10 of 40 tasks complete.** This branch builds on W17.
+W18 adds search, folder moves, shared labels and personal read markers to
+the fictional inbox. Nothing is deployed. Provider sync, real mail and
+outbound delivery remain gated. See the [work tracker](docs/AI_WEBMAIL_WORK_TRACKER.md).
+
+### Try the inbox locally
+
+With Node 24 and npm 11.16.0, run `npm ci --ignore-scripts` and
+`npm run dev -- --hostname localhost`. Open
+[the demo inbox](http://localhost:3000/mail/demo/inbox). This route uses
+fictional data and needs no database or mail credentials. Reload to reset it.
+See [development instructions](docs/DEVELOPMENT.md) for the full environment.
 
 ## Project boundaries
 

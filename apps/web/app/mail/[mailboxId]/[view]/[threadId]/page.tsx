@@ -1,14 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppIcon } from "../../../../../components/icon";
-import { getDemoThread } from "../../../../../lib/mail-demo";
+import { ThreadActions } from "../../../../../components/mail-shell";
+import {
+	getDemoThread,
+	isSyntheticInboxPreviewEnabled,
+} from "../../../../../lib/mail-demo";
 
 export default async function ThreadPage({
 	params,
 }: {
-	params: Promise<{ threadId: string }>;
+	params: Promise<{ mailboxId: string; view: string; threadId: string }>;
 }) {
-	const { threadId } = await params;
+	const { mailboxId, view, threadId } = await params;
+	if (
+		!isSyntheticInboxPreviewEnabled() ||
+		mailboxId !== "demo" ||
+		view !== "inbox"
+	)
+		notFound();
 	const thread = getDemoThread(threadId);
 	if (!thread) {
 		notFound();
@@ -66,9 +76,7 @@ export default async function ThreadPage({
 					))}
 				</div>
 			</div>
-			<footer className="mail-thread-footer">
-				Replying is unavailable in this synthetic layout preview.
-			</footer>
+			<ThreadActions />
 		</section>
 	);
 }

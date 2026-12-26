@@ -4,7 +4,7 @@ Version 1.0 • 7 October 2026
 Companion: AI_WEBMAIL_DESIGN_PLAYBOOK.md. Product: standalone open-source codebase; NO OpenClaw runtime.
 
 ## Current truth
-Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. Production authentication/provisioning and all external integrations remain disabled.
+Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. W18 has a local-only inbox preview under D022. Production authentication/provisioning and all external integrations remain disabled.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -72,7 +72,7 @@ Gate status: W17 presentation scope complete under D021; G2/G3 provider gates re
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | todo | Permission-scoped search/counts, provider flags reconciled | A01,A02 |
+| W18 | Build search, labels, folders and per-user read state | blocked | Synthetic tools tested under D022. Persistent scoped search/counts and provider flag reconciliation outstanding | A01,A02 |
 | W19 | Build composer and draft version/sync | todo | Autosave/conflict/attachment/signature/recipient tests | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
 
@@ -428,3 +428,37 @@ Calendar scheduling; CRM integrations; advanced document extraction; live collab
 [ ] Off-host backup restored; rollback tested.
 [ ] FreeScout cutover authorized and pending sends reconciled.
 [ ] Operational owner, alerts and maintenance schedule assigned.
+
+## W18 — Synthetic inbox tools, 26 December 2026 UTC
+
+D022. Codex, A01/A02. Start from verified W17 tip `1010ec6` on
+`feat/W18-inbox-tools`. W17 provides the presentation prerequisite. Under
+D012 and D021, exercise search, counts, folder and label changes and separate
+read markers with fictional data in memory. Test scope isolation, read-state
+conflicts, navigation and accessibility. W10/W13/W15/W16 still block real
+provider work. No new service, credentials, persistence or deployment.
+
+- Review by Codex. W18 progressed from in progress to fixture review and is
+  blocked for completion. The Support-only demo scopes rows before matching,
+  counts and thread lookup. Two fictional readers share labels and folders.
+  Explicit personal markers take precedence over the fixture unread flag.
+  Persistent W11 authorization, durable read cursors, provider flags, Sent
+  semantics and the production search route remain outstanding. No gate exit.
+- Files: web inbox helpers, shell, reader, CSS, Next dev indicator setting,
+  fixture and browser tests, lockfile, README, development and dependency notes.
+  No migration. Revert this checkpoint to restore W17, retaining the lockfile
+  fixes if reverting only the preview.
+- Node 24.24.0, npm 11.16.0, macOS arm64. Passed `npm ci --ignore-scripts`,
+  `npm audit` (zero after lockfile fixes), `npm run lint`, `npm run typecheck`,
+  `npm run test:unit` (46), `npm run build`, `npm run worker:build`,
+  `DATABASE_URL=postgresql://localhost/webmail_test npm run test:e2e --workspace @ai-webmail/web -- e2e/mail-shell.spec.ts --workers=2`
+  (5 Chromium tests, axe, eight widths and two themes, local screenshots under
+  `apps/web/test-results/`). Dummy URL for config only. The bundled runtime
+  could not load SWC, so tests used official Node. Typecheck passed separately
+  after concurrent dev startup briefly removed generated types. Docker is
+  absent locally. Database integration and full browser coverage deferred to CI.
+- Review checks: `git diff --check`, `git diff --cached --check`,
+  `gitleaks git --no-banner --redact --log-opts='--all'` and
+  `gitleaks protect --staged --no-banner --redact`. See the stacked W18 PR
+  for the verified revision and CI status. Next independent candidate is
+  W19 fictional drafts, subject to a separate scope review.
