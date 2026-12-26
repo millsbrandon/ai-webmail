@@ -64,6 +64,27 @@
 			"when": 1798264799280,
 			"tag": "0008_medical_daredevil",
 			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1798297527884,
+			"tag": "0009_keen_masked_marvel",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1798297591078,
+			"tag": "0010_powerful_master_mold",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1798298369111,
+			"tag": "0011_stale_karen_page",
+			"breakpoints": true
 		}
 	]
 }

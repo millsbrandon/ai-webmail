@@ -14,7 +14,7 @@ import {
 import { createDatabase } from "@ai-webmail/db/client";
 import { importInbox } from "@ai-webmail/domain/inbox-import";
 import { syncTestInbox } from "./read-inbox";
-import { verifyMailbox } from "./transport";
+import { deliverMessage, verifyMailbox } from "./transport";
 
 const dir = mkdtempSync(join(tmpdir(), "mail-fixture-"));
 const auth = { user: "fixture@example.test", pass: randomUUID() };
@@ -28,6 +28,7 @@ let validity = 42;
 let seen = false;
 let partial = false;
 let downloads = 0;
+let submitted = "";
 const raw =
 	"From: Fictional <sender@example.test>\r\nTo: fixture@example.test\r\nSubject: Test update\r\nMessage-ID: <one@example.test>\r\n\r\nA fictional message.\r\n";
 function lines(socket: Socket, handle: (line: string) => void) {
@@ -88,6 +89,10 @@ before(async () => {
 			lines(s, (line) => {
 				const [tag, verb] = line.split(" ");
 				commands.push(verb);
+				if (verb === "APPEND") {
+					s.write(`${tag} NO fixture does not store Sent copies\r\n`);
+					return;
+				}
 				if (verb === "CAPABILITY") s.write("* CAPABILITY IMAP4rev1\r\n");
 				else if (verb === "LIST") {
 					if (line.endsWith('""')) s.write('* LIST (\\Noselect) "/" ""\r\n');
@@ -132,7 +137,15 @@ before(async () => {
 		createServer((s) => {
 			s.write("220 localhost ESMTP\r\n");
 			function smtp(socket: Socket, secure: boolean) {
+				let inData = false;
 				lines(socket, (line) => {
+					if (inData) {
+						if (line === ".") {
+							inData = false;
+							socket.write("250 accepted\r\n");
+						} else submitted += `${line}\r\n`;
+						return;
+					}
 					const verb = line.split(" ")[0];
 					commands.push(verb);
 					if (verb === "EHLO")
@@ -153,7 +166,12 @@ before(async () => {
 						);
 					} else if (verb === "AUTH" && secure)
 						socket.write("235 authenticated\r\n");
-					else if (verb === "QUIT") socket.end("221 closing\r\n");
+					else if (secure && (verb === "MAIL" || verb === "RCPT"))
+						socket.write("250 ok\r\n");
+					else if (secure && verb === "DATA") {
+						inData = true;
+						socket.write("354 send data\r\n");
+					} else if (verb === "QUIT") socket.end("221 closing\r\n");
 					else socket.write("550 unavailable\r\n");
 				});
 			}
@@ -291,4 +309,30 @@ test("read-only TLS import stores text once and atomically reconciles changes", 
 		]);
 		await pool.end();
 	}
+});
+
+test("SMTP submits fixed From and MIME attachment; Sent-copy failure is distinct", async () => {
+	refuseTls = false;
+	submitted = "";
+	const state = await deliverMessage(
+		auth,
+		"recipient@example.test",
+		"Attachment test",
+		"Fixture body",
+		randomUUID(),
+		[
+			{
+				name: "sample.txt",
+				type: "text/plain",
+				size: 5,
+				data: Buffer.from("hello").toString("base64"),
+			},
+		],
+		fixture,
+	);
+	assert.equal(state, "sent_copy_failed");
+	assert.match(submitted, /From: fixture@example.test/);
+	assert.match(submitted, /To: recipient@example.test/);
+	assert.match(submitted, /filename=sample.txt/);
+	assert.match(submitted, /aGVsbG8=/);
 });

@@ -124,3 +124,79 @@ export async function verifyMailbox(auth: Account, fixture?: Fixture) {
 	}
 	return { folders, suggestions: suggestFolderMapping(folders) };
 }
+
+export async function deliverMessage(
+	auth: Account,
+	recipient: string,
+	subject: string,
+	text: string,
+	id: string,
+	attachments: Array<{
+		name: string;
+		type: string;
+		data: string;
+		size: number;
+	}> = [],
+	fixture?: Fixture,
+) {
+	const composer = createTransport({
+		streamTransport: true,
+		buffer: true,
+		disableFileAccess: true,
+		disableUrlAccess: true,
+	});
+	const message = await composer.sendMail({
+		from: auth.user,
+		to: recipient,
+		subject,
+		text,
+		messageId: `<${id}@${auth.user.split("@")[1]}>`,
+		attachments: attachments.map((a) => ({
+			filename: a.name,
+			contentType: a.type,
+			content: Buffer.from(a.data, "base64"),
+		})),
+	});
+	const raw = message.message as Buffer;
+	const smtp = createTransport({
+		...settings(fixture).smtp,
+		auth,
+		logger: false,
+		debug: false,
+		disableFileAccess: true,
+		disableUrlAccess: true,
+	});
+	try {
+		await smtp.sendMail({
+			envelope: { from: auth.user, to: [recipient] },
+			raw,
+		});
+	} finally {
+		smtp.close();
+	}
+	try {
+		await withMailbox(
+			auth,
+			async (client) => {
+				const folders = await client.list();
+				const sent = folders.filter(
+					(f) => f.specialUse?.toLowerCase() === "\\sent",
+				);
+				if (sent.length !== 1) throw Error();
+				const folder = sent[0];
+				if (!folder) throw Error();
+				await client.mailboxOpen(folder.path, { readOnly: true });
+				const existing = await client.search(
+					{ header: { "message-id": `<${id}@${auth.user.split("@")[1]}>` } },
+					{ uid: true },
+				);
+				if (!existing || existing.length === 0)
+					await client.append(folder.path, raw, ["\\Seen"]);
+			},
+			fixture,
+		);
+		return "sent";
+	} catch {
+		return "sent_copy_failed";
+	}
+}

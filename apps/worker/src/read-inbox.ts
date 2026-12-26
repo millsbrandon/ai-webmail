@@ -45,7 +45,7 @@ export async function readInbox(
 			!size ||
 			!Number.isSafeInteger(size) ||
 			size < 0 ||
-			size > 2097152 ||
+			size > 50 * 1024 * 1024 ||
 			!Number.isSafeInteger(uid) ||
 			uid <= 0 ||
 			uid >= uidNext
@@ -58,7 +58,7 @@ export async function readInbox(
 			continue;
 		}
 		bytes += size;
-		if (bytes > 8 * 1024 * 1024 || content.size >= 100)
+		if (bytes > 100 * 1024 * 1024 || content.size >= 100)
 			throw new Error("Batch budget exceeded");
 		const data = await client.fetchOne(
 			String(uid),
@@ -68,7 +68,7 @@ export async function readInbox(
 		if (!data || data.uid !== uid || data.source?.length !== size)
 			throw new Error("Incomplete message");
 		const parsed = await parseMimeMessage(data.source, {
-			maxRawBytes: 2097152,
+			maxRawBytes: 50 * 1024 * 1024,
 			maxBodyChars: 200000,
 		});
 		if (!parsed.ok) throw new Error("Rejected message");
@@ -89,6 +89,12 @@ export async function readInbox(
 			body: m.text,
 			truncated: m.bodyTruncated,
 			attachmentCount: m.attachments.length,
+			attachments: m.attachments.map((a) => ({
+				name: a.safeFilename,
+				type: a.mimeType,
+				size: a.size,
+				data: Buffer.from(a.content).toString("base64"),
+			})),
 		});
 	}
 	if (

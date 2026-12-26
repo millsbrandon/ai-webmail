@@ -8,12 +8,12 @@ export default function Home() {
 			<p className="eyebrow">Private shared inbox</p>
 			<h1>AI Webmail</h1>
 			<p className="intro">
-				A standalone workspace for existing IMAP and SMTP accounts. Account
-				access, mailbox connections, and integrations are not configured yet.
+				A private workspace for shared email. Sign in to read messages, send
+				replies, and manage your assigned mailboxes.
 			</p>
 			<p className="status">
 				<AppIcon name="LockKeyhole" size={18} />
-				Foundation build — no mailbox data is connected.
+				Independent accounts · Explicit mailbox permissions
 			</p>
 			<div className="landing-actions">
 				{isSyntheticInboxPreviewEnabled() ? (
@@ -21,8 +21,8 @@ export default function Home() {
 						Open synthetic inbox preview
 					</Link>
 				) : null}
-				<Link className="button button-primary" href="/design-system">
-					View component gallery
+				<Link className="button button-primary" href="/inbox">
+					Open inbox
 				</Link>
 				<Link className="button button-secondary" href="/login">
 					Sign in

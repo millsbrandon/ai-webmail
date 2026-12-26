@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type { WebmailDatabase } from "@ai-webmail/db/client";
-import { invitations, users } from "@ai-webmail/db/schema";
+import {
+	invitations,
+	organizationMemberships,
+	users,
+} from "@ai-webmail/db/schema";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { hashToken } from "./csrf";
 import { hashPassword, validatePassword } from "./password";
@@ -114,13 +118,22 @@ export async function acceptInvitation(
 			return false;
 		}
 
-		await transaction.insert(users).values({
-			userHandle: randomBytes(32).toString("base64url"),
-			email: invitation.email,
-			displayName,
-			passwordHash,
-			status: "active",
-		});
+		const [created] = await transaction
+			.insert(users)
+			.values({
+				userHandle: randomBytes(32).toString("base64url"),
+				email: invitation.email,
+				displayName,
+				passwordHash,
+				status: "active",
+			})
+			.returning({ id: users.id });
+		if (invitation.organizationId)
+			await transaction.insert(organizationMemberships).values({
+				organizationId: invitation.organizationId,
+				userId: created.id,
+				role: "member",
+			});
 
 		await transaction
 			.update(invitations)

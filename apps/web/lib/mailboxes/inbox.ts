@@ -18,11 +18,19 @@ export async function inboxCatalog(db: WebmailDatabase, userId: string) {
 		.where(eq(organizationMemberships.userId, userId));
 	const result = [];
 	for (const { organizationId } of orgs) {
-		for (const { id, address } of await listAccessibleMailboxes(db, {
-			organizationId,
-			userId,
-		}))
-			result.push({ id, organizationId, address });
+		for (const { id, address, capabilities } of await listAccessibleMailboxes(
+			db,
+			{
+				organizationId,
+				userId,
+			},
+		))
+			result.push({
+				id,
+				organizationId,
+				address,
+				canSend: capabilities.includes("send"),
+			});
 	}
 	return result;
 }
@@ -30,6 +38,7 @@ export async function inboxCatalog(db: WebmailDatabase, userId: string) {
 type Query =
 	| { kind: "list"; query: string; unreadOnly: boolean; offset: number }
 	| { kind: "detail"; id: string }
+	| { kind: "attachment"; id: string; index: number }
 	| { kind: "mark"; id: string; unread: boolean };
 export function queryInbox(
 	db: WebmailDatabase,
@@ -85,17 +94,36 @@ export function queryInbox(
 					});
 				return { unread: query.unread };
 			}
+			if (query.kind === "attachment") {
+				const [row] = await tx
+					.select({ attachments: messages.attachments })
+					.from(messages)
+					.where(and(scope, eq(messages.id, query.id)));
+				return row?.attachments[query.index]
+					? { attachment: row.attachments[query.index] }
+					: null;
+			}
 			if (query.kind === "detail") {
 				const [message] = await tx
 					.select({
 						...fields,
 						body: messages.body,
 						truncated: messages.truncated,
+						attachments: messages.attachments,
 					})
 					.from(messages)
 					.leftJoin(readMarks, personal)
 					.where(and(scope, eq(messages.id, query.id)));
-				return message ? { message } : null;
+				return message
+					? {
+							message: {
+								...message,
+								attachments: message.attachments.map(
+									({ data, ...metadata }) => metadata,
+								),
+							},
+						}
+					: null;
 			}
 			const terms = query.query
 				.toLowerCase()

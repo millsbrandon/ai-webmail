@@ -11,7 +11,8 @@
 		"./inbox-import": "./src/inbox-import.ts",
 		"./mail-mime": "./src/mail-mime.ts",
 		"./mail-attachments": "./src/mail-attachments.ts",
-		"./mail-threading": "./src/mail-threading.ts"
+		"./mail-threading": "./src/mail-threading.ts",
+		"./credentials": "./src/credentials.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",

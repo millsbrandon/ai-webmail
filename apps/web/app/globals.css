@@ -1807,7 +1807,7 @@ input:focus-visible {
 .stored-inbox {
 	height: 100dvh;
 	display: grid;
-	grid-template-rows: 64px minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
 	background: var(--canvas);
 	color: var(--text);
 }
@@ -1837,7 +1837,7 @@ input:focus-visible {
 }
 .stored-list {
 	display: grid;
-	grid-template-rows: 56px auto minmax(0, 1fr) auto;
+	grid-template-rows: auto auto minmax(0, 1fr) auto;
 	min-height: 0;
 	min-width: 0;
 	background: var(--surface);
@@ -1885,4 +1885,64 @@ input:focus-visible {
 	.stored-inbox .mail-reader-toolbar .button {
 		padding-inline: 8px;
 	}
+}
+
+.owner-settings {
+	max-width: 960px;
+	margin: 0 auto;
+	padding: 24px;
+	overflow-wrap: anywhere;
+}
+.owner-settings section {
+	margin-block: 32px;
+}
+.owner-settings article {
+	padding-block: 16px;
+	border-bottom: 1px solid var(--border);
+}
+.owner-settings form,
+.owner-settings label {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-block: 12px;
+	align-items: center;
+}
+.owner-settings input,
+.owner-settings select {
+	max-width: 100%;
+	min-height: 44px;
+	padding: 8px;
+}
+.owner-settings button {
+	min-height: 44px;
+	padding: 8px 16px;
+}
+.mail-reader form {
+	padding: 20px;
+	display: grid;
+	gap: 16px;
+	overflow: auto;
+}
+.mail-reader form label {
+	display: grid;
+	gap: 6px;
+}
+.mail-reader form input,
+.mail-reader form textarea {
+	width: 100%;
+	min-height: 44px;
+	padding: 10px;
+}
+.mail-reader form textarea {
+	min-height: 180px;
+}
+
+.stored-top,
+.stored-list .mail-list-header {
+	flex-wrap: wrap;
+	min-height: 64px;
+}
+.stored-top select {
+	max-width: 100%;
 }

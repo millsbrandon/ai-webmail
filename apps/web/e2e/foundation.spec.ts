@@ -1,14 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("shows the unconnected foundation landing page", async ({ page }) => {
+test("shows the shared inbox landing page", async ({ page }) => {
 	await page.goto("/");
 
 	await expect(
 		page.getByRole("heading", { level: 1, name: "AI Webmail" }),
 	).toBeVisible();
 	await expect(
-		page.getByText("Foundation build — no mailbox data is connected.", {
+		page.getByText("Independent accounts · Explicit mailbox permissions", {
 			exact: true,
 		}),
 	).toBeVisible();

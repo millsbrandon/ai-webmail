@@ -1,3 +1,4 @@
+import { attachmentDownloadHeaders } from "@ai-webmail/domain/mail-attachments";
 import { type NextRequest, NextResponse } from "next/server";
 import {
 	cookieValue,
@@ -9,6 +10,8 @@ import { readBoundedJsonBody } from "../../../lib/auth/request-body";
 import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
+
+import { outgoing, queueSend } from "../../../lib/mailboxes/send";
 
 const uuid = (v: unknown): v is string =>
 	typeof v === "string" &&
@@ -35,7 +38,7 @@ async function handle(request: NextRequest) {
 			!hasValidCsrf(request, session.csrfTokenHash)
 		)
 			return reply(403);
-		const parsed = await readBoundedJsonBody(request, 4096);
+		const parsed = await readBoundedJsonBody(request, 36 * 1024 * 1024);
 		if (!parsed.ok) return reply(400);
 		const {
 			organizationId,
@@ -43,12 +46,27 @@ async function handle(request: NextRequest) {
 			kind,
 			id,
 			unread,
+			index,
 			query = "",
 			offset = 0,
 			unreadOnly = false,
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (kind === "outgoing" || (kind === "cancel" && uuid(id))) {
+			const result = await outgoing(
+				db,
+				actor,
+				mailboxId,
+				kind === "cancel" ? (id as string) : undefined,
+			);
+			return result ? reply(200, result) : reply(404);
+		}
+		if (kind === "send") {
+			const result = await queueSend(db, actor, mailboxId, parsed.value);
+			return result ? reply(200, result) : reply(400);
+		}
+
 		let result: Awaited<ReturnType<typeof queryInbox>>;
 		if (
 			kind === "list" &&
@@ -70,7 +88,26 @@ async function handle(request: NextRequest) {
 			});
 		} else if (kind === "detail" && uuid(id))
 			result = await queryInbox(db, actor, mailboxId, { kind, id });
-		else if (kind === "mark" && uuid(id) && typeof unread === "boolean")
+		else if (
+			kind === "attachment" &&
+			uuid(id) &&
+			typeof index === "number" &&
+			Number.isSafeInteger(index) &&
+			index >= 0 &&
+			index < 100
+		) {
+			result = await queryInbox(db, actor, mailboxId, { kind, id, index });
+			if (!result || !("attachment" in result)) return reply(404);
+			const a = result.attachment;
+			if (!a) return reply(404);
+			return new NextResponse(Buffer.from(a.data, "base64"), {
+				headers: attachmentDownloadHeaders({
+					safeFilename: a.name,
+					mimeType: a.type,
+					size: a.size,
+				}),
+			});
+		} else if (kind === "mark" && uuid(id) && typeof unread === "boolean")
 			result = await queryInbox(db, actor, mailboxId, { kind, id, unread });
 		else return reply(400);
 		return result ? reply(200, result) : reply(404);

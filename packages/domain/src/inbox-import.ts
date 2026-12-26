@@ -11,7 +11,13 @@ import {
 
 export type TextContent = Pick<
 	typeof mailMessages.$inferInsert,
-	"sender" | "subject" | "receivedAt" | "body" | "attachmentCount" | "truncated"
+	| "sender"
+	| "subject"
+	| "receivedAt"
+	| "body"
+	| "attachmentCount"
+	| "truncated"
+	| "attachments"
 >;
 export type ImportBatch = {
 	inventory: FolderInventory;
