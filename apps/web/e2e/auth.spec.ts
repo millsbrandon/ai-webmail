@@ -23,7 +23,7 @@ test("invitation, generic login failures, session, and logout work in the browse
 	testDatabaseUrl.pathname = "/webmail_test";
 	const database = createDatabase(testDatabaseUrl.toString());
 	const email = `auth-e2e-${randomUUID()}@example.test`;
-	const password = "a synthetic e2e password";
+	const password = "a synthetic e2e password1!";
 
 	try {
 		const invitation = await createInvitation(database.db, email, null);

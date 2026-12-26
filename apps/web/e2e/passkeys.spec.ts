@@ -64,7 +64,7 @@ test("virtual WebAuthn exercises passkey registration, sign-in, removal, and rec
 	testDatabaseUrl.pathname = "/webmail_test";
 	const database = createDatabase(testDatabaseUrl.toString());
 	const email = `passkey-e2e-${randomUUID()}@example.test`;
-	const password = "a synthetic passkey e2e password";
+	const password = "a synthetic passkey e2e password1!";
 	const challengeIds: string[] = [];
 	const client = await page.context().newCDPSession(page);
 	let authenticatorId: string | undefined;

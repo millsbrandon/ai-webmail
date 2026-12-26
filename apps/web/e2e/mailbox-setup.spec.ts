@@ -19,7 +19,7 @@ test("owner can preview folder mappings without provisioning or a provider conne
 	const database = createDatabase(url.toString());
 	const userId = randomUUID();
 	const organizationId = randomUUID();
-	const password = "Synthetic mailbox setup browser password";
+	const password = "Synthetic mailbox setup browser password1!";
 	try {
 		await database.db.insert(users).values({
 			id: userId,

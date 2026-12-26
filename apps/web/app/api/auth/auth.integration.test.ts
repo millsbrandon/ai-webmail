@@ -42,7 +42,7 @@ import { GET as getSession } from "./session/route";
 const originalDatabaseUrl = process.env.DATABASE_URL;
 const originalAppOrigin = process.env.APP_ORIGIN;
 const appOrigin = "http://localhost:3000";
-const password = "correct horse battery staple";
+const password = "correct horse battery staple1!";
 const testDbUrl = originalDatabaseUrl
 	? new URL(originalDatabaseUrl)
 	: undefined;

@@ -127,8 +127,8 @@ export function InvitationForm({ token }: { token: string }) {
 					value={password}
 				/>
 				<p className="gallery-help" id="invite-password-help">
-					Use 15–128 characters. This is a new application password, not your
-					email mailbox password.
+					Use 8–128 characters with a letter, a number, and a symbol. Choose a
+					separate password for this application.
 				</p>
 			</div>
 			<button

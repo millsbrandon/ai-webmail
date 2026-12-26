@@ -679,3 +679,13 @@ attachments and physical passkey acceptance remain unfinished. It does
 not meet full product acceptance and must not be represented as a complete
 production release. The owner invitation expires after 24 hours.
 Documentation diff and staged secret checks passed.
+
+## W09 — Owner password policy update
+
+The owner requested a minimum of eight characters containing a letter,
+number and symbol. Updated server validation, invitation help and positive
+test fixtures. Existing password hashes and verification remain unchanged.
+Boundary tests cover seven versus eight characters and missing character
+classes. Unit and integration tests passed. The Linux production build
+passed and was deployed using a separate release directory. Physical
+device acceptance and the remaining mailbox features are still open.
