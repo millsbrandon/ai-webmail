@@ -27,6 +27,15 @@ with TLS; SMTP uses smtp.dreamhost.com:587 with required STARTTLS. The provider
 password is separate from the application login. It is stored encrypted and
 never returned by administration APIs. No MX change is required.
 
+SPF belongs to the domain used in the sender address. For example, a mailbox
+`person@example.com` uses the TXT record on `example.com`, even if the web app
+runs at `email.example.com`. A record on the app hostname does not authorize
+the parent domain. Edit the existing SPF record rather than creating a second
+one. Preserve other legitimate senders when combining the DreamHost includes
+`include:netblocks.dreamhost.com include:relay.mailchannels.net` into that record.
+Verify the published authoritative DNS record before claiming propagation or
+successful delivery. See [DreamHost's SPF guidance](https://help.dreamhost.com/hc/en-us/articles/216107737-SPF-overview).
+
 The separately supervised worker checks mailboxes about every 60 seconds,
 subject to provider latency and processing time. Refresh the sync report to see
 last attempt, last success, duration and connection errors. The inbox refreshes
