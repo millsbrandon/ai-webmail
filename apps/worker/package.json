@@ -7,11 +7,14 @@
 		"dev": "tsx watch src/main.ts",
 		"build": "tsc --project tsconfig.json && esbuild src/main.ts --bundle --platform=node --format=esm --external:pg --external:drizzle-orm --outfile=dist/main.js",
 		"start": "node dist/main.js",
-		"typecheck": "tsc --project tsconfig.json --noEmit"
+		"typecheck": "tsc --project tsconfig.json --noEmit",
+		"test:integration": "NODE_ENV=test tsx --test src/transport.integration.test.ts"
 	},
 	"dependencies": {
 		"@ai-webmail/db": "*",
-		"@ai-webmail/domain": "*"
+		"@ai-webmail/domain": "*",
+		"imapflow": "2.15.2",
+		"nodemailer": "11.3.0"
 	},
 	"devDependencies": {
 		"esbuild": "0.28.2",

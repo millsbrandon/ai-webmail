@@ -30,9 +30,9 @@ declares Apache-2.0.
 | `@axe-core/playwright` | 4.13.0 | MPL-2.0 | Installed web development dependency for automated WCAG 2.2 A/AA and accessibility best-practice checks; license applies to this test-only dependency. |
 | `argon2` | 0.45.1 | MIT | Installed for Argon2id password hashing; Node-API prebuild availability and native install behavior reviewed during W09. |
 | Zod | 4.6.5 | MIT | Planned boundary/schema validation library. |
-| ImapFlow | 2.2.8 | MIT | Planned IMAP adapter; no mailbox connection in W05. |
+| ImapFlow | 2.15.2 | MIT | W13 worker IMAP client. Requires Node 20 or later. |
 | MailParser | 3.9.36 | MIT | Planned MIME parser; Node >=20 per registry metadata. |
-| Nodemailer | 10.0.16 | MIT-0 | Planned SMTP adapter; manual sends remain out of scope in W05. |
+| Nodemailer | 11.3.0 | MIT-0 | W13 worker SMTP verification only. Requires Node 20 or later. |
 | SimpleWebAuthn server | 14.0.3 | MIT | Installed in `apps/web` for WebAuthn registration/assertion verification; RP ID derives from `APP_ORIGIN`; no production host is configured. |
 | SimpleWebAuthn browser | 14.0.0 | MIT | Installed in `apps/web` for feature-detected browser registration/assertion flows. |
 | `sanitize-html` | 2.18.0 | MIT | Planned server-side HTML sanitizer; sanitization policy still requires security tests. |
