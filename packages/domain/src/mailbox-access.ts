@@ -176,7 +176,9 @@ export async function getAccessibleMailbox(
 	actor: MailboxActor,
 	mailboxId: string,
 	capability: MailboxCapability = "read",
+	lockForTransaction = false,
 ) {
-	const rows = await scopedMailboxes(db, actor, capability, mailboxId).limit(1);
+	const query = scopedMailboxes(db, actor, capability, mailboxId).limit(1);
+	const rows = await (lockForTransaction ? query.for("share") : query);
 	return rows[0] ? summarizeMailbox(rows[0]) : undefined;
 }

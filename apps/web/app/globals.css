@@ -1659,3 +1659,147 @@ input:focus-visible {
 		text-align: left;
 	}
 }
+
+.draft-triggers,
+.composer header,
+.composer footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.draft-triggers .button {
+	padding: 4px 8px;
+	font-size: 13px;
+}
+.draft-dialog,
+.composer {
+	background: var(--surface);
+	color: var(--text);
+	width: min(640px, 96vw);
+	max-width: 100%;
+	border: 0;
+	border-radius: 12px;
+	padding: 0;
+	box-shadow: 0 12px 64px var(--scrim);
+}
+.draft-dialog::backdrop {
+	background: var(--scrim);
+}
+.composer {
+	display: flex;
+	flex-direction: column;
+	max-height: 88dvh;
+	margin: auto;
+}
+.composer header,
+.composer footer,
+.compose-from {
+	padding: 12px 20px;
+	justify-content: space-between;
+	margin: 0;
+	border-bottom: 1px solid var(--border-decorative);
+}
+.composer footer {
+	border-top: 1px solid var(--border-decorative);
+}
+.composer h2,
+.draft-list h2 {
+	font-size: 20px;
+	margin: 0;
+}
+.composer header span,
+.compose-help,
+.signature {
+	color: var(--text-muted);
+	font-size: 14px;
+	margin: 0;
+}
+.compose-from {
+	background: var(--surface-muted);
+	overflow-wrap: anywhere;
+	font-size: 14px;
+}
+.compose-fields,
+.draft-list {
+	display: grid;
+	gap: 12px;
+	padding: 16px 20px;
+	overflow: auto;
+	grid-template-columns: minmax(0, 1fr);
+}
+.compose-fields label {
+	display: grid;
+	grid-template-columns: 64px minmax(0, 1fr);
+	align-items: center;
+	font-size: 14px;
+	font-weight: 600;
+}
+.compose-fields label:has(textarea) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+}
+.compose-fields input,
+.compose-fields textarea {
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--border-control);
+	border-radius: 8px;
+	font: inherit;
+	font-weight: 400;
+	font-size: 16px;
+	padding: 8px;
+	min-height: 44px;
+	width: 100%;
+	resize: vertical;
+}
+.compose-fields .compose-check {
+	display: flex;
+	gap: 8px;
+	min-height: 44px;
+}
+.compose-check input {
+	width: 18px;
+	min-height: 18px;
+	accent-color: var(--accent);
+}
+.compose-fields [role="alert"] {
+	color: var(--danger-text);
+	margin: 0;
+}
+.draft-list button {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+@media (max-width: 767px) {
+	.draft-dialog,
+	.draft-dialog .composer {
+		width: 100vw;
+		height: 100dvh;
+		max-height: 100dvh;
+		max-width: 100vw;
+		border-radius: 0;
+	}
+	.composer footer {
+		margin-top: auto;
+		padding-bottom: calc(12px + env(safe-area-inset-bottom));
+	}
+	.compose-fields,
+	.composer header,
+	.composer footer,
+	.compose-from {
+		padding-inline: 12px;
+	}
+	.mail-list-header {
+		padding-inline: 10px;
+	}
+}
+.shared-draft {
+	padding: 12px;
+	margin: auto;
+	max-width: 680px;
+}
+.shared-draft h1 {
+	font-size: 20px;
+}

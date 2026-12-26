@@ -232,3 +232,55 @@ test("moves a conversation on mobile and resets the preview on reload", async ({
 	await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 	await expect(thread).toBeVisible();
 });
+
+test("autosaves, reopens and discards a fictional draft without sending", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await page.goto("/mail/demo/inbox");
+	await page.getByRole("button", { name: "Compose", exact: true }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("To", { exact: true }).fill("riley@example.invalid");
+	await dialog.getByLabel("Bcc").fill("Riley@example.invalid");
+	await expect(dialog.getByRole("alert")).toContainText("more than once");
+	await dialog.getByLabel("Bcc").fill("");
+	await dialog.getByLabel("Subject").fill("Test draft");
+	await dialog
+		.getByRole("textbox", { name: "Message", exact: true })
+		.fill("Hello Riley");
+	await expect(dialog.getByRole("status")).toContainText("Saved");
+	await dialog.getByLabel("Include signature").uncheck();
+	await dialog.getByRole("button", { name: "Attach sample file" }).click();
+	await dialog.getByRole("button", { name: "Save & close" }).click();
+	await page.getByRole("button", { name: "Drafts (1)" }).click();
+	await dialog.getByRole("button", { name: /Test draft/ }).click();
+	await expect(
+		dialog.getByRole("textbox", { name: "Message", exact: true }),
+	).toHaveValue("Hello Riley");
+	await expect(dialog.getByLabel("Include signature")).not.toBeChecked();
+	await expect(
+		dialog.getByRole("button", { name: /Remove sample/ }),
+	).toBeVisible();
+	await expect(dialog.getByRole("button", { name: /send/i })).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("composer.png") });
+	expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+		true,
+	);
+	expect(
+		(await new AxeBuilder({ page }).withTags(axeTags).analyze()).violations,
+	).toEqual([]);
+	await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+	await dialog.getByRole("button", { name: "Confirm discard" }).click();
+	await expect(page.getByRole("button", { name: "Drafts (0)" })).toBeVisible();
+	await page.getByRole("link", { name: /Open thread: A quick update/ }).click();
+	await page.getByRole("button", { name: "Reply", exact: true }).click();
+	await expect(dialog.getByLabel("To", { exact: true })).toHaveValue(
+		"riley@example.invalid",
+	);
+	await expect(dialog.getByLabel("Subject")).toHaveValue(
+		"Re: A quick update on the delivery",
+	);
+	await expect(
+		dialog.getByRole("textbox", { name: "Message", exact: true }),
+	).toHaveValue("");
+});

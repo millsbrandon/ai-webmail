@@ -18,8 +18,13 @@ import {
 } from "@ai-webmail/domain/mailbox-access";
 import { and, eq, inArray } from "drizzle-orm";
 import { NextRequest } from "next/server";
-import { sessionCookieName } from "../../../lib/auth/csrf";
+import { csrfCookieName, sessionCookieName } from "../../../lib/auth/csrf";
 import { createSession } from "../../../lib/auth/sessions";
+import { emptyDraft } from "../../../lib/draft";
+import {
+	GET as getDraft,
+	PUT as putDraft,
+} from "./[organizationId]/mailboxes/[mailboxId]/drafts/[draftId]/route";
 import { GET as getMailbox } from "./[organizationId]/mailboxes/[mailboxId]/route";
 import { GET as getMailboxes } from "./[organizationId]/mailboxes/route";
 
@@ -367,6 +372,96 @@ test("composite foreign keys reject cross-organization mailbox and user links", 
 	);
 });
 
+test("draft creation, scope, CSRF, concurrent updates and revocation", async () => {
+	const origin = process.env.APP_ORIGIN || "http://localhost:3100";
+	const previous = process.env.APP_ORIGIN;
+	process.env.APP_ORIGIN = origin;
+	const id = randomUUID();
+	const session = await createSession(database.db, actors.b.id);
+	const content = {
+		...emptyDraft,
+		to: "guest@example.invalid",
+		body: "Fictional text",
+	};
+	function call(tag?: string, body: object = content, csrf = true) {
+		const headers = new Headers({
+			origin,
+			cookie: `${sessionCookieName}=${session.sessionToken}; ${csrfCookieName}=${session.csrfToken}`,
+		});
+		if (csrf) headers.set("x-csrf-token", session.csrfToken);
+		if (tag) headers.set(tag === "*" ? "if-none-match" : "if-match", tag);
+		return putDraft(
+			new NextRequest(origin, {
+				method: "PUT",
+				headers,
+				body: JSON.stringify(body),
+			}),
+			{
+				params: Promise.resolve({
+					organizationId,
+					mailboxId: managerId,
+					draftId: id,
+				}),
+			},
+		);
+	}
+	function read(userId: string, mailboxId = managerId) {
+		return getDraft(request(tokenFor(userId)), {
+			params: Promise.resolve({ organizationId, mailboxId, draftId: id }),
+		});
+	}
+	try {
+		assert.equal((await call("*", content, false)).status, 403);
+		assert.equal(
+			(await call("*", { ...content, from: "forged@example.invalid" })).status,
+			400,
+		);
+		assert.equal(
+			(await call("*", { ...content, bcc: content.to })).status,
+			400,
+		);
+		assert.equal((await call()).status, 428);
+		const first = await call("*");
+		assert.equal(first.status, 201);
+		assert.equal(first.headers.get("etag"), '"1"');
+		assert.equal((await call("*")).status, 409);
+		for (const member of [actors.admin, actors.a, actors.outsider])
+			assert.equal((await read(member.id)).status, 404);
+		assert.equal((await read(actors.b.id, infoId)).status, 404);
+		const writes = await Promise.all(
+			["left", "right"].map((body) => call('"1"', { ...content, body })),
+		);
+		assert.deepEqual(writes.map((r) => r.status).sort(), [200, 409]);
+		const result = await read(actors.owner.id);
+		assert.equal(result.headers.get("etag"), '"2"');
+		const row = await result.json();
+		assert.equal(row.from, "manager@example.test");
+		assert.equal(
+			row.content.body,
+			(await writes[writes[0].status === 200 ? 0 : 1].json()).content.body,
+		);
+		const where = and(
+			eq(mailboxMemberships.mailboxId, managerId),
+			eq(mailboxMemberships.userId, actors.b.id),
+		);
+		await database.db
+			.update(mailboxMemberships)
+			.set({ role: "viewer" })
+			.where(where);
+		try {
+			assert.equal((await call('"2"')).status, 404);
+			assert.equal((await read(actors.b.id)).status, 404);
+		} finally {
+			await database.db
+				.update(mailboxMemberships)
+				.set({ role: "responder" })
+				.where(where);
+		}
+	} finally {
+		if (previous) process.env.APP_ORIGIN = previous;
+		else delete process.env.APP_ORIGIN;
+	}
+});
 test("disabled users/mailboxes and revoked organization/mailbox memberships take effect immediately", async () => {
 	await database.db
 		.update(users)

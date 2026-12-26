@@ -392,3 +392,35 @@ export const pollJobs = app.table(
 		),
 	],
 );
+
+export const drafts = app.table(
+	"drafts",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		authorId: uuid("author_id")
+			.notNull()
+			.references(() => users.id),
+		editorId: uuid("editor_id")
+			.notNull()
+			.references(() => users.id),
+		version: integer("version").notNull().default(1),
+		content: jsonb("content").notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check("drafts_positive_version", sql`${t.version} > 0`),
+		index("drafts_mailbox_updated").on(
+			t.organizationId,
+			t.mailboxId,
+			t.updatedAt,
+		),
+	],
+);
