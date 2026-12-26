@@ -730,3 +730,45 @@ bundled worker. Dependency audit reported zero vulnerabilities. Browser checks
 cover mobile attachment download/upload, queued send cancellation and owner
 navigation; isolation tests cover non-owners, cross-organization access,
 revocation, invitations and password reset. SMTP uses a local TLS fixture.
+
+### W39 integrated test deployment evidence
+
+Deployed implementation `a2854c2029afab05a6da3658e9233a0c83ba0fed` from
+[PR #26](https://github.com/millsbrandon/ai-webmail/pull/26).
+Both exact-commit CI runs passed:
+[push](https://github.com/millsbrandon/ai-webmail/actions/runs/51967977989) and
+[PR](https://github.com/millsbrandon/ai-webmail/actions/runs/51968001076).
+
+- Built the exact source archive on Linux using pinned Node/npm and disabled
+  install scripts. Applied migrations 0009–0011 to PostgreSQL 16 after a
+  verified database dump and service/proxy rollback snapshot.
+- Confirmed the old application's queue was empty, stopped its supervisor
+  worker and archived its cron/supervisor configuration. Kept its application,
+  database and a final verified SQL backup. No old customer messages imported.
+- Activated separate supervised web and mail-worker processes. Public HTTPS
+  health returned 200; anonymous owner API returned 401. Node/PostgreSQL stayed
+  loopback-only. Owner assignment and the test mailbox were verified through
+  authenticated HTTPS. The worker recorded successful provider sync.
+- Provisioned the isolated test connection without logging credentials.
+  The encryption key is root-readable on the host and backed up separately in
+  the operator's Keychain. Temporary verification sessions are revoked after
+  tests. No temporary SSH key was added.
+- A duplicate HTTP submission produced one durable outgoing request. SMTP
+  accepted it and its Sent copy was confirmed. The receiving provider later
+  returned `550 5.7.1 [NR] Message rejected`; the bounce was imported correctly.
+  Do not describe this as successful recipient delivery. DNS inspection found
+  the existing SPF record authorized a different provider, omitting the
+  configured mail service. The owner approved a combined SPF correction, but
+  a saved browser permission currently blocks the provider panel. No SPF or MX
+  change has been made. External delivery qualification remains open.
+- Observed web/worker memory around 100 MiB combined after startup, with more
+  than 1 GiB system memory available. This is a smoke observation, not sustained
+  load qualification. Remaining release gates and independent backup restore
+  requirements remain open.
+
+A separate synthetic message was appended directly to the isolated test INBOX
+(no SMTP send). The live worker imported it and authenticated public HTTPS
+returned its attachment byte-for-byte. This proves live sync/download paths
+independently of the external rejection; it does not substitute for recipient
+delivery acceptance. Worker restart preserved the single outgoing request and
+resumed its durable poll schedule. Temporary verification sessions were revoked.
