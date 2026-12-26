@@ -642,3 +642,23 @@ mailbox connection, mail worker, AI or outbound delivery.
 - Documentation only. Reviewed changes and passed `git diff --check`,
   `git diff --cached --check`, `gitleaks protect --staged --no-banner --redact`
   and `gitleaks git --no-banner --redact --log-opts='--all'`.
+
+## W13 — Owned test provider verification
+
+D029. The owner created the isolated test mailbox and explicitly requested
+integration testing. This permits a bounded operator connection check.
+It does not exit the physical-device authentication or public release gates.
+
+- Tested the existing worker transport at 127f6fa using the password
+  already stored in the operator's Keychain. Passed IMAP TLS authentication,
+  LIST discovery and SMTP required STARTTLS authentication. Opened INBOX
+  read-only and confirmed it was empty. No message was sent or imported.
+- Provider mapping was unambiguous for all five required roles. Confirmed
+  INBOX, INBOX.Sent, INBOX.Drafts, INBOX.Spam and INBOX.Trash. Credentials
+  travelled through process stdin and were not logged or committed.
+- This check ran from the operator Mac. Staging worker provisioning,
+  encrypted credential storage, durable sync, attachments, reviewed sending
+  and production-origin passkeys remain outstanding. W13 remains blocked
+  for complete wizard and release acceptance.
+- Documentation-only checkpoint. Reviewed the diff, passed whitespace
+  checks and scanned staged changes and Git history for secrets.
