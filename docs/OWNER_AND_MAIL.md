@@ -1,0 +1,68 @@
+# Owner administration and mail testing
+
+Sign in with your personal application account, then open **Owner settings**
+from the inbox (`/settings/owner`). There is no shared owner password. Only an
+organization owner can view this panel or change its settings. Sensitive changes
+require authentication in the last five minutes; sign out and sign in again if
+prompted. Owner recovery continues through the existing personal recovery flow
+and documented server-admin process.
+
+Create an invitation for a person's personal email and share the private,
+24-hour, single-use link yourself. After acceptance, assign their mailboxes:
+viewer reads; responder reads and sends; manager adds mailbox management
+capabilities. Changing an assignment takes effect on the backend immediately.
+Owner status by itself does not permit reading mail. New mailbox setup explicitly
+assigns its owner as manager.
+
+Owners can reset non-owner, single-organization account passwords and revoke
+existing sessions. Disable an account to remove login access while retaining
+its audit history. Owner and multi-organization accounts require personal
+recovery. Account disabling is deliberately distinct from deleting history.
+
+## Connecting mail
+
+This release supports DreamHost hosted mail. Enter the mailbox address and its
+provider password under Mailbox connections. IMAP uses imap.dreamhost.com:993
+with TLS; SMTP uses smtp.dreamhost.com:587 with required STARTTLS. The provider
+password is separate from the application login. It is stored encrypted and
+never returned by administration APIs. No MX change is required.
+
+The separately supervised worker checks mailboxes about every 60 seconds,
+subject to provider latency and processing time. Refresh the sync report to see
+last attempt, last success, duration and connection errors. The inbox refreshes
+its cached list every 15 seconds. Initial import is INBOX-only and bounded to
+500 messages, 100 new messages/100 MiB per cycle and 50 MiB raw per message.
+If those limits are exceeded, the prior cache remains visible and the report
+shows a failure. Large-mailbox pagination and other provider folders are still
+unfinished; use the isolated test mailbox for this release.
+
+## Sending and attachments
+
+Compose with the selected mailbox as From. Add up to 20 files totaling 25 MiB;
+the provider's own encoded-message limit also applies. Sending creates a durable
+request; repeated submission of the same request cannot enqueue another copy.
+Open Outgoing to cancel during the ten-second undo window and track status.
+SMTP acceptance does not prove delivery to the recipient. `sent_copy_failed`
+means submission succeeded but the Sent copy could not be confirmed.
+`delivery_unknown` requires checking the provider before sending another copy;
+the worker never automatically retries it. A crash during submission becomes
+unknown instead of being resubmitted.
+
+Attachments are downloaded with authorization checks and forced download
+headers. No antivirus verdict is implied. HTML is not rendered in the reader.
+Operational reports expose counts and sync timing, not cross-mailbox contents.
+
+## Operator deployment
+
+Set `MAIL_CREDENTIAL_KEY` to 32 random bytes encoded as 64 hexadecimal characters
+in a root-readable environment file shared by the web and worker services. Never
+commit this key. Back it up separately with controlled access. Set
+`MAIL_CONNECTIONS_ENABLED=true` and `MAIL_SEND_ENABLED=true` only on the worker.
+Apply migrations before starting the new release, then build and smoke-test the
+worker artifact as well as the web app. The web process needs only loopback
+network access; the worker needs outbound DNS, IMAP TLS and SMTP STARTTLS.
+Set the proxy body limit to 36 MiB or higher for encoded attachment uploads.
+Keep PostgreSQL and the web process off public listeners.
+
+AI, WhatsApp, broad analytics, multi-folder parity and the remaining acceptance
+gates in the work tracker are not represented as complete by this release.

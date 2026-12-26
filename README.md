@@ -46,3 +46,5 @@ See [development instructions](docs/DEVELOPMENT.md) for the full environment.
 ## License
 
 AGPL-3.0-only. See [`LICENSE`](LICENSE).
+
+Owner administration and the integrated mail test release are documented in [Owner and mail testing](docs/OWNER_AND_MAIL.md). See the work tracker for remaining acceptance gates.

@@ -689,3 +689,44 @@ Boundary tests cover seven versus eight characters and missing character
 classes. Unit and integration tests passed. The Linux production build
 passed and was deployed using a separate release directory. Physical
 device acceptance and the remaining mailbox features are still open.
+
+## W15/W21 — Owner-requested integrated mail testing
+
+The owner requested a usable deployment including team administration. This
+checkpoint integrates the pending mail-delivery work with owner controls rather
+than treating assignment of an owner role as a complete administration UI.
+It does not close the remaining product or release gates.
+
+- Added owner settings for personal-account login, team invitations, explicit
+  mailbox access, non-owner password resets with session revocation, account
+  disabling, DreamHost connection setup, operational sync timing, delivery
+  counts and administration audit history. No implicit owner mail-content bypass.
+- Provider passwords use authenticated encryption with a separate operator key;
+  responses never return stored credentials. DreamHost endpoints remain fixed
+  with TLS verification. The worker reads configured active mailboxes, persists
+  the next poll time, locks each mailbox during import and records sync health.
+- Added incoming attachment downloads and outgoing MIME attachments (20 files,
+  25 MiB total), fixed mailbox From, idempotent send requests, a ten-second
+  cancellation window, outgoing status and conservative unknown-delivery state.
+  SMTP acceptance and Sent-copy failures remain distinct. Ambiguous delivery
+  is not retried. A startup smoke test found and fixed CJS dependency packaging.
+- Additive migrations 0009–0011 retain old releases and database contents for
+  rollback. Stop the new worker before rolling back the web release. Preserve
+  the credential key with the database backup; losing it requires reconnecting
+  mailboxes. Do not remove or rewrite applied migrations.
+- Qualification in progress: unit, database, TLS transport and browser checks;
+  production provider round trip and deployment evidence will follow.
+- Known scope: INBOX only, at most 500 cached messages, 100 new messages or
+  100 MiB per import, 50 MiB raw-message cap. Exceeding these limits reports an
+  error and preserves the previous cache. Large-history paging, additional
+  folder views/provider mutations, provider draft mirroring and complete thread
+  workflows remain open. AI and WhatsApp remain disabled under existing gates.
+  These limits must remain visible in operator documentation and setup help.
+
+Local qualification: Node 24.24.0, npm 11.16.0, PostgreSQL 18.6. Passed
+migration application, lint, typecheck, 48 unit tests, 40 integration tests,
+20 Chromium browser tests, web build, worker build and a real start/stop of the
+bundled worker. Dependency audit reported zero vulnerabilities. Browser checks
+cover mobile attachment download/upload, queued send cancellation and owner
+navigation; isolation tests cover non-owners, cross-organization access,
+revocation, invitations and password reset. SMTP uses a local TLS fixture.

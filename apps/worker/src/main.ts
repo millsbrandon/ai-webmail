@@ -2,6 +2,12 @@ import { setTimeout } from "node:timers/promises";
 import { createDatabase } from "@ai-webmail/db/client";
 import { runSyntheticPollCycle } from "@ai-webmail/domain/poll-queue";
 
+import { configuredAccounts, livePoll, pollAccount } from "./live-poll";
+
+import { sendNext } from "./send-outbox";
+
+const account = pollAccount(process.env);
+const live = process.env.MAIL_CONNECTIONS_ENABLED === "true";
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString)
 	throw new Error("DATABASE_URL is required for the worker.");
@@ -11,18 +17,40 @@ const stop = () => shutdown.abort();
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
-console.info("Worker started; only synthetic empty polls are supported.");
+console.info(
+	account || live
+		? "Worker started; mailbox polling enabled."
+		: "Worker started; synthetic polling enabled.",
+);
 try {
 	while (!shutdown.signal.aborted) {
-		await runSyntheticPollCycle(database.db);
+		if (account || live) {
+			for (const boundAccount of live
+				? await configuredAccounts(database)
+				: account
+					? [account]
+					: []) {
+				try {
+					await livePoll(database, boundAccount);
+				} catch {
+					console.error(
+						"Mailbox poll failed; retrying after the poll interval.",
+					);
+				}
+				if (process.env.MAIL_SEND_ENABLED === "true")
+					await sendNext(database, boundAccount);
+			}
+		} else await runSyntheticPollCycle(database.db);
 		try {
-			await setTimeout(1000, undefined, { signal: shutdown.signal });
+			await setTimeout(1000, undefined, {
+				signal: shutdown.signal,
+			});
 		} catch (error) {
 			if (!(error instanceof Error && error.name === "AbortError")) throw error;
 		}
 	}
-} catch (error) {
-	console.error("Worker stopped after a queue failure.", error);
+} catch {
+	console.error("Worker stopped after a queue failure.");
 	process.exitCode = 1;
 } finally {
 	process.off("SIGINT", stop);

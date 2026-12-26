@@ -58,6 +58,7 @@ export const invitations = app.table(
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
 		email: text("email").notNull(),
+		organizationId: uuid("organization_id").references(() => organizations.id),
 		tokenHash: text("token_hash").notNull(),
 		createdBy: uuid("created_by").references(() => users.id, {
 			onDelete: "set null",
@@ -322,6 +323,10 @@ export const auditEvents = app.table(
 				| "passkey.registered"
 				| "passkey.removed"
 				| "recovery.rotated"
+				| "mailbox.access_changed"
+				| "user.password_reset"
+				| "team.invited"
+				| "mailbox.configured"
 			>()
 			.notNull(),
 		targetId: text("target_id").notNull(),
@@ -338,7 +343,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -471,6 +476,12 @@ export const mailMessages = app.table(
 		body: text("body").notNull(),
 		truncated: boolean("truncated").notNull(),
 		attachmentCount: integer("attachment_count").notNull(),
+		attachments: jsonb("attachments")
+			.$type<
+				Array<{ name: string; type: string; data: string; size: number }>
+			>()
+			.notNull()
+			.default([]),
 	},
 	(t) => [
 		unique("message_provider_key").on(
@@ -514,4 +525,67 @@ export const readMarks = app.table(
 		unread: boolean("unread").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+);
+
+export const outbox = app.table(
+	"outbox",
+	{
+		attachments: jsonb("attachments")
+			.$type<
+				Array<{ name: string; type: string; data: string; size: number }>
+			>()
+			.notNull()
+			.default([]),
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id),
+		recipient: text("recipient").notNull(),
+		subject: text("subject").notNull(),
+		body: text("body").notNull(),
+		state: text("state").notNull().default("queued"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		index("outbox_delivery_queue").on(
+			t.organizationId,
+			t.mailboxId,
+			t.state,
+			t.createdAt,
+		),
+		check(
+			"outbox_state_valid",
+			sql`${t.state} in ('queued','submitting','sent','sent_copy_failed','delivery_unknown','cancelled')`,
+		),
+	],
+);
+
+export const mailboxConnections = app.table(
+	"mailbox_connections",
+	{
+		mailboxId: uuid("mailbox_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		credential: text("credential").notNull(),
+		nextPollAt: timestamp("next_poll_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+		lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+		lastDurationMs: integer("last_duration_ms"),
+		error: text("error"),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+	],
 );
