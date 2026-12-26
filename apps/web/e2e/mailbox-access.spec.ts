@@ -9,11 +9,12 @@ import {
 } from "@ai-webmail/db/schema";
 import { expect, test } from "@playwright/test";
 import { and, eq, inArray } from "drizzle-orm";
-import { sessionCookieName } from "../lib/auth/csrf";
+import { csrfCookieName, sessionCookieName } from "../lib/auth/csrf";
 import { createSession } from "../lib/auth/sessions";
 
 test("HTTP mailbox routes enforce session, tenant, capability, and revocation boundaries", async ({
 	request,
+	page,
 }) => {
 	if (!process.env.DATABASE_URL) {
 		throw new Error("DATABASE_URL must be configured for end-to-end tests.");
@@ -104,6 +105,57 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 			).json(),
 		).toEqual({ mailboxes: [] });
 
+		const draftPath = `/drafts/${organizationId}/${infoId}/${randomUUID()}`;
+		await page.context().addCookies(
+			[
+				{
+					name: sessionCookieName,
+					value: session.sessionToken,
+					httpOnly: true,
+				},
+				{ name: csrfCookieName, value: session.csrfToken, httpOnly: false },
+			].map((cookie) => ({
+				...cookie,
+				url: "https://localhost:3100/",
+				secure: true,
+			})),
+		);
+		await page.goto(draftPath);
+		await expect(page.getByText(/Unable to open this draft/)).toBeVisible();
+		await database.db
+			.update(mailboxMemberships)
+			.set({ role: "responder" })
+			.where(eq(mailboxMemberships.userId, userId));
+		await page.reload();
+		await page.getByLabel("Subject").fill("Shared draft");
+		await expect(page.getByText("Saved · v1")).toBeVisible();
+		const other = await page.context().newPage();
+		await other.goto(draftPath);
+		await expect(other.getByLabel("Subject")).toHaveValue("Shared draft");
+		await page
+			.getByRole("textbox", { name: "Message", exact: true })
+			.fill("First update");
+		await expect(page.getByText("Saved · v2")).toBeVisible();
+		await other
+			.getByRole("textbox", { name: "Message", exact: true })
+			.fill("Stale edit");
+		await expect(other.getByText(/Conflict —/)).toBeVisible();
+		await expect(
+			other.getByRole("textbox", { name: "Message", exact: true }),
+		).toHaveValue("Stale edit");
+		await other.close();
+		await page.reload();
+		await expect(
+			page.getByRole("textbox", { name: "Message", exact: true }),
+		).toHaveValue("First update");
+		await page.context().setOffline(true);
+		await page.getByLabel("Subject").fill("Offline edit");
+		await expect(page.getByText(/Offline or unavailable/)).toBeVisible();
+		await page.context().setOffline(false);
+		await page.getByRole("button", { name: "Save draft" }).click();
+		await expect(page.getByText("Saved · v3")).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel("Subject")).toHaveValue("Offline edit");
 		await database.db
 			.delete(mailboxMemberships)
 			.where(

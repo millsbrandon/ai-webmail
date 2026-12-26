@@ -10,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { emptyDraft, type SavedDraft } from "../lib/draft";
 import {
 	type Folder,
 	folders,
@@ -20,6 +21,7 @@ import {
 	type ThreadState,
 } from "../lib/inbox-view";
 import type { DemoThread } from "../lib/mail-demo";
+import { DemoDrafts } from "./demo-drafts";
 import { AppIcon } from "./icon";
 
 const inboxHref = "/mail/demo/inbox";
@@ -161,8 +163,27 @@ export function MailShell({
 			</label>
 		);
 	}
+	const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+	const [editing, setEditing] = useState<SavedDraft | null | undefined>(
+		undefined,
+	);
+	function compose(reply = false) {
+		const thread = reply ? current : undefined;
+		setEditing({
+			id: crypto.randomUUID(),
+			version: 0,
+			content: {
+				...emptyDraft,
+				to: thread?.senderAddress ?? "",
+				subject: thread ? `Re: ${thread.subject}` : "",
+			},
+		});
+	}
 	const controls = current && state && (
 		<div className="mail-tools">
+			<button type="button" onClick={() => compose(true)}>
+				Reply
+			</button>
 			<button
 				type="button"
 				onClick={() =>
@@ -210,6 +231,18 @@ export function MailShell({
 	);
 	return (
 		<div className="mail-workspace" data-theme={theme}>
+			{editing !== undefined && (
+				<DemoDrafts
+					drafts={drafts}
+					editing={editing}
+					open={setEditing}
+					close={() => setEditing(undefined)}
+					discard={(id) => setDrafts((ds) => ds.filter((d) => d.id !== id))}
+					store={(draft) =>
+						setDrafts((ds) => [draft, ...ds.filter((d) => d.id !== draft.id)])
+					}
+				/>
+			)}
 			<a className="skip-link" href="#mail-main">
 				Skip to inbox
 			</a>
@@ -269,14 +302,29 @@ export function MailShell({
 					<header className="mail-list-header">
 						<div>
 							<p className="mail-list-context">Support</p>
-							<h1 id="mail-list-title">{folder}</h1>
+							<h1 id="mail-list-title">
+								{folder}{" "}
+								<span aria-live="polite" className="mail-list-count">
+									{results.length}
+								</span>
+							</h1>
 						</div>
-						<p aria-live="polite" className="mail-list-count">
-							{results.length}{" "}
-							<span>
-								{results.length === 1 ? "conversation" : "conversations"}
-							</span>
-						</p>
+						<div className="draft-triggers">
+							<button
+								className="button button-secondary"
+								type="button"
+								onClick={() => setEditing(null)}
+							>
+								Drafts ({drafts.length})
+							</button>
+							<button
+								className="button button-primary"
+								type="button"
+								onClick={() => compose()}
+							>
+								Compose
+							</button>
+						</div>
 					</header>
 					<div>
 						<p className="mail-demo-notice">

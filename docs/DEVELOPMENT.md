@@ -312,3 +312,34 @@ The demo uses explicit local overrides of the initial unread flag. It never
 writes IMAP flags. Folder moves (even Trash) are reversible in memory.
 The production route is disabled. Before exposing any persisted search,
 reuse W11 membership checks in SQL before fetching rows or computing counts.
+
+## W19 composer and shared draft testing
+
+The two development surfaces have different lifetimes. Use only fictional content.
+
+- **Inbox demo** at `/mail/demo/inbox`. Choose Compose or open a conversation
+  and choose Reply. Use comma-separated addresses at `example.invalid` or
+  `example.test`. The fixed sender is Support. Reply copies the recipient and
+  subject only. Try toggling the signature and sample attachment. Save & close
+  returns to the inbox. Drafts reopens a saved message until the shell unmounts
+  or the page reloads. Discard requires confirmation.
+- **Authenticated shared editor** at
+  `/drafts/{organizationId}/{mailboxId}/{draftId}`. Use the isolated test DB,
+  an authenticated responder or manager, a fictional mailbox and a fresh UUID
+  for a new draft. Reopening that path reads the current PostgreSQL version.
+  The browser fixture in `apps/web/e2e/mailbox-access.spec.ts` provisions
+  temporary identities, exercises two tabs, then removes its fixtures.
+
+Both editors wait 750 ms after typing and flush text on blur. The shared
+editor serializes saves. Its API is
+`/api/organizations/{organizationId}/mailboxes/{mailboxId}/drafts/{draftId}`.
+GET with `?open=1` can return an empty version zero for a new ID. PUT uses
+`If-None-Match: *` for creation and the last quoted version in `If-Match`
+for updates. A stale write returns 409. Copy unsaved changes before reloading
+the newer draft. On connectivity loss, keep the tab open and choose Save
+draft after reconnecting. No browser storage, upload or send occurs.
+
+The test table stores the current content, author, latest editor, version
+and time. The version is a concurrency check, not a revision history.
+The sample file is a boolean fixture. Real attachment bytes, provider
+draft synchronization and sending are outside this checkpoint.

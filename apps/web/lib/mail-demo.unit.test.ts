@@ -94,3 +94,28 @@ test("explicit read and unread markers override changing source flags only for t
 		assert.equal(run("Guest").results.length, Number(unread));
 	}
 });
+
+import { emptyDraft, validDraft } from "./draft";
+
+test("draft headers reject duplicates, injection, unknown fields and non-fixture addresses", () => {
+	const valid = {
+		...emptyDraft,
+		to: "first@example.invalid, second@example.test",
+		cc: "team+review@example.test",
+		body: "Two\nlines",
+	};
+	assert.ok(validDraft(valid));
+	for (const patch of [
+		{ bcc: "FIRST@example.invalid" },
+		{ subject: "Header\r\nBcc: third@example.test" },
+		{ to: "bad..name@example.test" },
+		{ to: "third@example.com" },
+		{ cc: "bad" },
+		{ body: "x".repeat(32001) },
+		{ attachment: "sample-guide.txt" },
+		{ from: "manager@example.test" },
+		{ signature: 1 },
+		{ body: "line\0" },
+	])
+		assert.equal(validDraft({ ...valid, ...patch }), false);
+});
