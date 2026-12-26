@@ -8,6 +8,7 @@
 		"./poll-queue": "./src/poll-queue.ts",
 		"./mailbox-setup": "./src/mailbox-setup.ts",
 		"./mail-reconciliation": "./src/mail-reconciliation.ts",
+		"./inbox-import": "./src/inbox-import.ts",
 		"./mail-mime": "./src/mail-mime.ts",
 		"./mail-attachments": "./src/mail-attachments.ts",
 		"./mail-threading": "./src/mail-threading.ts"
