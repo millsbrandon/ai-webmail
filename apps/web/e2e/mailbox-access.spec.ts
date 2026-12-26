@@ -3,6 +3,8 @@ import { createDatabase } from "@ai-webmail/db/client";
 import {
 	mailboxes,
 	mailboxMemberships,
+	mailFolders,
+	mailMessages,
 	organizationMemberships,
 	organizations,
 	users,
@@ -120,6 +122,90 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 				secure: true,
 			})),
 		);
+		const messageId = randomUUID();
+		const privateId = randomUUID();
+		for (const [boxId, id, subject] of [
+			[infoId, messageId, "Package status"],
+			[managerId, privateId, "Confidential message"],
+		]) {
+			await database.db.insert(mailFolders).values({
+				organizationId,
+				mailboxId: boxId,
+				uidValidity: 1,
+				uidNext: 2,
+				revision: 1,
+				path: "INBOX",
+			});
+			await database.db.insert(mailMessages).values({
+				organizationId,
+				mailboxId: boxId,
+				id,
+				subject,
+				path: "INBOX",
+				uidValidity: 1,
+				uid: 1,
+				size: 200,
+				flags: [],
+				contentHash: "1".repeat(64),
+				importReason: "initial_history",
+				sender: "sender@example.invalid",
+				receivedAt: new Date(),
+				body: "Body only <img src=x> reference",
+				attachmentCount: 0,
+				truncated: false,
+			});
+		}
+		const inboxRequest = (data: object) =>
+			request.post("/api/inbox", {
+				headers: {
+					Cookie: `${headers.Cookie}; ${csrfCookieName}=${session.csrfToken}`,
+					Origin: "http://localhost:3100",
+					"X-CSRF-Token": session.csrfToken,
+				},
+				data: { organizationId, mailboxId: infoId, ...data },
+			});
+		const listed = await inboxRequest({ kind: "list", query: "reference" });
+		expect(listed.status()).toBe(200);
+		const json = await listed.json();
+		expect(json.counts).toEqual({ total: 1, unread: 1 });
+		expect(json.rows[0]).not.toHaveProperty("body");
+		const literal = await inboxRequest({ kind: "list", query: "%" });
+		expect(literal.status()).toBe(200);
+		expect((await literal.json()).counts.total).toBe(0);
+		for (const denied of [
+			{ kind: "list", mailboxId: managerId },
+			{ kind: "detail", id: privateId },
+			{ kind: "mark", id: privateId, unread: false },
+			{ kind: "detail", id: messageId, organizationId: otherOrganizationId },
+		])
+			expect((await inboxRequest(denied)).status()).toBe(404);
+		await page.setViewportSize({ width: 320, height: 800 });
+		await page.goto("/inbox");
+		await expect(page.getByText("Package status")).toBeVisible();
+		await expect(page.getByText("Confidential message")).toHaveCount(0);
+		await expect(page.getByText(/Body only/)).toHaveCount(0);
+		await page.getByRole("searchbox").fill("word ".repeat(21));
+		await expect(page.getByText("Use up to 20 search terms.")).toBeVisible();
+		await page.getByRole("searchbox").fill("unrelated");
+		await expect(page.getByText("No matching messages.")).toBeVisible();
+		await page.getByRole("searchbox").fill("REFERENCE");
+		await page.getByText("Package status").click();
+		await expect(
+			page.getByText("Body only <img src=x> reference"),
+		).toBeVisible();
+		await expect(page.locator(".mail-message-body img")).toHaveCount(0);
+		await page.getByRole("button", { name: "Mark read" }).click();
+		await expect(
+			page.getByRole("button", { name: "Mark unread" }),
+		).toBeVisible();
+		await page.getByRole("button", { name: "Back to inbox" }).click();
+		await expect(page.getByText(/0 unread/)).toBeVisible();
+		await page.reload();
+		await expect(page.getByText(/0 unread/)).toBeVisible();
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(320);
+		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto(draftPath);
 		await expect(page.getByText(/Unable to open this draft/)).toBeVisible();
 		await database.db
@@ -167,6 +253,9 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 			);
 		expect(
 			(await request.get(`${prefix}/${infoId}`, { headers })).status(),
+		).toBe(404);
+		expect(
+			(await inboxRequest({ kind: "detail", id: messageId })).status(),
 		).toBe(404);
 		expect(await (await request.get(prefix, { headers })).json()).toEqual({
 			mailboxes: [],

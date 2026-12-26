@@ -373,3 +373,19 @@ messages, more than 100 new messages, sources above 2 MiB or more than
 8 MiB of new data per run. It stops the batch rather than treating incomplete
 results as deletion evidence. Only plain text, metadata and attachment
 counts are retained. There is no background live sync or outbound action.
+
+## W18 signed-in inbox
+
+Apply migrations through 0008 to the isolated test database. Run
+`npm run test:e2e -w @ai-webmail/web -- e2e/mailbox-access.spec.ts` with
+the test environment described above. The test creates temporary users,
+memberships and fictional messages. The signed-in account links to
+`/inbox`. The separate development demo does not seed this inbox.
+
+The catalog lists assigned mailboxes. Every list, detail and mark request
+rechecks read permission. List pages contain up to 50 summaries. Search
+matches all whitespace-separated terms literally across sender, subject
+and cached plain text. Counts reflect the current filter. Opening a
+message loads its text on demand. Explicit read/unread choices override
+the imported Seen flag for that user until the cached message is removed.
+There are no IMAP writes, remote images or attachment downloads here.

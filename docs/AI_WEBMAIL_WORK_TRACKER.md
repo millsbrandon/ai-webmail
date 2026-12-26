@@ -4,7 +4,7 @@ Version 1.0 • 7 October 2026
 Companion: AI_WEBMAIL_DESIGN_PLAYBOOK.md. Product: standalone open-source codebase; NO OpenClaw runtime.
 
 ## Current truth
-Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. W18 has a local-only inbox preview under D022. W19 has a disconnected composer and authenticated synthetic PostgreSQL drafts under D023. Production authentication/provisioning and all external integrations remain disabled.
+Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. D024–D026 add loopback mail transport tests, a bounded test importer and a signed-in inbox for the test cache alongside the D022 preview. W19 has a disconnected composer and authenticated synthetic PostgreSQL drafts under D023. Production authentication/provisioning and all external integrations remain disabled.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -72,7 +72,7 @@ Gate status: W17 presentation scope complete under D021; G2/G3 provider gates re
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | blocked | Synthetic tools tested under D022. Persistent scoped search/counts and provider flag reconciliation outstanding | A01,A02 |
+| W18 | Build search, labels, folders and per-user read state | blocked | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
 | W19 | Build composer and draft version/sync | blocked | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
 
@@ -559,3 +559,33 @@ processing of imported data. W15 is the sole active implementation task.
   `gitleaks protect --staged --no-banner --redact`. See W15 stacked PR for
   remote verification. Roll back the reader and importer while retaining
   the additive migration and data. No production schema change.
+
+## W18 — Signed-in inbox, 26 December 2026 UTC
+
+D026. Codex, A01/A02. From verified W15 `8ab72fb` on
+`feat/W18-stored-inbox`, use the W11 capabilities and D025 test cache to
+exercise scoped list, search, counts, plain text and personal read marks.
+No live data, production provisioning, provider mutation or send. Test
+direct HTTP isolation, revocation, no body preload and mobile navigation.
+W18 is the only active task. The missing provider and release checks stand.
+
+- W15 [PR #19](https://github.com/millsbrandon/ai-webmail/pull/19)
+  initially failed because the worker suite expected an exported database
+  URL. Loaded the test environment file, retested with the variable unset
+  and verified [CI](https://github.com/millsbrandon/ai-webmail/actions/runs/51906749133).
+- Codex review, 26 December 2026 UTC. W18 moved from in progress to review
+  and remains blocked for persistent labels, moves and live provider checks.
+  Migration 0008 adds personal marks. The web inbox page, API, mailbox
+  service, account link and responsive styles use existing read access.
+  See docs/DEVELOPMENT.md and apps/web/e2e/mailbox-access.spec.ts.
+- Node 24.24.0, npm 11.16.0, PostgreSQL 18.6. Passed
+  `npm run db:migrate:test`, `npm run lint` after formatting the fixture,
+  `npm run typecheck`, `npm run test:unit` (47), `npm run test:integration`
+  (38), `npm run worker:build`, `npm run build` and `npm run test:e2e` (19).
+  Checked 320px layout, literal search, long-query recovery, cache isolation,
+  body omission, inert markup, persisted marks and revoked access.
+- Checked `git diff --check`, `git diff --cached --check`,
+  `gitleaks git --no-banner --redact --log-opts='--all'` and
+  `gitleaks protect --staged --no-banner --redact`. See stacked PR for
+  remote verification. Roll back the web changes and retain the additive
+  table. No production database or provider changes. No phase exit.

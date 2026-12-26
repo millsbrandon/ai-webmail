@@ -57,6 +57,13 @@
 			"when": 1798264597629,
 			"tag": "0007_icy_thunderbolt_ross",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1798264799280,
+			"tag": "0008_medical_daredevil",
+			"breakpoints": true
 		}
 	]
 }

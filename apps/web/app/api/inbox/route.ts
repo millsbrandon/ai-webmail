@@ -1,0 +1,82 @@
+import { type NextRequest, NextResponse } from "next/server";
+import {
+	cookieValue,
+	hasValidCsrf,
+	hasValidOrigin,
+	sessionCookieName,
+} from "../../../lib/auth/csrf";
+import { readBoundedJsonBody } from "../../../lib/auth/request-body";
+import { getActiveSession } from "../../../lib/auth/sessions";
+import { getDatabase } from "../../../lib/database";
+import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
+
+const uuid = (v: unknown): v is string =>
+	typeof v === "string" &&
+	/^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
+		v,
+	);
+function reply(status: number, data: object = {}) {
+	return NextResponse.json(data, {
+		status,
+		headers: { "Cache-Control": "private, no-store" },
+	});
+}
+async function handle(request: NextRequest) {
+	const token = cookieValue(request, sessionCookieName);
+	if (!token) return reply(401);
+	try {
+		const db = getDatabase().db;
+		const session = await getActiveSession(db, token);
+		if (!session) return reply(401);
+		if (request.method === "GET")
+			return reply(200, { mailboxes: await inboxCatalog(db, session.userId) });
+		if (
+			!hasValidOrigin(request) ||
+			!hasValidCsrf(request, session.csrfTokenHash)
+		)
+			return reply(403);
+		const parsed = await readBoundedJsonBody(request, 4096);
+		if (!parsed.ok) return reply(400);
+		const {
+			organizationId,
+			mailboxId,
+			kind,
+			id,
+			unread,
+			query = "",
+			offset = 0,
+			unreadOnly = false,
+		} = parsed.value;
+		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
+		const actor = { organizationId, userId: session.userId };
+		let result: Awaited<ReturnType<typeof queryInbox>>;
+		if (
+			kind === "list" &&
+			typeof query === "string" &&
+			query.length <= 200 &&
+			!query.includes("\0") &&
+			query.trim().split(/\s+/).length <= 20 &&
+			typeof unreadOnly === "boolean" &&
+			typeof offset === "number" &&
+			Number.isSafeInteger(offset) &&
+			offset >= 0 &&
+			offset <= 500
+		) {
+			result = await queryInbox(db, actor, mailboxId, {
+				kind,
+				query,
+				unreadOnly,
+				offset,
+			});
+		} else if (kind === "detail" && uuid(id))
+			result = await queryInbox(db, actor, mailboxId, { kind, id });
+		else if (kind === "mark" && uuid(id) && typeof unread === "boolean")
+			result = await queryInbox(db, actor, mailboxId, { kind, id, unread });
+		else return reply(400);
+		return result ? reply(200, result) : reply(404);
+	} catch {
+		return reply(503);
+	}
+}
+
+export { handle as GET, handle as POST };
