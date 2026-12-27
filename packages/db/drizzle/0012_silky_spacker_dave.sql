@@ -1,0 +1,1 @@
+ALTER TABLE "app"."mail_messages" ALTER COLUMN "content_hash" DROP NOT NULL;

@@ -40,10 +40,12 @@ The separately supervised worker checks mailboxes about every 60 seconds,
 subject to provider latency and processing time. Refresh the sync report to see
 last attempt, last success, duration and connection errors. The inbox refreshes
 its cached list every 15 seconds. Initial import is INBOX-only and bounded to
-500 messages, 100 new messages/100 MiB per cycle and 50 MiB raw per message.
-If those limits are exceeded, the prior cache remains visible and the report
-shows a failure. Large-mailbox pagination and other provider folders are still
-unfinished; use the isolated test mailbox for this release.
+10,000 metadata rows, with bodies filled newest-first in batches of up to 100
+messages/100 MiB per cycle. Pending bodies show a waiting notice; oversized
+messages above 50 MiB show a provider-webmail notice without blocking other
+mail. The inventory cap and malformed or incomplete provider responses preserve
+the previous cache and show a sync failure. Other provider folder views are
+still unfinished; use the isolated test mailbox for release qualification.
 
 ## Sending and attachments
 

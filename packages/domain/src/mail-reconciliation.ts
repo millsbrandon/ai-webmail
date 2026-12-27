@@ -242,7 +242,8 @@ export function planMailboxReconciliation(
 			if (stored) {
 				if (
 					stored.size !== incoming.size ||
-					stored.messageId !== incoming.messageId ||
+					((stored.contentHash !== null || stored.messageId !== null) &&
+						stored.messageId !== incoming.messageId) ||
 					(stored.contentHash !== null &&
 						incoming.contentHash !== null &&
 						stored.contentHash !== incoming.contentHash)

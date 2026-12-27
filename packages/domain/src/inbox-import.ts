@@ -68,8 +68,8 @@ export async function importInbox(
 				})
 				.from(mailMessages)
 				.where(messageKey)
-				.limit(501);
-			if (rows.length > 500) throw new Error("Inventory limit exceeded");
+				.limit(10001);
+			if (rows.length > 10000) throw new Error("Inventory limit exceeded");
 			const previous: StoredFolder = {
 				path: folder.path,
 				uidValidity: folder.uidValidity,
@@ -84,7 +84,7 @@ export async function importInbox(
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
 	const { inventory, content } = await read(previous);
-	if (inventory.path !== "INBOX" || inventory.messages.length > 500)
+	if (inventory.path !== "INBOX" || inventory.messages.length > 10000)
 		throw new Error("Unexpected inventory");
 	const plan = planMailboxReconciliation(
 		scope,
@@ -132,7 +132,16 @@ export async function importInbox(
 			if (!m) throw new Error("Missing update");
 			await tx
 				.update(mailMessages)
-				.set({ flags: [...m.flags] })
+				.set({
+					flags: [...m.flags],
+					...(content.has(ref.uid)
+						? {
+								...content.get(ref.uid),
+								messageId: m.messageId,
+								contentHash: m.contentHash,
+							}
+						: {}),
+				})
 				.where(
 					and(
 						messageKey,
@@ -144,7 +153,7 @@ export async function importInbox(
 		for (const ref of plan.inserted) {
 			const m = metadata.get(ref.uid);
 			const text = content.get(ref.uid);
-			if (!m?.contentHash || !text) throw new Error("Incomplete message batch");
+			if (!m || !text) throw new Error("Incomplete message batch");
 			await tx.insert(mailMessages).values({
 				...text,
 				organizationId: scope.organizationId,
