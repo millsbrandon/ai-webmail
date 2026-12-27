@@ -78,7 +78,7 @@ async function handle(request: NextRequest) {
 			typeof offset === "number" &&
 			Number.isSafeInteger(offset) &&
 			offset >= 0 &&
-			offset <= 500
+			offset <= 10000
 		) {
 			result = await queryInbox(db, actor, mailboxId, {
 				kind,

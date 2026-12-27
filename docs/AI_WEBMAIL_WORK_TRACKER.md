@@ -772,3 +772,30 @@ returned its attachment byte-for-byte. This proves live sync/download paths
 independently of the external rejection; it does not substitute for recipient
 delivery acceptance. Worker restart preserved the single outgoing request and
 resumed its durable poll schedule. Temporary verification sessions were revoked.
+
+## W15 — Bounded history batches
+
+Resume W15 while the owner-approved mail DNS correction publishes. Import up to
+10,000 metadata rows and fill bodies in bounded batches, newest first. Preserve
+pending bodies across restart and flag reconciliation; oversized individual
+messages must not prevent other mail from syncing. This is the sole active
+implementation task. No additional provider account or customer mail is used.
+
+W15 batch review: metadata capacity increased from 500 to 10,000. Message bodies
+are filled newest-first in 100-message/100-MiB batches; pending content persists
+in PostgreSQL with a null content hash. Parsed content remains immutable, while
+known message identity checks remain enforced. Oversized messages are represented
+with an explicit notice and do not block other messages. Search/list pagination
+covers the larger metadata inventory. Migration 0012 permits pending content.
+
+Validated with a 503-message fixture across successive database-backed cycles,
+oversized-source exclusion, no redownload of ready bodies, removal/flag updates,
+and atomic rejection of an incomplete provider response. Full local validation
+passed: 48 unit tests, 41 integration tests, 20 Chromium tests, lint, typecheck,
+web and worker builds. No additional live messages were used for these tests.
+Multi-folder views and the remaining product gates are still open.
+
+Retain migration 0012 during application rollback. An older worker cannot finish
+pending bodies or handle inventories over its old cap: keep polling stopped
+until a compatible worker is restored. Do not restore an old database over newer
+send intents or remove cached mail to force an older worker to run.

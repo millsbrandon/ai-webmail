@@ -20,7 +20,8 @@ export async function readInbox(
 	const box = await client.mailboxOpen("INBOX", { readOnly: true });
 	const { exists, uidNext } = box;
 	const uidValidity = Number(box.uidValidity);
-	if (!box.readOnly || exists > 500) throw new Error("Invalid test inbox");
+	if (!box.readOnly || exists > 10000)
+		throw new Error("Inbox inventory exceeds the supported limit");
 	const known = new Map(
 		(previous?.uidValidity === uidValidity ? previous.messages : []).map(
 			(m) => [m.uid, m],
@@ -31,6 +32,7 @@ export async function readInbox(
 				uid: true,
 				size: true,
 				flags: true,
+				envelope: true,
 				internalDate: true,
 			})
 		: [];
@@ -38,14 +40,14 @@ export async function readInbox(
 	const messages: MessageMetadata[] = [];
 	const content = new Map<number, TextContent>();
 	let bytes = 0;
-	for (const row of rows) {
+	let downloads = 0;
+	for (const row of [...rows].sort((a, b) => b.uid - a.uid)) {
 		const { uid, size } = row;
 		if (
 			!row.flags ||
-			!size ||
+			typeof size !== "number" ||
 			!Number.isSafeInteger(size) ||
 			size < 0 ||
-			size > 50 * 1024 * 1024 ||
 			!Number.isSafeInteger(uid) ||
 			uid <= 0 ||
 			uid >= uidNext
@@ -53,13 +55,34 @@ export async function readInbox(
 			throw new Error("Unsupported message");
 		const flags = [...row.flags];
 		const prior = known.get(uid);
-		if (prior) {
+		if (prior?.contentHash) {
 			messages.push({ ...prior, flags, size });
 			continue;
 		}
+		const receivedAt = new Date(row.internalDate ?? Number.NaN);
+		if (!Number.isFinite(receivedAt.getTime())) throw new Error("Missing date");
+		const tooLarge = size > 50 * 1024 * 1024;
+		if (tooLarge || bytes + size > 100 * 1024 * 1024 || downloads >= 100) {
+			messages.push({ uid, size, flags, messageId: null, contentHash: null });
+			if (!prior)
+				content.set(uid, {
+					subject:
+						row.envelope?.subject?.slice(0, 998) ??
+						"Message awaiting body sync",
+					sender: row.envelope?.from?.[0]?.address ?? "",
+					receivedAt,
+					body: tooLarge
+						? "This message exceeds the 50 MiB processing limit. Open it in your provider's webmail."
+						: "Message body and attachments are waiting for the next sync batch.",
+					truncated: false,
+					attachmentCount: 0,
+					attachments: [],
+				});
+			continue;
+		}
 		bytes += size;
-		if (bytes > 100 * 1024 * 1024 || content.size >= 100)
-			throw new Error("Batch budget exceeded");
+		downloads++;
+
 		const data = await client.fetchOne(
 			String(uid),
 			{ uid: true, source: { start: 0, maxLength: size } },
@@ -73,8 +96,6 @@ export async function readInbox(
 		});
 		if (!parsed.ok) throw new Error("Rejected message");
 		const m = parsed.message;
-		const receivedAt = new Date(row.internalDate ?? Number.NaN);
-		if (!Number.isFinite(receivedAt.getTime())) throw new Error("Missing date");
 		messages.push({
 			uid,
 			size,

@@ -466,7 +466,7 @@ export const mailMessages = app.table(
 		uidValidity: bigint("uid_validity", { mode: "number" }).notNull(),
 		uid: bigint("uid", { mode: "number" }).notNull(),
 		messageId: text("message_id"),
-		contentHash: text("content_hash").notNull(),
+		contentHash: text("content_hash"),
 		size: integer("size").notNull(),
 		flags: jsonb("flags").$type<string[]>().notNull(),
 		importReason: text("import_reason").notNull(),
