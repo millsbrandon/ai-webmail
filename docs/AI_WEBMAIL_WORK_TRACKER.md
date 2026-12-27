@@ -799,3 +799,36 @@ Retain migration 0012 during application rollback. An older worker cannot finish
 pending bodies or handle inventories over its old cap: keep polling stopped
 until a compatible worker is restored. Do not restore an old database over newer
 send intents or remove cached mail to force an older worker to run.
+
+### W39 — Batched history deployment
+
+Implementation `c132056f49dc1cf1c3aac0d24d11e8dec78d8c4e` from
+[PR #29](https://github.com/millsbrandon/ai-webmail/pull/29) passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52068048184) and
+[PR CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52068074647).
+The Linux build passed. Took a verified database backup and service snapshots,
+applied migration 0012, then switched the web and worker to the new release.
+
+A restrictive build umask initially prevented the service user from traversing
+the root-owned release directory, causing a brief startup interruption. Added
+read/traverse permission for the service group to the public application tree,
+retaining root ownership and keeping credentials in separate root-only files.
+The release process must verify service-user file access before activation.
+Public and loopback health checks returned ok after correction; both services
+are active and provider polling completed successfully with existing cache rows
+preserved. Observed combined process memory was below 100 MiB; no sustained-load
+claim is made.
+
+The owner corrected the sender root-domain SPF record. The combined provider
+value was verified on authoritative DNS and two independent public resolvers.
+A fresh explicitly authorized test through authenticated public HTTPS passed:
+owner mailbox assignment, duplicate-request idempotency, SMTP acceptance and
+Sent-copy completion, incoming IMAP synchronization, and byte-exact attachment
+download. This closes the previously observed isolated delivery-test blocker;
+it does not establish deliverability to every external recipient.
+
+The temporary verification session was revoked and the remote test scripts were
+removed. Both application services remained active and public health returned ok.
+Documentation validation: reviewed the diff, ran `git diff --check`, and scanned
+the staged change for secrets and private deployment identifiers. Broader release
+gates, multi-folder views, and remaining product work remain open.
