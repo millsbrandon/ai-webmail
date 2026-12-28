@@ -1,0 +1,424 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { requestCsrfToken } from "../lib/auth/csrf-client";
+import type { MailDraft } from "../lib/mailboxes/drafts";
+
+class DraftRequestError extends Error {
+	constructor(
+		public status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+const blank: MailDraft = {
+	format: "mail-v1",
+	recipient: "",
+	subject: "",
+	body: "",
+	attachments: [],
+};
+export function LiveComposer({
+	organizationId,
+	mailboxId,
+	address,
+	id,
+	existing,
+	onClose,
+	onSent,
+}: {
+	organizationId: string;
+	mailboxId: string;
+	address: string;
+	id: string;
+	existing: boolean;
+	onClose: () => void;
+	onSent: () => void;
+}) {
+	const [content, setContent] = useState<MailDraft>(blank);
+	const [loaded, setLoaded] = useState(!existing);
+	const [status, setStatus] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [sending, setSending] = useState(false);
+	const [closing, setClosing] = useState(false);
+	const [discarding, setDiscarding] = useState(false);
+	const [sent, setSent] = useState(false);
+	const [uncertain, setUncertain] = useState(false);
+	const [halted, setHalted] = useState(false);
+	const [filesReady, setFilesReady] = useState(true);
+	const [saved, setSaved] = useState<MailDraft>(blank);
+	const version = useRef(0),
+		inFlight = useRef(false),
+		fileSelection = useRef(0);
+	const alive = useRef(true);
+	const dirty = content !== saved;
+	const call = useCallback(
+		async (payload: object) => {
+			try {
+				const response = await fetch("/api/inbox", {
+					method: "POST",
+					signal: AbortSignal.timeout(15000),
+					cache: "no-store",
+					headers: {
+						"Content-Type": "application/json",
+						"X-CSRF-Token": await requestCsrfToken(),
+					},
+					body: JSON.stringify({ organizationId, mailboxId, id, ...payload }),
+				});
+				if (!response.ok)
+					throw new DraftRequestError(
+						response.status,
+						response.status === 409
+							? "Conflict: another editor changed this draft. Your edits are still here. Reload the saved version to continue."
+							: "Unable to save or submit. Check your connection and mailbox access, then retry.",
+					);
+				return await response.json();
+			} catch (error) {
+				if (error instanceof DraftRequestError) throw error;
+				throw new DraftRequestError(
+					0,
+					"Unable to save or submit. Check your connection and mailbox access, then retry.",
+				);
+			}
+		},
+		[organizationId, mailboxId, id],
+	);
+	const reload = useCallback(async () => {
+		try {
+			const data = await call({ kind: "draft" });
+			if (!alive.current) return;
+			version.current = data.version;
+			setContent(data.content);
+			setSaved(data.content);
+			setLoaded(true);
+			setHalted(false);
+			setStatus(`Saved · v${data.version}`);
+		} catch (error) {
+			if (alive.current) {
+				setHalted(true);
+				setStatus(error instanceof Error ? error.message : "Draft unavailable");
+			}
+		}
+	}, [call]);
+	useEffect(() => {
+		alive.current = true;
+		if (existing) void reload();
+		return () => {
+			alive.current = false;
+			fileSelection.current++;
+		};
+	}, [existing, reload]);
+	const save = useCallback(async () => {
+		if (inFlight.current || !loaded || !filesReady || sent) return false;
+		if (!dirty && version.current > 0) return true;
+		inFlight.current = true;
+		setSaving(true);
+		setStatus("Saving…");
+		try {
+			const data = await call({
+				kind: "save_draft",
+				version: version.current,
+				content,
+			});
+			version.current = data.version;
+			if (alive.current) {
+				setSaved(content);
+				setStatus(`Saved · v${data.version}`);
+				setHalted(false);
+			}
+			return true;
+		} catch (error) {
+			if (alive.current) {
+				setHalted(true);
+				setStatus(error instanceof Error ? error.message : "Save failed");
+			}
+			return false;
+		} finally {
+			inFlight.current = false;
+			if (alive.current) setSaving(false);
+		}
+	}, [call, content, dirty, filesReady, loaded, sent]);
+	useEffect(() => {
+		if (
+			!loaded ||
+			!dirty ||
+			saving ||
+			sending ||
+			halted ||
+			!filesReady ||
+			sent ||
+			discarding
+		)
+			return;
+		const timer = setTimeout(() => void save(), 750);
+		return () => clearTimeout(timer);
+	}, [
+		loaded,
+		dirty,
+		saving,
+		sending,
+		halted,
+		filesReady,
+		sent,
+		discarding,
+		save,
+	]);
+	useEffect(() => {
+		if (!dirty && !saving && filesReady) return;
+		const warn = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+			event.returnValue = "";
+		};
+		window.addEventListener("beforeunload", warn);
+		return () => window.removeEventListener("beforeunload", warn);
+	}, [dirty, saving, filesReady]);
+	async function submit(event: React.FormEvent) {
+		event.preventDefault();
+		setSending(true);
+		try {
+			if (!(await save())) return;
+			const result = await call({
+				kind: "send_draft",
+				version: version.current,
+			});
+			setUncertain(false);
+			setSent(true);
+			setStatus(
+				result.state === "queued"
+					? "Queued for delivery"
+					: result.state.replaceAll("_", " "),
+			);
+			onSent();
+		} catch (error) {
+			setUncertain(
+				!(error instanceof DraftRequestError) ||
+					error.status === 0 ||
+					error.status >= 500,
+			);
+			setHalted(error instanceof DraftRequestError && error.status === 409);
+			setStatus(
+				error instanceof Error ? error.message : "Submission unavailable",
+			);
+		} finally {
+			setSending(false);
+		}
+	}
+	return (
+		<section className="mail-reader">
+			<h2>{existing ? "Saved draft" : "New message"}</h2>
+			<form onSubmit={submit}>
+				<p>
+					From {address} · Drafts are saved in AI Webmail. Sending starts after
+					a 10-second undo window. Track delivery in Outgoing.
+				</p>
+				<fieldset
+					disabled={
+						!loaded || sending || sent || uncertain || closing || discarding
+					}
+				>
+					<label>
+						To
+						<input
+							type="email"
+							aria-label="To"
+							required
+							maxLength={254}
+							value={content.recipient}
+							onChange={(event) =>
+								setContent({ ...content, recipient: event.target.value })
+							}
+						/>
+					</label>
+					<label>
+						Subject
+						<input
+							aria-label="Subject"
+							maxLength={998}
+							value={content.subject}
+							onChange={(event) =>
+								setContent({ ...content, subject: event.target.value })
+							}
+						/>
+					</label>
+					<label>
+						Message
+						<textarea
+							aria-label="Message"
+							maxLength={100000}
+							value={content.body}
+							onChange={(event) =>
+								setContent({ ...content, body: event.target.value })
+							}
+						/>
+					</label>
+					<label>
+						Attachments (up to 20 files, 25 MiB total)
+						<input
+							type="file"
+							multiple
+							onChange={async (event) => {
+								const selection = ++fileSelection.current;
+								const files = Array.from(event.target.files ?? []);
+								setFilesReady(false);
+								if (
+									files.length > 20 ||
+									files.reduce((sum, file) => sum + file.size, 0) >
+										25 * 1024 * 1024
+								) {
+									setStatus(
+										"Attachments exceed the limit. Previous saved attachments are retained.",
+									);
+									event.target.value = "";
+									setFilesReady(true);
+									return;
+								}
+								try {
+									const attachments = await Promise.all(
+										files.map(
+											(file) =>
+												new Promise<MailDraft["attachments"][number]>(
+													(resolve, reject) => {
+														const reader = new FileReader();
+														reader.onerror = reject;
+														reader.onload = () =>
+															resolve({
+																name: file.name
+																	.replace(/[\\/\r\n\0]/g, "_")
+																	.slice(0, 180),
+																type: file.type || "application/octet-stream",
+																size: file.size,
+																data: String(reader.result).split(",")[1] ?? "",
+															});
+														reader.readAsDataURL(file);
+													},
+												),
+										),
+									);
+									if (alive.current && selection === fileSelection.current) {
+										setContent((current) => ({ ...current, attachments }));
+										setFilesReady(true);
+									}
+								} catch {
+									if (alive.current && selection === fileSelection.current) {
+										setStatus(
+											"Unable to read attachment. Previous attachments are retained.",
+										);
+										setFilesReady(true);
+									}
+								}
+							}}
+						/>
+					</label>
+					<ul>
+						{content.attachments.map((file, index) => (
+							<li key={file.name + file.size + file.data.slice(-24)}>
+								{file.name} ({file.size} bytes){" "}
+								<button
+									type="button"
+									onClick={() =>
+										setContent((current) => ({
+											...current,
+											attachments: current.attachments.filter(
+												(_, i) => i !== index,
+											),
+										}))
+									}
+								>
+									Remove {file.name}
+								</button>
+							</li>
+						))}
+					</ul>
+				</fieldset>
+				<button
+					type="submit"
+					disabled={
+						!loaded ||
+						!filesReady ||
+						saving ||
+						sending ||
+						sent ||
+						halted ||
+						discarding
+					}
+				>
+					{uncertain ? "Retry send confirmation" : "Send"}
+				</button>
+				<button
+					type="button"
+					disabled={
+						!loaded ||
+						!filesReady ||
+						saving ||
+						sending ||
+						sent ||
+						uncertain ||
+						discarding
+					}
+					onClick={() => void save()}
+				>
+					Save draft
+				</button>
+				{halted && (
+					<button
+						type="button"
+						disabled={saving || sending}
+						onClick={() => void reload()}
+					>
+						Reload saved version
+					</button>
+				)}
+				<button
+					type="button"
+					disabled={!filesReady || saving || sending || discarding}
+					onClick={async () => {
+						setClosing(true);
+						try {
+							if (
+								sent ||
+								uncertain ||
+								(!dirty && version.current === 0) ||
+								(await save())
+							)
+								onClose();
+						} finally {
+							setClosing(false);
+						}
+					}}
+				>
+					Close composer
+				</button>
+				<button
+					type="button"
+					disabled={
+						!loaded || saving || sending || sent || uncertain || discarding
+					}
+					onClick={async () => {
+						if (
+							!window.confirm("Discard this saved draft and its attachments?")
+						)
+							return;
+						setDiscarding(true);
+						try {
+							await call({ kind: "discard_draft", version: version.current });
+							onClose();
+						} catch (error) {
+							setHalted(true);
+							setStatus(
+								error instanceof Error ? error.message : "Unable to discard",
+							);
+						} finally {
+							setDiscarding(false);
+						}
+					}}
+				>
+					Discard draft
+				</button>
+				<p role="status">
+					{status ||
+						(loaded ? "Start writing to save a draft." : "Opening draft…")}
+				</p>
+			</form>
+		</section>
+	);
+}

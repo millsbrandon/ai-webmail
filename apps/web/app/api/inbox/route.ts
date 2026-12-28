@@ -9,8 +9,8 @@ import {
 import { readBoundedJsonBody } from "../../../lib/auth/request-body";
 import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
+import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
-
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
 
 const uuid = (v: unknown): v is string =>
@@ -54,6 +54,46 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (
+			kind === "drafts" ||
+			kind === "draft" ||
+			kind === "save_draft" ||
+			kind === "discard_draft" ||
+			kind === "send_draft"
+		) {
+			const { version, content } = parsed.value;
+			if (kind !== "drafts" && !uuid(id)) return reply(400);
+			if (
+				kind !== "drafts" &&
+				kind !== "draft" &&
+				(typeof version !== "number" ||
+					!Number.isSafeInteger(version) ||
+					version < 0 ||
+					version >= 2147483647)
+			)
+				return reply(400);
+			if (kind === "save_draft" && !validMailDraft(content)) return reply(400);
+			const operation =
+				kind === "drafts"
+					? ({ kind } as const)
+					: kind === "draft"
+						? ({ kind, id: id as string } as const)
+						: kind === "save_draft"
+							? ({
+									kind,
+									id: id as string,
+									version: version as number,
+									content:
+										content as import("../../../lib/mailboxes/drafts").MailDraft,
+								} as const)
+							: ({
+									kind,
+									id: id as string,
+									version: version as number,
+								} as const);
+			const result = await draftOperation(db, actor, mailboxId, operation);
+			return reply(result.status, result.data);
+		}
 		if (kind === "outgoing" || (kind === "cancel" && uuid(id))) {
 			const result = await outgoing(
 				db,

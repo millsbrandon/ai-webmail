@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "@ai-webmail/db/client";
 import {
+	drafts,
 	mailboxes,
 	mailboxMemberships,
 	mailFolders,
@@ -103,6 +104,7 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 				{ name: csrfCookieName, value: session.csrfToken, httpOnly: false },
 			].map((c) => ({ ...c, url: "https://localhost:3100/", secure: true })),
 		);
+		await page.clock.install();
 		await page.goto("/settings/owner");
 		await expect(
 			page.getByRole("heading", { name: "Team and mailbox access" }),
@@ -130,6 +132,122 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			buffer: Buffer.from("hello"),
 		});
 		await expect(page.getByText("upload.txt (5 bytes)")).toBeVisible();
+		await expect(page.getByText(/Saved · v/)).toBeVisible();
+		await page.getByRole("button", { name: "Close composer" }).click();
+		await page.reload();
+		await page
+			.getByRole("button", { name: "Saved drafts", exact: true })
+			.click();
+		await page
+			.getByRole("button", { name: /Browser send fixture — recipient/ })
+			.click();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Synthetic body",
+		);
+		await expect(
+			page.getByText("upload.txt (5 bytes)", { exact: false }),
+		).toBeVisible();
+		await page.context().setOffline(true);
+		await page
+			.getByLabel("Message", { exact: true })
+			.fill("Offline draft retained");
+		await page.clock.fastForward(16000);
+		await expect(
+			page.getByText(/Updates unavailable. Your open draft is preserved/),
+		).toHaveCount(1);
+		await expect(page.getByText(/Unable to save or submit/)).toBeVisible();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Offline draft retained",
+		);
+		await page.context().setOffline(false);
+		await page.clock.resume();
+		await page.getByRole("button", { name: "Save draft", exact: true }).click();
+		await expect(page.getByText(/Saved · v/)).toBeVisible();
+		let releaseSave = () => {};
+		const heldSave = new Promise<void>((resolve) => {
+			releaseSave = resolve;
+		});
+		await page.route("**/api/inbox", async (route) => {
+			if (
+				route.request().method() === "POST" &&
+				route.request().postDataJSON()?.kind === "save_draft"
+			)
+				await heldSave;
+			await route.continue();
+		});
+		await page
+			.getByLabel("Message", { exact: true })
+			.fill("Save and close snapshot");
+		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
+		releaseSave();
+		await expect(
+			page.getByRole("button", { name: "Saved drafts", exact: true }),
+		).toBeEnabled();
+		await page.unroute("**/api/inbox");
+		await page
+			.getByRole("button", { name: "Saved drafts", exact: true })
+			.click();
+		await page
+			.getByRole("button", { name: /Browser send fixture — recipient/ })
+			.click();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Save and close snapshot",
+		);
+		const collaborator = await page.context().newPage();
+		await collaborator.goto("/inbox");
+		await collaborator
+			.getByRole("button", { name: "Saved drafts", exact: true })
+			.click();
+		await collaborator
+			.getByRole("button", { name: /Browser send fixture — recipient/ })
+			.click();
+		await collaborator
+			.getByLabel("Message", { exact: true })
+			.fill("Collaborator version");
+		await expect(collaborator.getByText(/Saved · v/)).toBeVisible();
+		await collaborator.getByRole("button", { name: "Close composer" }).click();
+		await page.getByLabel("Message", { exact: true }).fill("Stale local edit");
+		await expect(page.getByText(/Conflict: another editor/)).toBeVisible();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Stale local edit",
+		);
+		await page.getByRole("button", { name: "Reload saved version" }).click();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Collaborator version",
+		);
+		await collaborator.close();
+		for (const status of [400, 409]) {
+			await page.route("**/api/inbox", async (route) => {
+				if (
+					route.request().method() === "POST" &&
+					route.request().postDataJSON()?.kind === "send_draft"
+				)
+					await route.fulfill({
+						status,
+						contentType: "application/json",
+						body: "{}",
+					});
+				else await route.continue();
+			});
+			await page.getByRole("button", { name: "Send", exact: true }).click();
+			await expect(
+				page.getByText(
+					status === 409
+						? /Conflict: another editor/
+						: /Unable to save or submit/,
+				),
+			).toBeVisible();
+			await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
+			await page.unroute("**/api/inbox");
+			if (status === 409) {
+				await page
+					.getByRole("button", { name: "Reload saved version" })
+					.click();
+				await expect(page.getByText(/Saved · v/)).toBeVisible();
+			}
+		}
+
 		await page.getByRole("button", { name: "Send", exact: true }).click();
 		await expect(page.getByText("Queued for delivery")).toBeVisible();
 		await page.getByRole("button", { name: "Close composer" }).click();
@@ -145,6 +263,59 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			.where(eq(outbox.mailboxId, mailboxId));
 		expect(sent.attachments[0]?.data).toBe("aGVsbG8=");
 		expect(sent.state).toBe("cancelled");
+		await page.getByRole("button", { name: "Back to inbox" }).click();
+		await page.getByRole("button", { name: "Compose", exact: true }).click();
+		let finishDiscard = () => {},
+			processedDiscard = () => {};
+		const discardGate = new Promise<void>((resolve) => {
+			finishDiscard = resolve;
+		});
+		const discardDone = new Promise<void>((resolve) => {
+			processedDiscard = resolve;
+		});
+		await page.route("**/api/inbox", async (route) => {
+			if (
+				route.request().method() === "POST" &&
+				route.request().postDataJSON()?.kind === "discard_draft"
+			) {
+				const response = await route.fetch();
+				processedDiscard();
+				await discardGate;
+				await route.fulfill({ response });
+			} else await route.continue();
+		});
+		await page
+			.getByLabel("Subject", { exact: true })
+			.fill("Discard while unsaved");
+		page.once("dialog", (dialog) => dialog.accept());
+		await page.getByRole("button", { name: "Discard draft" }).click();
+		await discardDone;
+		await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
+		await page.clock.fastForward(1000);
+		expect(
+			await db.select().from(drafts).where(eq(drafts.mailboxId, mailboxId)),
+		).toHaveLength(0);
+		finishDiscard();
+		await expect(
+			page.getByRole("button", { name: "Compose", exact: true }),
+		).toBeEnabled();
+		await page.unroute("**/api/inbox");
+		await page.getByRole("button", { name: "Compose", exact: true }).click();
+		await page
+			.getByLabel("Subject", { exact: true })
+			.fill("Revocation fixture");
+		await page.getByRole("button", { name: "Save draft", exact: true }).click();
+		await expect(page.getByText(/Saved · v/)).toBeVisible();
+		await db
+			.update(mailboxMemberships)
+			.set({ role: "viewer" })
+			.where(eq(mailboxMemberships.userId, userId));
+		await page.clock.fastForward(16000);
+		await expect(
+			page.getByRole("heading", { name: "Inbox unavailable" }),
+		).toBeVisible();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
+
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,
