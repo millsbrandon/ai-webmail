@@ -39,13 +39,19 @@ successful delivery. See [DreamHost's SPF guidance](https://help.dreamhost.com/h
 The separately supervised worker checks mailboxes about every 60 seconds,
 subject to provider latency and processing time. Refresh the sync report to see
 last attempt, last success, duration and connection errors. The inbox refreshes
-its cached list every 15 seconds. Initial import is INBOX-only and bounded to
-10,000 metadata rows, with bodies filled newest-first in batches of up to 100
-messages/100 MiB per cycle. Pending bodies show a waiting notice; oversized
+its cached list every 15 seconds. The Folder menu lists selectable provider folders, including Sent, Drafts,
+Spam, Trash and custom folders. Import is bounded to 100 listed folders and
+10,000 metadata rows per folder, with bodies filled newest-first within each
+folder in shared batches of up to 100 messages/100 MiB per mailbox cycle. Inbox
+is processed first. Large initial inbox histories can delay other folder bodies. Pending bodies show a waiting notice; oversized
 messages above 50 MiB show a provider-webmail notice without blocking other
 mail. The inventory cap and malformed or incomplete provider responses preserve
-the previous cache and show a sync failure. Other provider folder views are
-still unfinished; use the isolated test mailbox for release qualification.
+the previous cache and show a sync failure. Provider moves, deletions and folder removals are reflected on subsequent syncs.
+A failed folder retains its prior cache; successfully polled folders can advance.
+Folder cache removal happens only after a complete successful inventory cycle.
+Personal read marks remain local. Creating, moving or deleting provider mail from
+the app and editing provider drafts remain unfinished. Use the isolated test
+mailbox for release qualification.
 
 ## Sending and attachments
 

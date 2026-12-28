@@ -12,6 +12,7 @@ import { importInbox } from "@ai-webmail/domain/inbox-import";
 import { eq } from "drizzle-orm";
 import type { ImapFlow } from "imapflow";
 import { readInbox } from "./read-inbox";
+import { syncFolders } from "./sync-folders";
 
 test("history fills bounded newest-first batches, survives restart and skips oversized mail", async () => {
 	const url = new URL(process.env.DATABASE_URL ?? "");
@@ -129,6 +130,130 @@ test("history fills bounded newest-first batches, survives restart and skips ove
 			.from(mailFolders)
 			.where(eq(mailFolders.mailboxId, mailboxId));
 		assert.equal(after.revision, before.revision);
+	} finally {
+		await db.delete(organizations).where(eq(organizations.id, organizationId));
+		await pool.end();
+	}
+});
+
+test("folder sync isolates equal UIDs, reconciles moves and resets, and preserves caches on failed discovery", async () => {
+	const url = new URL(process.env.DATABASE_URL ?? "");
+	url.pathname = "/webmail_test";
+	const { db, pool } = createDatabase(url.href);
+	const organizationId = randomUUID(),
+		mailboxId = randomUUID();
+	const scope = { organizationId, mailboxId };
+	let paths = ["INBOX", "Sent", "Archive"];
+	let selected = "",
+		failList = false,
+		failFolder = "";
+	const inventory = new Map(
+		paths.map((path) => [path, { uidValidity: 1n, uids: [1] }]),
+	);
+	function item(path: string) {
+		const entry = inventory.get(path);
+		assert.ok(entry);
+		return entry;
+	}
+	const client = {
+		list: async () => {
+			if (failList) throw Error("Discovery failed");
+			return paths.map((path) => ({ path, listed: true, flags: new Set() }));
+		},
+		mailboxOpen: async (path: string, options: { readOnly: boolean }) => {
+			assert.equal(options.readOnly, true);
+			selected = path;
+			if (path === failFolder) throw Error("Folder failed");
+			const data = item(path);
+			return {
+				exists: data.uids.length,
+				uidNext: 10,
+				uidValidity: data.uidValidity,
+				readOnly: true,
+			};
+		},
+		fetchAll: async () =>
+			item(selected).uids.map((uid) => ({
+				uid,
+				size: raw(selected, uid).length,
+				flags: new Set(),
+				internalDate: new Date(2026, 0, 1),
+			})),
+		fetchOne: async (id: string) => ({
+			uid: Number(id),
+			source: raw(selected, Number(id)),
+		}),
+	} as unknown as ImapFlow;
+	function raw(path: string, uid: number) {
+		return Buffer.from(
+			`From: fixture@example.test\r\nSubject: ${path} ${uid}\r\nMessage-ID: <same@example.test>\r\n\r\n${path} content`,
+		);
+	}
+	const sync = () => syncFolders(db, scope, "folders@example.test", client);
+	const rows = () =>
+		db.select().from(mailMessages).where(eq(mailMessages.mailboxId, mailboxId));
+	try {
+		await db
+			.insert(organizations)
+			.values({ id: organizationId, name: "Folders fixture" });
+		await db.insert(mailboxes).values({
+			id: mailboxId,
+			organizationId,
+			address: "folders@example.test",
+			displayName: "Folders",
+		});
+		await sync();
+		assert.equal((await rows()).length, 3);
+		assert.equal(new Set((await rows()).map((row) => row.id)).size, 3);
+		assert.ok(
+			(await rows()).every((row) => row.body.trim() === `${row.path} content`),
+		);
+		const originalSent = (await rows()).find((row) => row.path === "Sent")?.id;
+		item("INBOX").uids = [];
+		item("Archive").uids.push(2);
+		await sync();
+		assert.equal(
+			(await rows()).filter((row) => row.path === "INBOX").length,
+			0,
+		);
+		assert.equal(
+			(await rows()).filter((row) => row.path === "Archive").length,
+			2,
+		);
+		assert.equal(
+			(await rows()).find((row) => row.path === "Sent")?.id,
+			originalSent,
+		);
+		item("Sent").uidValidity = 2n;
+		await sync();
+		assert.notEqual(
+			(await rows()).find((row) => row.path === "Sent")?.id,
+			originalSent,
+		);
+		assert.equal(
+			(await rows()).find((row) => row.path === "Sent")?.importReason,
+			"uid_reset",
+		);
+		paths = ["INBOX", "Sent"];
+		failFolder = "Sent";
+		await assert.rejects(sync(), /Folder failed/);
+		assert.equal(
+			(await rows()).filter((row) => row.path === "Archive").length,
+			2,
+		);
+		failFolder = "";
+		failList = true;
+		await assert.rejects(sync(), /Discovery failed/);
+		assert.equal((await rows()).length, 3);
+		failList = false;
+		await sync();
+		assert.deepEqual(
+			(await rows()).map((row) => row.path),
+			["Sent"],
+		);
+		paths = ["Sent"];
+		await assert.rejects(sync(), /Invalid folder inventory/);
+		assert.equal((await rows()).length, 1);
 	} finally {
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
 		await pool.end();

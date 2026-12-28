@@ -242,9 +242,10 @@ export default function OwnerSettings() {
 					<section>
 						<h2>Mailbox connections</h2>
 						<p>
-							This test release syncs INBOX only, up to 10,000 messages. Bodies
-							and attachments load in batches of 100, newest first. Other folder
-							views are still in development.
+							Syncs up to 100 provider folders and 10,000 messages per folder.
+							Bodies and attachments load in batches of 100, starting with
+							Inbox. Use the Folder menu to browse Sent, Drafts, Spam, Trash and
+							custom folders.
 						</p>
 						<p>
 							DreamHost: IMAP on port 993 with TLS, SMTP on port 587 with

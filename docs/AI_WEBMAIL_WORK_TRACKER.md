@@ -4,7 +4,18 @@ Version 1.0 • 7 October 2026
 Companion: AI_WEBMAIL_DESIGN_PLAYBOOK.md. Product: standalone open-source codebase; NO OpenClaw runtime.
 
 ## Current truth
-Implementation completed: **10 / 40 tasks**. No implementation or release task is marked complete merely because its design exists. W01, W05–W09, W11–W12, W14 and W17 are done. G0 is exited for foundation work with W02–W04 explicitly blocked. G1 is technically exited for G2 local implementation; W10 remains blocked on device/recovery evidence. G2 has not exited and W13 is blocked under D016. W14's independent synthetic queue infrastructure is verified under D017; W13's disconnected preview and W15's pure fixture reconciliation core are verified under D018–D019. W16 has a bounded parser/threading/attachment-helper preparation verified under D020, but durable storage and provider integration remain blocked. W17's development-only synthetic presentation scope is complete under D021; no G2/G3 phase exit or external integration is implied. D024–D026 add loopback mail transport tests, a bounded test importer and a signed-in inbox for the test cache alongside the D022 preview. W19 has a disconnected composer and authenticated synthetic PostgreSQL drafts under D023. D028 verified private staging with a temporary synthetic user. Production provisioning and all external integrations remain disabled.
+The deployed public test preview includes personal login, owner controls,
+explicit mailbox grants, encrypted provider credentials, bounded INBOX sync,
+manual sending, Sent reconciliation and attachments. Live owned-mailbox delivery
+and byte-exact attachment download passed after the sender-domain SPF correction.
+See the dated evidence below; older gate descriptions are historical and do not
+override the explicitly authorized test deployment.
+
+**10 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
+W14 and W17. Partial implementations are not full task completion. Physical
+passkey/device qualification, complete mail workflows, recovery/load evidence
+and release acceptance remain open. AI and WhatsApp remain disabled under their
+feasibility gates. W15 multi-folder reconciliation is the sole active task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -832,3 +843,27 @@ removed. Both application services remained active and public health returned ok
 Documentation validation: reviewed the diff, ran `git diff --check`, and scanned
 the staged change for secrets and private deployment identifiers. Broader release
 gates, multi-folder views, and remaining product work remain open.
+
+## W15 — Provider folder synchronization
+
+Continue from verified deployment checkpoint `5a4a856` on
+`feat/W15-folder-sync`. Owner explicitly authorized continued implementation,
+testing and deployment to the existing public test host. Extend bounded import
+to selectable folders, reflect provider-side changes, and expose authorized
+folder browsing without adding provider mutation actions. A01/A05/A15 tests
+cover same-UID isolation across folders, resets/removals, partial failures and
+HTTP mailbox isolation. No customer mailbox access or AI enablement.
+
+W15 folder checkpoint reviewed: selectable folders now synchronize and appear
+in the signed-in folder selector. The 100-message/100-MiB body budget is shared
+across folders; equal UIDs/Message-IDs remain separate provider identities.
+Provider folder removal prunes only after successful discovery and sync. Failed
+folders retain prior contents. No database migration or provider mutation.
+
+Passed lint, typecheck, 48 unit tests, 42 integration tests, 20 Chromium tests,
+web/worker production builds, dependency audit (zero findings), whitespace and
+Git-history/staged secret scans. Browser evidence includes 320px folder switching,
+Sent reading, and direct denied folder requests for an unassigned mailbox.
+Rollback can restore the previous app/worker while retaining multi-folder cache;
+its INBOX-only UI simply hides other folders. Live verification follows deployment.
+W15 remains in review for complete workflow acceptance; next task is W19 drafts.

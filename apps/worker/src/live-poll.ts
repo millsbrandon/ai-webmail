@@ -1,9 +1,8 @@
 import type { createDatabase } from "@ai-webmail/db/client";
 import { mailboxConnections, mailboxes } from "@ai-webmail/db/schema";
 import { openCredential } from "@ai-webmail/domain/credentials";
-import { importInbox } from "@ai-webmail/domain/inbox-import";
 import { and, eq, lte } from "drizzle-orm";
-import { readInbox } from "./read-inbox";
+import { syncFolders } from "./sync-folders";
 import { withMailbox } from "./transport";
 
 export type PollAccount = {
@@ -57,8 +56,8 @@ export async function livePoll(
 			)
 			.returning({ id: mailboxConnections.mailboxId });
 		if (!due) return;
-		await importInbox(database.db, account, account.user, (previous) =>
-			withMailbox(account, (client) => readInbox(client, previous)),
+		await withMailbox(account, (client) =>
+			syncFolders(database.db, account, account.user, client),
 		);
 		await database.db
 			.update(mailboxConnections)
@@ -73,7 +72,7 @@ export async function livePoll(
 			.update(mailboxConnections)
 			.set({
 				lastDurationMs: Date.now() - started,
-				error: "Sync failed. Check the provider password and inbox limits.",
+				error: "Sync failed. Check the provider password and folder limits.",
 			})
 			.where(eq(mailboxConnections.mailboxId, account.mailboxId));
 		throw Error("Mailbox sync failed");

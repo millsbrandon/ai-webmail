@@ -155,6 +155,33 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 				truncated: false,
 			});
 		}
+		const sentId = randomUUID();
+		await database.db.insert(mailFolders).values({
+			organizationId,
+			mailboxId: infoId,
+			path: "INBOX.Sent",
+			uidValidity: 1,
+			uidNext: 2,
+			revision: 1,
+		});
+		await database.db.insert(mailMessages).values({
+			organizationId,
+			mailboxId: infoId,
+			id: sentId,
+			path: "INBOX.Sent",
+			uidValidity: 1,
+			uid: 1,
+			size: 20,
+			flags: ["\\seen"],
+			contentHash: "2".repeat(64),
+			importReason: "initial_history",
+			subject: "Sent fixture",
+			sender: "info@example.test",
+			receivedAt: new Date(),
+			body: "Sent body",
+			attachmentCount: 0,
+			truncated: false,
+		});
 		const inboxRequest = (data: object) =>
 			request.post("/api/inbox", {
 				headers: {
@@ -164,6 +191,20 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 				},
 				data: { organizationId, mailboxId: infoId, ...data },
 			});
+		expect(
+			(await (await inboxRequest({ kind: "folders" })).json()).folders.map(
+				(f: { path: string }) => f.path,
+			),
+		).toEqual(["INBOX", "INBOX.Sent"]);
+		const sentList = await (
+			await inboxRequest({ kind: "list", path: "INBOX.Sent" })
+		).json();
+		expect(sentList.rows.map((row: { id: string }) => row.id)).toEqual([
+			sentId,
+		]);
+		expect(
+			(await inboxRequest({ kind: "list", path: "bad\nfolder" })).status(),
+		).toBe(400);
 		const listed = await inboxRequest({ kind: "list", query: "reference" });
 		expect(listed.status()).toBe(200);
 		const json = await listed.json();
@@ -174,6 +215,8 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 		expect((await literal.json()).counts.total).toBe(0);
 		for (const denied of [
 			{ kind: "list", mailboxId: managerId },
+			{ kind: "folders", mailboxId: managerId },
+			{ kind: "list", path: "INBOX.Sent", mailboxId: managerId },
 			{ kind: "detail", id: privateId },
 			{ kind: "mark", id: privateId, unread: false },
 			{ kind: "detail", id: messageId, organizationId: otherOrganizationId },
@@ -182,6 +225,21 @@ test("HTTP mailbox routes enforce session, tenant, capability, and revocation bo
 		await page.setViewportSize({ width: 320, height: 800 });
 		await page.goto("/inbox");
 		await expect(page.getByText("Package status")).toBeVisible();
+		await page
+			.getByRole("combobox", { name: "Folder", exact: true })
+			.selectOption("INBOX.Sent");
+		await expect(page.getByText("Sent fixture", { exact: true })).toBeVisible();
+		await expect(page.getByText("Package status", { exact: true })).toHaveCount(
+			0,
+		);
+		await page.getByText("Sent fixture", { exact: true }).click();
+		await expect(page.getByText("Sent body", { exact: true })).toBeVisible();
+		await page.getByRole("button", { name: "Back to inbox" }).click();
+		await page
+			.getByRole("combobox", { name: "Folder", exact: true })
+			.selectOption("INBOX");
+		await expect(page.getByText("Package status")).toBeVisible();
+
 		await expect(page.getByText("Confidential message")).toHaveCount(0);
 		await expect(page.getByText(/Body only/)).toHaveCount(0);
 		await page.getByRole("searchbox").fill("word ".repeat(21));
