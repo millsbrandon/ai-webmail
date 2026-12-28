@@ -16,12 +16,14 @@ import { withMailbox } from "./transport";
 export async function readInbox(
 	client: ImapFlow,
 	previous?: StoredFolder,
+	path = "INBOX",
+	budget = { bytes: 0, downloads: 0 },
 ): Promise<ImportBatch> {
-	const box = await client.mailboxOpen("INBOX", { readOnly: true });
+	const box = await client.mailboxOpen(path, { readOnly: true });
 	const { exists, uidNext } = box;
 	const uidValidity = Number(box.uidValidity);
 	if (!box.readOnly || exists > 10000)
-		throw new Error("Inbox inventory exceeds the supported limit");
+		throw new Error("Folder inventory exceeds the supported limit");
 	const known = new Map(
 		(previous?.uidValidity === uidValidity ? previous.messages : []).map(
 			(m) => [m.uid, m],
@@ -39,8 +41,6 @@ export async function readInbox(
 	if (rows.length !== exists) throw new Error("Incomplete metadata");
 	const messages: MessageMetadata[] = [];
 	const content = new Map<number, TextContent>();
-	let bytes = 0;
-	let downloads = 0;
 	for (const row of [...rows].sort((a, b) => b.uid - a.uid)) {
 		const { uid, size } = row;
 		if (
@@ -62,7 +62,11 @@ export async function readInbox(
 		const receivedAt = new Date(row.internalDate ?? Number.NaN);
 		if (!Number.isFinite(receivedAt.getTime())) throw new Error("Missing date");
 		const tooLarge = size > 50 * 1024 * 1024;
-		if (tooLarge || bytes + size > 100 * 1024 * 1024 || downloads >= 100) {
+		if (
+			tooLarge ||
+			budget.bytes + size > 100 * 1024 * 1024 ||
+			budget.downloads >= 100
+		) {
 			messages.push({ uid, size, flags, messageId: null, contentHash: null });
 			if (!prior)
 				content.set(uid, {
@@ -80,8 +84,8 @@ export async function readInbox(
 				});
 			continue;
 		}
-		bytes += size;
-		downloads++;
+		budget.bytes += size;
+		budget.downloads++;
 
 		const data = await client.fetchOne(
 			String(uid),
@@ -123,10 +127,10 @@ export async function readInbox(
 		box.uidNext !== uidNext ||
 		Number(box.uidValidity) !== uidValidity
 	)
-		throw new Error("Inbox changed during read");
+		throw new Error("Folder changed during read");
 	return {
 		inventory: {
-			path: "INBOX",
+			path,
 			uidValidity,
 			uidNext,
 			complete: true,

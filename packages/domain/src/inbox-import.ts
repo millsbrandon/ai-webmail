@@ -31,7 +31,10 @@ export async function importInbox(
 	scope: MailboxScope,
 	address: string,
 	read: (previous: StoredFolder | undefined) => Promise<ImportBatch>,
+	path = "INBOX",
 ) {
+	if (!path || path.length > 1024 || /[\r\n\0]/.test(path))
+		throw new Error("Invalid folder path");
 	const binding = and(
 		eq(mailboxes.organizationId, scope.organizationId),
 		eq(mailboxes.id, scope.mailboxId),
@@ -41,12 +44,12 @@ export async function importInbox(
 	const folderKey = and(
 		eq(mailFolders.organizationId, scope.organizationId),
 		eq(mailFolders.mailboxId, scope.mailboxId),
-		eq(mailFolders.path, "INBOX"),
+		eq(mailFolders.path, path),
 	);
 	const messageKey = and(
 		eq(mailMessages.organizationId, scope.organizationId),
 		eq(mailMessages.mailboxId, scope.mailboxId),
-		eq(mailMessages.path, "INBOX"),
+		eq(mailMessages.path, path),
 	);
 	const { revision, previous } = await db.transaction(
 		async (tx) => {
@@ -84,7 +87,7 @@ export async function importInbox(
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
 	const { inventory, content } = await read(previous);
-	if (inventory.path !== "INBOX" || inventory.messages.length > 10000)
+	if (inventory.path !== path || inventory.messages.length > 10000)
 		throw new Error("Unexpected inventory");
 	const plan = planMailboxReconciliation(
 		scope,
@@ -113,10 +116,7 @@ export async function importInbox(
 			lastSuccess: new Date(),
 		};
 		if (current) await tx.update(mailFolders).set(cursor).where(folderKey);
-		else
-			await tx
-				.insert(mailFolders)
-				.values({ ...scope, path: "INBOX", ...cursor });
+		else await tx.insert(mailFolders).values({ ...scope, path, ...cursor });
 		for (const ref of plan.removed)
 			await tx
 				.delete(mailMessages)
@@ -158,7 +158,7 @@ export async function importInbox(
 				...text,
 				organizationId: scope.organizationId,
 				mailboxId: scope.mailboxId,
-				path: "INBOX",
+				path,
 				uidValidity: ref.uidValidity,
 				uid: ref.uid,
 				size: m.size,

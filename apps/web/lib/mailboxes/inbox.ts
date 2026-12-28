@@ -1,5 +1,6 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
+	mailFolders,
 	mailMessages as messages,
 	organizationMemberships,
 	readMarks,
@@ -9,7 +10,7 @@ import {
 	listAccessibleMailboxes,
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 export async function inboxCatalog(db: WebmailDatabase, userId: string) {
 	const orgs = await db
@@ -36,7 +37,14 @@ export async function inboxCatalog(db: WebmailDatabase, userId: string) {
 }
 
 type Query =
-	| { kind: "list"; query: string; unreadOnly: boolean; offset: number }
+	| {
+			kind: "list";
+			query: string;
+			unreadOnly: boolean;
+			offset: number;
+			path?: string;
+	  }
+	| { kind: "folders" }
 	| { kind: "detail"; id: string }
 	| { kind: "attachment"; id: string; index: number }
 	| { kind: "mark"; id: string; unread: boolean };
@@ -59,8 +67,23 @@ export function queryInbox(
 			const scope = and(
 				eq(messages.organizationId, actor.organizationId),
 				eq(messages.mailboxId, mailboxId),
-				eq(messages.path, "INBOX"),
 			);
+			if (query.kind === "folders") {
+				const folders = await tx
+					.select({
+						path: mailFolders.path,
+						lastSuccess: mailFolders.lastSuccess,
+					})
+					.from(mailFolders)
+					.where(
+						and(
+							eq(mailFolders.organizationId, actor.organizationId),
+							eq(mailFolders.mailboxId, mailboxId),
+						),
+					)
+					.orderBy(asc(mailFolders.path));
+				return { folders };
+			}
 			const personal = and(
 				eq(readMarks.userId, actor.userId),
 				eq(readMarks.messageId, messages.id),
@@ -132,6 +155,7 @@ export function queryInbox(
 				.filter(Boolean);
 			const filter = and(
 				scope,
+				eq(messages.path, query.path ?? "INBOX"),
 				query.unreadOnly ? unread : undefined,
 				...terms.map(
 					(term) =>

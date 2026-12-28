@@ -48,6 +48,7 @@ async function handle(request: NextRequest) {
 			unread,
 			index,
 			query = "",
+			path = "INBOX",
 			offset = 0,
 			unreadOnly = false,
 		} = parsed.value;
@@ -70,6 +71,10 @@ async function handle(request: NextRequest) {
 		let result: Awaited<ReturnType<typeof queryInbox>>;
 		if (
 			kind === "list" &&
+			typeof path === "string" &&
+			path.length > 0 &&
+			path.length <= 1024 &&
+			!/[\r\n\0]/.test(path) &&
 			typeof query === "string" &&
 			query.length <= 200 &&
 			!query.includes("\0") &&
@@ -82,11 +87,14 @@ async function handle(request: NextRequest) {
 		) {
 			result = await queryInbox(db, actor, mailboxId, {
 				kind,
+				path,
 				query,
 				unreadOnly,
 				offset,
 			});
-		} else if (kind === "detail" && uuid(id))
+		} else if (kind === "folders")
+			result = await queryInbox(db, actor, mailboxId, { kind });
+		else if (kind === "detail" && uuid(id))
 			result = await queryInbox(db, actor, mailboxId, { kind, id });
 		else if (
 			kind === "attachment" &&

@@ -103,6 +103,8 @@ export function StoredInbox() {
 }
 function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 	const [compose, setCompose] = useState(false);
+	const [path, setPath] = useState("INBOX");
+	const [folders, setFolders] = useState<Array<{ path: string }>>([]);
 	const [filesReady, setFilesReady] = useState(true);
 	const [attachments, setAttachments] = useState<
 		Array<{ name: string; type: string; size: number; data: string }>
@@ -154,6 +156,22 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 	}, [organizationId, mailboxId, refresh]);
 	useEffect(() => {
 		const task = new AbortController();
+		api<{ folders: Array<{ path: string }> }>(task.signal, {
+			organizationId,
+			mailboxId,
+			kind: "folders",
+			refresh,
+		})
+			.then((result) => {
+				if (!task.signal.aborted) setFolders(result.folders);
+			})
+			.catch(() => {
+				if (!task.signal.aborted) unavailable();
+			});
+		return () => task.abort();
+	}, [organizationId, mailboxId, refresh, unavailable]);
+	useEffect(() => {
+		const task = new AbortController();
 		if (tooManyTerms) return;
 		const timer = setTimeout(
 			() => {
@@ -164,6 +182,7 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 					unreadOnly,
 					offset: page.offset,
 					kind: "list",
+					path,
 					refresh,
 				})
 					.then((result) => {
@@ -187,6 +206,7 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 		page,
 		refresh,
 		tooManyTerms,
+		path,
 		unavailable,
 	]);
 	useEffect(() => {
@@ -271,7 +291,25 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 		<div className="stored-grid" data-reading={!!id || compose || showOutgoing}>
 			<section className="stored-list" aria-label="Message list">
 				<header className="mail-list-header">
-					<h1>Inbox</h1>
+					<h1>{path === "INBOX" ? "Inbox" : path}</h1>
+					<select
+						aria-label="Folder"
+						value={path}
+						onChange={(event) => {
+							changeFilter();
+							setPath(event.target.value);
+							setCompose(false);
+							setShowOutgoing(false);
+						}}
+					>
+						{[
+							...new Set(["INBOX", ...folders.map((folder) => folder.path)]),
+						].map((folder) => (
+							<option key={folder} value={folder}>
+								{folder === "INBOX" ? "Inbox" : folder}
+							</option>
+						))}
+					</select>
 					{box.canSend && (
 						<>
 							<button
