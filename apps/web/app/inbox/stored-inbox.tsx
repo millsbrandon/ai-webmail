@@ -70,12 +70,30 @@ export function StoredInbox() {
 	}, []);
 	const box = boxes?.find((b) => b.id === selected);
 	return (
-		<main className="stored-inbox">
+		<main className="stored-inbox" id="webmail">
+			<a className="mail-skip" href="#mail-content">
+				Skip to mail
+			</a>
 			<header className="stored-top">
-				<a href="/settings/owner">Owner settings</a>
-				<a className="mail-brand" href="/login">
-					<AppIcon name="Inbox" />
-					<span>Account</span>
+				<div className="webmail-wordmark">
+					<AppIcon name="Inbox" size={24} />
+					<h1>AI Webmail</h1>
+				</div>
+				<a
+					className="webmail-icon-link"
+					href="/settings/owner"
+					aria-label="Owner settings"
+					title="Owner settings"
+				>
+					<AppIcon name="Settings2" />
+				</a>
+				<a
+					className="webmail-icon-link"
+					href="/login"
+					aria-label="Account"
+					title="Account"
+				>
+					<AppIcon name="UserRoundCheck" />
 				</a>
 				{box && !failed && (
 					<select
@@ -167,6 +185,7 @@ function Mailbox({
 	const actions = useRef<AbortController | null>(null);
 	const previous = useRef<HTMLButtonElement | null>(null);
 	const back = useRef<HTMLButtonElement | null>(null);
+	const grid = useRef<HTMLDivElement | null>(null);
 	const { organizationId, id: mailboxId } = box;
 	useEffect(() => () => actions.current?.abort(), []);
 	useEffect(() => {
@@ -280,9 +299,13 @@ function Mailbox({
 		return () => task.abort();
 	}, [organizationId, mailboxId, id, reportError]);
 	useEffect(() => {
-		if (id) back.current?.focus();
+		if (compose || showDrafts || showOutgoing) {
+			grid.current
+				?.querySelector<HTMLElement>(".mail-reader-toolbar h2")
+				?.focus();
+		} else if (id) back.current?.focus();
 		else previous.current?.focus();
-	}, [id]);
+	}, [id, compose, showDrafts, showOutgoing]);
 	function changeFilter() {
 		setList(undefined);
 		setPage({ offset: 0 });
@@ -343,12 +366,15 @@ function Mailbox({
 	return (
 		<div
 			className="stored-grid"
+			ref={grid}
+			id="mail-content"
+			tabIndex={-1}
 			data-reading={!!id || compose || showOutgoing || showDrafts}
 		>
 			<section className="stored-list" aria-label="Message list">
 				<header className="mail-list-header">
 					{notice && <p role="status">{notice}</p>}
-					<h1>{path === "INBOX" ? "Inbox" : path}</h1>
+					<h2>{path === "INBOX" ? "Inbox" : path}</h2>
 					<select
 						aria-label="Folder"
 						disabled={compose}
@@ -372,8 +398,10 @@ function Mailbox({
 						<>
 							<button
 								type="button"
+								className="mail-nav-action compose-primary"
 								disabled={compose}
-								onClick={() => {
+								onClick={(event) => {
+									previous.current = event.currentTarget;
 									setCompose(true);
 									setShowOutgoing(false);
 									setDraftId(crypto.randomUUID());
@@ -381,35 +409,39 @@ function Mailbox({
 									setShowDrafts(false);
 								}}
 							>
-								Compose
+								<AppIcon name="FilePenLine" /> Compose
 							</button>
 							<button
 								type="button"
+								className="mail-nav-action"
 								disabled={compose}
-								onClick={() => {
+								onClick={(event) => {
+									previous.current = event.currentTarget;
 									setCompose(false);
 									setShowOutgoing(false);
 									setShowDrafts(true);
 									setRefresh((r) => r + 1);
 								}}
 							>
-								Saved drafts
+								<AppIcon name="FilePenLine" /> Saved drafts
 							</button>
 							<button
 								type="button"
+								className="mail-nav-action"
 								disabled={compose}
-								onClick={() => {
+								onClick={(event) => {
+									previous.current = event.currentTarget;
 									setCompose(false);
 									setShowOutgoing(true);
 									setShowDrafts(false);
 									setRefresh((r) => r + 1);
 								}}
 							>
-								Outgoing
+								<AppIcon name="Send" /> Outgoing
 							</button>
 						</>
 					)}
-					<span aria-live="polite">
+					<span className="mail-result-count" aria-live="polite">
 						{list
 							? `${list.counts.total} results · ${list.counts.unread} unread`
 							: tooManyTerms
@@ -423,7 +455,9 @@ function Mailbox({
 						<input
 							type="search"
 							aria-label="Search inbox"
-							placeholder="Search inbox"
+							placeholder="Search mail…"
+							name="mail-search"
+							autoComplete="off"
 							maxLength={200}
 							value={query}
 							onChange={(e) => {
@@ -473,6 +507,9 @@ function Mailbox({
 											<span className="visually-hidden">Unread</span>
 										)}
 									</span>
+									<span className="sender-avatar" aria-hidden="true">
+										{(row.sender || "?").slice(0, 1).toUpperCase()}
+									</span>
 									<span className="mail-thread-copy">
 										<span className="mail-thread-topline">
 											<strong className={row.unread ? "is-unread" : ""}>
@@ -485,6 +522,15 @@ function Mailbox({
 										<span className="mail-thread-subject">
 											{row.subject || "(No subject)"}
 										</span>
+										{row.attachmentCount > 0 && (
+											<span className="mail-attachment-count">
+												<AppIcon name="Paperclip" size={14} />
+												{row.attachmentCount}{" "}
+												{row.attachmentCount === 1
+													? "attachment"
+													: "attachments"}
+											</span>
+										)}
 									</span>
 								</button>
 							</li>
@@ -519,7 +565,7 @@ function Mailbox({
 			{showOutgoing ? (
 				<section className="mail-reader">
 					<header className="mail-reader-toolbar">
-						<h2>Outgoing messages</h2>
+						<h2 tabIndex={-1}>Outgoing messages</h2>
 						<button type="button" onClick={() => setShowOutgoing(false)}>
 							Back to inbox
 						</button>
@@ -563,7 +609,7 @@ function Mailbox({
 			) : showDrafts ? (
 				<section className="mail-reader">
 					<header className="mail-reader-toolbar">
-						<h2>Saved drafts</h2>
+						<h2 tabIndex={-1}>Saved drafts</h2>
 						<button type="button" onClick={() => setShowDrafts(false)}>
 							Back to inbox
 						</button>

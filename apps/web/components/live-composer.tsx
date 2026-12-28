@@ -204,8 +204,10 @@ export function LiveComposer({
 		}
 	}
 	return (
-		<section className="mail-reader">
-			<h2>{existing ? "Saved draft" : "New message"}</h2>
+		<section className="mail-reader live-composer">
+			<header className="mail-reader-toolbar">
+				<h2 tabIndex={-1}>{existing ? "Saved draft" : "New message"}</h2>
+			</header>
 			<form onSubmit={submit}>
 				<p>
 					From {address} · Drafts are saved in AI Webmail. Sending starts after
@@ -221,6 +223,9 @@ export function LiveComposer({
 						<input
 							type="email"
 							aria-label="To"
+							name="recipient"
+							autoComplete="off"
+							spellCheck={false}
 							required
 							maxLength={254}
 							value={content.recipient}
@@ -233,6 +238,8 @@ export function LiveComposer({
 						Subject
 						<input
 							aria-label="Subject"
+							name="subject"
+							autoComplete="off"
 							maxLength={998}
 							value={content.subject}
 							onChange={(event) =>
@@ -244,6 +251,7 @@ export function LiveComposer({
 						Message
 						<textarea
 							aria-label="Message"
+							name="message"
 							maxLength={100000}
 							value={content.body}
 							onChange={(event) =>
@@ -330,91 +338,94 @@ export function LiveComposer({
 						))}
 					</ul>
 				</fieldset>
-				<button
-					type="submit"
-					disabled={
-						!loaded ||
-						!filesReady ||
-						saving ||
-						sending ||
-						sent ||
-						halted ||
-						discarding
-					}
-				>
-					{uncertain ? "Retry send confirmation" : "Send"}
-				</button>
-				<button
-					type="button"
-					disabled={
-						!loaded ||
-						!filesReady ||
-						saving ||
-						sending ||
-						sent ||
-						uncertain ||
-						discarding
-					}
-					onClick={() => void save()}
-				>
-					Save draft
-				</button>
-				{halted && (
+				<div className="live-compose-actions">
+					<button
+						className="button button-primary"
+						type="submit"
+						disabled={
+							!loaded ||
+							!filesReady ||
+							saving ||
+							sending ||
+							sent ||
+							halted ||
+							discarding
+						}
+					>
+						{uncertain ? "Retry send confirmation" : "Send"}
+					</button>
 					<button
 						type="button"
-						disabled={saving || sending}
-						onClick={() => void reload()}
+						disabled={
+							!loaded ||
+							!filesReady ||
+							saving ||
+							sending ||
+							sent ||
+							uncertain ||
+							discarding
+						}
+						onClick={() => void save()}
 					>
-						Reload saved version
+						Save draft
 					</button>
-				)}
-				<button
-					type="button"
-					disabled={!filesReady || saving || sending || discarding}
-					onClick={async () => {
-						setClosing(true);
-						try {
+					{halted && (
+						<button
+							type="button"
+							disabled={saving || sending}
+							onClick={() => void reload()}
+						>
+							Reload saved version
+						</button>
+					)}
+					<button
+						type="button"
+						disabled={!filesReady || saving || sending || discarding}
+						onClick={async () => {
+							setClosing(true);
+							try {
+								if (
+									sent ||
+									uncertain ||
+									(!dirty && version.current === 0) ||
+									(await save())
+								)
+									onClose();
+							} finally {
+								setClosing(false);
+							}
+						}}
+					>
+						Close composer
+					</button>
+					<button
+						type="button"
+						disabled={
+							!loaded || saving || sending || sent || uncertain || discarding
+						}
+						onClick={async () => {
 							if (
-								sent ||
-								uncertain ||
-								(!dirty && version.current === 0) ||
-								(await save())
+								!window.confirm("Discard this saved draft and its attachments?")
 							)
+								return;
+							setDiscarding(true);
+							try {
+								await call({ kind: "discard_draft", version: version.current });
 								onClose();
-						} finally {
-							setClosing(false);
-						}
-					}}
-				>
-					Close composer
-				</button>
-				<button
-					type="button"
-					disabled={
-						!loaded || saving || sending || sent || uncertain || discarding
-					}
-					onClick={async () => {
-						if (
-							!window.confirm("Discard this saved draft and its attachments?")
-						)
-							return;
-						setDiscarding(true);
-						try {
-							await call({ kind: "discard_draft", version: version.current });
-							onClose();
-						} catch (error) {
-							setHalted(true);
-							setStatus(
-								error instanceof Error ? error.message : "Unable to discard",
-							);
-						} finally {
-							setDiscarding(false);
-						}
-					}}
-				>
-					Discard draft
-				</button>
-				<p role="status">
+							} catch (error) {
+								setHalted(true);
+								setStatus(
+									error instanceof Error ? error.message : "Unable to discard",
+								);
+							} finally {
+								setDiscarding(false);
+							}
+						}}
+					>
+						Discard draft
+					</button>
+				</div>
+				<p className="compose-save-status" role="status">
 					{status ||
 						(loaded ? "Start writing to save a draft." : "Opening draft…")}
 				</p>
