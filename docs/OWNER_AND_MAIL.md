@@ -53,6 +53,21 @@ Personal read marks remain local. Creating, moving or deleting provider mail fro
 the app and editing provider drafts remain unfinished. Use the isolated test
 mailbox for release qualification.
 
+## Saved drafts
+
+Compose saves shared drafts in AI Webmail after a short typing pause, including
+attachments. **Close composer** saves before returning to the inbox. **Saved
+drafts** reopens them on another signed-in device with compose permission.
+Conflicting edits are rejected; local text stays visible until you explicitly
+reload the saved version. Offline errors retain the open editor. Unsaved edits
+cannot survive closing the browser while offline; keep it open and retry saving.
+Confirmed access revocation clears the private view.
+
+**Discard draft** removes the saved copy after confirmation. Sending atomically
+queues the saved version and removes it from the draft list; retries use the
+same send ID. Drafts are currently app-local: provider Drafts remain readable
+through the Folder menu, but app drafts are not yet mirrored to IMAP.
+
 ## Sending and attachments
 
 Compose with the selected mailbox as From. Add up to 20 files totaling 25 MiB;

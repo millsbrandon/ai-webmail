@@ -3,9 +3,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createDatabase } from "@ai-webmail/db/client";
 import {
+	drafts,
 	invitations,
 	mailboxConnections,
 	mailboxes,
+	mailboxMemberships,
 	organizationMemberships,
 	organizations,
 	outbox,
@@ -16,6 +18,7 @@ import { eq } from "drizzle-orm";
 import { acceptInvitation } from "./auth/invitations";
 import { verifyPassword } from "./auth/password";
 import { createSession } from "./auth/sessions";
+import { draftOperation, type MailDraft } from "./mailboxes/drafts";
 import { outgoing, queueSend, validAttachments } from "./mailboxes/send";
 import { ownerCatalog, ownerOperation } from "./owner";
 
@@ -222,5 +225,129 @@ test("owner isolation, invitations, grants, encrypted setup, resets and idempote
 		await db.delete(users).where(eq(users.id, member));
 		await pool.end();
 		delete process.env.MAIL_CREDENTIAL_KEY;
+	}
+});
+
+test("saved drafts retain attachments, reject stale writes and enqueue only one immutable version", async () => {
+	const url = new URL(process.env.DATABASE_URL ?? "");
+	url.pathname = "/webmail_test";
+	const { db, pool } = createDatabase(url.href);
+	const organizationId = randomUUID(),
+		userId = randomUUID(),
+		mailboxId = randomUUID(),
+		id = randomUUID();
+	const actor = { organizationId, userId };
+	const content: MailDraft = {
+		format: "mail-v1",
+		recipient: "recipient@example.test",
+		subject: "Persistent draft",
+		body: "Saved body",
+		attachments: [
+			{ name: "saved.txt", type: "text/plain", size: 5, data: "aGVsbG8=" },
+		],
+	};
+	try {
+		await db
+			.insert(organizations)
+			.values({ id: organizationId, name: "Draft fixture" });
+		await db.insert(users).values({
+			id: userId,
+			userHandle: randomUUID(),
+			email: `${userId}@example.test`,
+			displayName: "Draft member",
+			passwordHash: "unused",
+		});
+		await db
+			.insert(organizationMemberships)
+			.values({ organizationId, userId, role: "member" });
+		await db.insert(mailboxes).values({
+			id: mailboxId,
+			organizationId,
+			address: "draft@example.test",
+			displayName: "Drafts",
+		});
+		await db
+			.insert(mailboxMemberships)
+			.values({ organizationId, userId, mailboxId, role: "responder" });
+		const call = (operation: Parameters<typeof draftOperation>[3]) =>
+			draftOperation(db, actor, mailboxId, operation);
+		assert.equal(
+			(await call({ kind: "save_draft", id, version: 0, content })).status,
+			200,
+		);
+		const read = await call({ kind: "draft", id });
+		assert.equal(read.status, 200);
+		assert.ok("content" in read.data);
+		assert.deepEqual(read.data.content, content);
+		assert.equal(
+			(
+				await draftOperation(
+					db,
+					{ ...actor, organizationId: randomUUID() },
+					mailboxId,
+					{ kind: "draft", id },
+				)
+			).status,
+			404,
+		);
+		const edits = await Promise.all(
+			["First", "Second"].map((body) =>
+				call({
+					kind: "save_draft",
+					id,
+					version: 1,
+					content: { ...content, body },
+				}),
+			),
+		);
+		assert.deepEqual(edits.map((edit) => edit.status).sort(), [200, 409]);
+		assert.equal(
+			(await call({ kind: "send_draft", id, version: 1 })).status,
+			409,
+		);
+		assert.equal(
+			(await call({ kind: "discard_draft", id, version: 1 })).status,
+			409,
+		);
+		const submitted = await Promise.all([
+			call({ kind: "send_draft", id, version: 2 }),
+			call({ kind: "send_draft", id, version: 2 }),
+		]);
+		assert.ok(submitted.every((result) => result.status === 200));
+		const sentRows = await db
+			.select()
+			.from(outbox)
+			.where(eq(outbox.mailboxId, mailboxId));
+		assert.equal(sentRows.length, 1);
+		assert.equal(sentRows[0].attachments[0].data, "aGVsbG8=");
+		assert.equal(
+			(await db.select().from(drafts).where(eq(drafts.mailboxId, mailboxId)))
+				.length,
+			0,
+		);
+		assert.equal(
+			(await call({ kind: "save_draft", id, version: 0, content })).status,
+			409,
+		);
+		const discard = randomUUID();
+		await call({ kind: "save_draft", id: discard, version: 0, content });
+		assert.equal(
+			(await call({ kind: "discard_draft", id: discard, version: 1 })).status,
+			200,
+		);
+		await db
+			.update(mailboxMemberships)
+			.set({ role: "viewer" })
+			.where(eq(mailboxMemberships.userId, userId));
+		for (const operation of [
+			{ kind: "drafts" },
+			{ kind: "send_draft", id, version: 2 },
+			{ kind: "save_draft", id: randomUUID(), version: 0, content },
+		] as const)
+			assert.equal((await call(operation)).status, 404);
+	} finally {
+		await db.delete(organizations).where(eq(organizations.id, organizationId));
+		await db.delete(users).where(eq(users.id, userId));
+		await pool.end();
 	}
 });

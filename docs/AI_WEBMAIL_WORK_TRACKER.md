@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 multi-folder reconciliation is the sole active task.
+feasibility gates. W15 multi-folder reconciliation is in review; W19 durable composer is the sole active task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -867,3 +867,29 @@ Sent reading, and direct denied folder requests for an unassigned mailbox.
 Rollback can restore the previous app/worker while retaining multi-folder cache;
 its INBOX-only UI simply hides other folders. Live verification follows deployment.
 W15 remains in review for complete workflow acceptance; next task is W19 drafts.
+
+## W19 — Durable manual composer
+
+From W15 folder checkpoint `c12e10d`, branch `feat/W19-saved-composer`.
+Replace the transient live composer with shared PostgreSQL drafts, persisted
+attachments, debounced save, explicit discard and optimistic conflict rejection.
+Sending consumes one saved version transactionally into the outbox using the
+draft ID as its stable request ID. Provider Drafts mirroring remains separate.
+A01/A02/A06/A07 coverage includes revocation, stale edits, concurrent submission,
+attachment persistence, and browser close/reopen. No live sends for development.
+
+W19 checkpoint review: shared drafts and attachments persist, optimistic versions
+reject stale edits, and the send transaction consumes the saved draft exactly
+once into a stable outbox intent. Network errors retain open edits; confirmed
+permission revocation clears private UI. Close/discard pause editing appropriately.
+Large attachment data is not re-serialized for dirty detection on each keystroke.
+
+Independent review found and drove fixes for transient-refresh edit loss,
+close-save races, definitive send-error recovery, discard/autosave races and
+compose-permission downgrade handling. Focused re-review found no remaining
+blocking findings. Regression browser cases cover each issue, plus reopening
+attachments and multi-tab conflicts. The reviewer did not run tests; implementer
+validation passed lint, typecheck, 48 unit, 43 integration and 20 Chromium tests,
+web/worker builds. Secret/whitespace checks precede publication. No migration.
+Rollback keeps persisted drafts but the older UI cannot reopen these live drafts.
+IMAP mirroring remains outstanding; W19 is not marked fully complete.

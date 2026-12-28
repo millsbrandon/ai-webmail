@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../../components/icon";
+import { LiveComposer } from "../../components/live-composer";
 import { requestCsrfToken } from "../../lib/auth/csrf-client";
 
 type Box = {
@@ -24,6 +25,11 @@ type Detail = Row & {
 	attachments: Array<{ name: string; size: number; type: string }>;
 };
 
+class InboxRequestError extends Error {
+	constructor(public status: number) {
+		super("Inbox unavailable");
+	}
+}
 async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 	const response = await fetch("/api/inbox", {
 		signal,
@@ -39,13 +45,15 @@ async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 				}
 			: {}),
 	});
-	if (!response.ok) throw new Error("Inbox unavailable");
+	if (!response.ok) throw new InboxRequestError(response.status);
 	return response.json();
 }
 export function StoredInbox() {
 	const [boxes, setBoxes] = useState<Box[]>();
 	const [selected, setSelected] = useState("");
+	const [editing, setEditing] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const unavailable = useCallback(() => setFailed(true), []);
 	useEffect(() => {
 		const task = new AbortController();
 		api<{ mailboxes: Box[] }>(task.signal)
@@ -72,6 +80,7 @@ export function StoredInbox() {
 				{box && !failed && (
 					<select
 						aria-label="Mailbox"
+						disabled={editing}
 						value={selected}
 						onChange={(e) => setSelected(e.target.value)}
 					>
@@ -91,7 +100,12 @@ export function StoredInbox() {
 			) : !boxes ? (
 				<p role="status">Opening inbox…</p>
 			) : box ? (
-				<Mailbox key={box.id} box={box} unavailable={() => setFailed(true)} />
+				<Mailbox
+					key={box.id}
+					box={box}
+					unavailable={unavailable}
+					onEditing={setEditing}
+				/>
 			) : (
 				<section className="mail-reader-empty">
 					<h1>No mailboxes assigned</h1>
@@ -101,24 +115,45 @@ export function StoredInbox() {
 		</main>
 	);
 }
-function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
+function Mailbox({
+	box,
+	unavailable,
+	onEditing,
+}: {
+	box: Box;
+	unavailable: () => void;
+	onEditing: (value: boolean) => void;
+}) {
 	const [compose, setCompose] = useState(false);
+	const [notice, setNotice] = useState("");
+	const reportError = useCallback(
+		(error: unknown) => {
+			if (
+				error instanceof InboxRequestError &&
+				[401, 403, 404].includes(error.status)
+			)
+				unavailable();
+			else
+				setNotice(
+					"Updates unavailable. Your open draft is preserved. Reconnect and refresh to try again.",
+				);
+		},
+		[unavailable],
+	);
+	useEffect(() => onEditing(compose), [compose, onEditing]);
 	const [path, setPath] = useState("INBOX");
 	const [folders, setFolders] = useState<Array<{ path: string }>>([]);
-	const [filesReady, setFilesReady] = useState(true);
-	const [attachments, setAttachments] = useState<
-		Array<{ name: string; type: string; size: number; data: string }>
+	const [draftId, setDraftId] = useState("");
+	const [existingDraft, setExistingDraft] = useState(false);
+	const [showDrafts, setShowDrafts] = useState(false);
+	const [drafts, setDrafts] = useState<
+		Array<{ id: string; subject: string; recipient: string }>
 	>([]);
 	const [outgoing, setOutgoing] = useState<
 		Array<{ id: string; recipient: string; subject: string; state: string }>
 	>([]);
 	const [showOutgoing, setShowOutgoing] = useState(false);
 	const [refresh, setRefresh] = useState(0);
-	const [recipient, setRecipient] = useState("");
-	const [subject, setSubject] = useState("");
-	const [body, setBody] = useState("");
-	const [sendId, setSendId] = useState("");
-	const [sendStatus, setSendStatus] = useState("");
 	const [query, setQuery] = useState("");
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [page, setPage] = useState({ offset: 0 });
@@ -138,6 +173,21 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 		const timer = setInterval(() => setRefresh((r) => r + 1), 15000);
 		return () => clearInterval(timer);
 	}, []);
+	useEffect(() => {
+		if (!box.canSend) return;
+		const task = new AbortController();
+		api<{ rows: Array<{ id: string; subject: string; recipient: string }> }>(
+			task.signal,
+			{ organizationId, mailboxId, kind: "drafts", refresh },
+		)
+			.then((result) => {
+				if (!task.signal.aborted) setDrafts(result.rows);
+			})
+			.catch((error) => {
+				if (!task.signal.aborted) reportError(error);
+			});
+		return () => task.abort();
+	}, [box.canSend, organizationId, mailboxId, refresh, reportError]);
 	useEffect(() => {
 		const task = new AbortController();
 		api<{
@@ -165,11 +215,11 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 			.then((result) => {
 				if (!task.signal.aborted) setFolders(result.folders);
 			})
-			.catch(() => {
-				if (!task.signal.aborted) unavailable();
+			.catch((error) => {
+				if (!task.signal.aborted) reportError(error);
 			});
 		return () => task.abort();
-	}, [organizationId, mailboxId, refresh, unavailable]);
+	}, [organizationId, mailboxId, refresh, reportError]);
 	useEffect(() => {
 		const task = new AbortController();
 		if (tooManyTerms) return;
@@ -186,10 +236,13 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 					refresh,
 				})
 					.then((result) => {
-						if (!task.signal.aborted) setList(result);
+						if (!task.signal.aborted) {
+							setList(result);
+							setNotice("");
+						}
 					})
-					.catch(() => {
-						if (!task.signal.aborted) unavailable();
+					.catch((error) => {
+						if (!task.signal.aborted) reportError(error);
 					});
 			},
 			query ? 250 : 0,
@@ -207,7 +260,7 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 		refresh,
 		tooManyTerms,
 		path,
-		unavailable,
+		reportError,
 	]);
 	useEffect(() => {
 		if (!id) return;
@@ -221,11 +274,11 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 			.then((result) => {
 				if (!task.signal.aborted) setDetail(result.message);
 			})
-			.catch(() => {
-				if (!task.signal.aborted) unavailable();
+			.catch((error) => {
+				if (!task.signal.aborted) reportError(error);
 			});
 		return () => task.abort();
-	}, [organizationId, mailboxId, id, unavailable]);
+	}, [organizationId, mailboxId, id, reportError]);
 	useEffect(() => {
 		if (id) back.current?.focus();
 		else previous.current?.focus();
@@ -288,12 +341,17 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 		}
 	}
 	return (
-		<div className="stored-grid" data-reading={!!id || compose || showOutgoing}>
+		<div
+			className="stored-grid"
+			data-reading={!!id || compose || showOutgoing || showDrafts}
+		>
 			<section className="stored-list" aria-label="Message list">
 				<header className="mail-list-header">
+					{notice && <p role="status">{notice}</p>}
 					<h1>{path === "INBOX" ? "Inbox" : path}</h1>
 					<select
 						aria-label="Folder"
+						disabled={compose}
 						value={path}
 						onChange={(event) => {
 							changeFilter();
@@ -314,26 +372,36 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 						<>
 							<button
 								type="button"
+								disabled={compose}
 								onClick={() => {
 									setCompose(true);
 									setShowOutgoing(false);
-									setRecipient("");
-									setSubject("");
-									setBody("");
-									setAttachments([]);
-									setFilesReady(true);
-									setSendId(crypto.randomUUID());
-									setSendStatus("");
-									setSendStatus("");
+									setDraftId(crypto.randomUUID());
+									setExistingDraft(false);
+									setShowDrafts(false);
 								}}
 							>
 								Compose
 							</button>
 							<button
 								type="button"
+								disabled={compose}
+								onClick={() => {
+									setCompose(false);
+									setShowOutgoing(false);
+									setShowDrafts(true);
+									setRefresh((r) => r + 1);
+								}}
+							>
+								Saved drafts
+							</button>
+							<button
+								type="button"
+								disabled={compose}
 								onClick={() => {
 									setCompose(false);
 									setShowOutgoing(true);
+									setShowDrafts(false);
 									setRefresh((r) => r + 1);
 								}}
 							>
@@ -387,11 +455,13 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 							<li key={row.id}>
 								<button
 									type="button"
+									disabled={compose}
 									className={`mail-thread-link${row.id === id ? " is-selected" : ""}`}
 									onClick={(event) => {
 										previous.current = event.currentTarget;
 										if (id !== row.id) setDetail(undefined);
 										setId(row.id);
+										setShowDrafts(false);
 										setCompose(false);
 										setShowOutgoing(false);
 									}}
@@ -490,154 +560,53 @@ function Mailbox({ box, unavailable }: { box: Box; unavailable: () => void }) {
 						)}
 					</div>
 				</section>
-			) : compose ? (
+			) : showDrafts ? (
 				<section className="mail-reader">
-					<h2>New message</h2>
-					<form
-						onSubmit={async (e) => {
-							e.preventDefault();
-							setSendStatus("Submitting…");
-							try {
-								const r = await api<{ state: string }>(
-									new AbortController().signal,
-									{
-										organizationId,
-										mailboxId,
-										kind: "send",
-										id: sendId,
-										attachments,
-										recipient,
-										subject,
-										body,
-									},
-								);
-								setRefresh((r) => r + 1);
-								setSendStatus(
-									r.state === "queued" ? "Queued for delivery" : r.state,
-								);
-							} catch {
-								setSendStatus(
-									"Submission could not be confirmed. Retry preserves the same send request.",
-								);
-							}
-						}}
-					>
-						<p>
-							From {box.address} · Sending starts after a 10-second undo window.
-							Track delivery in Outgoing.
-						</p>
-						<label>
-							To
-							<input
-								type="email"
-								required
-								value={recipient}
-								onChange={(e) => {
-									setRecipient(e.target.value);
-									setSendId(crypto.randomUUID());
-									setSendStatus("");
-								}}
-							/>
-						</label>
-						<label>
-							Subject
-							<input
-								maxLength={998}
-								value={subject}
-								onChange={(e) => {
-									setSubject(e.target.value);
-									setSendId(crypto.randomUUID());
-									setSendStatus("");
-								}}
-							/>
-						</label>
-						<label>
-							Message
-							<textarea
-								maxLength={100000}
-								value={body}
-								onChange={(e) => {
-									setBody(e.target.value);
-									setSendId(crypto.randomUUID());
-									setSendStatus("");
-								}}
-							/>
-						</label>
-						<label>
-							Attachments (up to 20 files, 25 MiB total)
-							<input
-								type="file"
-								multiple
-								onChange={async (e) => {
-									setFilesReady(false);
-									setAttachments([]);
-									const files = Array.from(e.target.files ?? []);
-									if (
-										files.length > 20 ||
-										files.reduce((n, f) => n + f.size, 0) > 25 * 1024 * 1024
-									) {
-										setSendStatus("Attachments exceed the 25 MiB total limit.");
-										e.target.value = "";
-										return;
-									}
-									try {
-										const loaded = await Promise.all(
-											files.map(
-												(file) =>
-													new Promise<{
-														name: string;
-														type: string;
-														size: number;
-														data: string;
-													}>((resolve, reject) => {
-														const reader = new FileReader();
-														reader.onerror = reject;
-														reader.onload = () =>
-															resolve({
-																name: file.name
-																	.replace(/[\\/\r\n\0]/g, "_")
-																	.slice(0, 180),
-																type: file.type || "application/octet-stream",
-																size: file.size,
-																data: String(reader.result).split(",")[1] ?? "",
-															});
-														reader.readAsDataURL(file);
-													}),
-											),
-										);
-										setAttachments(loaded);
-										setFilesReady(true);
-										setSendId(crypto.randomUUID());
-										setSendStatus("");
-									} catch {
-										setSendStatus("Unable to read attachment.");
-									}
-								}}
-							/>
-						</label>
-						<ul>
-							{attachments.map((a) => (
-								<li key={a.name + a.size}>
-									{a.name} ({a.size} bytes)
-								</li>
-							))}
-						</ul>
-						<button
-							type="submit"
-							disabled={
-								!filesReady ||
-								sendStatus === "Submitting…" ||
-								sendStatus === "Queued for delivery"
-							}
-						>
-							Send
+					<header className="mail-reader-toolbar">
+						<h2>Saved drafts</h2>
+						<button type="button" onClick={() => setShowDrafts(false)}>
+							Back to inbox
 						</button>
-						<button type="button" onClick={() => setCompose(false)}>
-							Close composer
-						</button>
-						<p role="status">{sendStatus}</p>
-					</form>
+					</header>
+					<p>
+						Shared drafts saved in AI Webmail. Provider drafts are available in
+						the Folder menu.
+					</p>
+					{drafts.length === 0 ? (
+						<p>No saved drafts.</p>
+					) : (
+						drafts.map((draft) => (
+							<article key={draft.id}>
+								<button
+									type="button"
+									onClick={() => {
+										setDraftId(draft.id);
+										setExistingDraft(true);
+										setShowDrafts(false);
+										setCompose(true);
+									}}
+								>
+									{draft.subject || "(No subject)"} —{" "}
+									{draft.recipient || "No recipient"}
+								</button>
+							</article>
+						))
+					)}
 				</section>
+			) : compose ? (
+				<LiveComposer
+					key={draftId}
+					organizationId={organizationId}
+					mailboxId={mailboxId}
+					address={box.address}
+					id={draftId}
+					existing={existingDraft}
+					onClose={() => {
+						setCompose(false);
+						setRefresh((r) => r + 1);
+					}}
+					onSent={() => setRefresh((r) => r + 1)}
+				/>
 			) : id ? (
 				<section className="mail-reader">
 					<header className="mail-reader-toolbar">
