@@ -5,8 +5,8 @@ Companion: AI_WEBMAIL_DESIGN_PLAYBOOK.md. Product: standalone open-source codeba
 
 ## Current truth
 The deployed public test preview includes personal login, owner controls,
-explicit mailbox grants, encrypted provider credentials, bounded INBOX sync,
-manual sending, Sent reconciliation and attachments. Live owned-mailbox delivery
+explicit mailbox grants, encrypted provider credentials, bounded folder sync,
+shared saved drafts, manual sending, Sent reconciliation and attachments. Live owned-mailbox delivery
 and byte-exact attachment download passed after the sender-domain SPF correction.
 See the dated evidence below; older gate descriptions are historical and do not
 override the explicitly authorized test deployment.
@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 multi-folder reconciliation is in review; W19 durable composer is the sole active task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is the sole active task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -893,3 +893,52 @@ validation passed lint, typecheck, 48 unit, 43 integration and 20 Chromium tests
 web/worker builds. Secret/whitespace checks precede publication. No migration.
 Rollback keeps persisted drafts but the older UI cannot reopen these live drafts.
 IMAP mirroring remains outstanding; W19 is not marked fully complete.
+
+## W33/W34 — Mobile-first qualification
+
+Owner added mandatory Gmail-inspired mobile interaction, skill/source research,
+expanded 280–430px and landscape/tablet/desktop testing, both themes, accessible
+motion/touch/keyboard behavior, resilient scoped caching and measured freshness
+and performance. See `UI_RESEARCH_AND_ACCEPTANCE.md` for pinned sources, licensing,
+tradeoffs and the complete acceptance matrix. W19 is in review; W33 is the sole
+active implementation task on `feat/W33-mobile-mail`. No phase is closed by this
+scope update. Independent review and production evidence will follow.
+
+### W39 — Folders and durable drafts deployment
+
+Implementation `9b00d3602d1724746863a1654c33b232a8691cd9` from
+[PR #32](https://github.com/millsbrandon/ai-webmail/pull/32), including
+[PR #31](https://github.com/millsbrandon/ai-webmail/pull/31), passed exact-commit
+push CI and a Linux production build. Took fresh database and service backups,
+verified the dump catalog and service-user release access, then activated the
+web and worker release. Both services and public/loopback health checks passed.
+
+An explicitly authorized owned-test-mailbox check through authenticated HTTPS
+saved and reopened a draft with its attachment, consumed the saved version once
+despite duplicate submission, observed SMTP acceptance and Sent reconciliation,
+received the incoming copy through IMAP, and downloaded byte-identical attachment
+content. Five selectable provider folders synchronized successfully. The temporary
+verification session was revoked and the remote test script removed. No temporary
+SSH key was added for this deployment. Prior releases and database backups remain
+available; broader restore/load and workflow acceptance remains open.
+
+W33 mobile checkpoint: compact branded inbox/search/navigation, original sender
+initials and attachment indicators, responsive reader/composer, safe-area spacing,
+keyboard panel focus and return, reduced-motion behavior, both themes. Independent
+review findings were fixed; short-viewport hit testing additionally caught and
+resolved sticky actions obscuring the editor. See `docs/evidence/W33/README.md`
+and its ten synthetic screenshots for scope and limitations.
+
+Validation passed: `npm run lint`, `npm run typecheck`, 48 unit tests,
+43 integration tests, all 21 Chromium tests including the expanded responsive
+matrix, `npm run build`, `npm run worker:build`, production dependency audit
+(zero findings), and Git-history secret scan (58 commits). A generated duplicate
+Next type file introduced by filesystem synchronization was quarantined before
+rerunning typecheck; tracked source was not removed. No database or provider
+behavior change; rollback restores the preceding application release. Staged
+secret/whitespace checks run before publication. Physical-device/400% zoom and
+W34 freshness/performance evidence remain open.
+
+Focused independent re-review found no remaining blocking findings in these
+fixes and inspected regenerated narrow inbox/composer screenshots. Reviewer was
+read-only and did not run tests; the validation above was run by the implementer.
