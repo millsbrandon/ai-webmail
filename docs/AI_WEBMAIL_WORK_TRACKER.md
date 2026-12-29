@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W19 reply/forward workflows are the sole active implementation task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W16 live conversation navigation is the sole active implementation task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -52,7 +52,7 @@ Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate sig
 
 ## G2 — Authentication and isolation
 Entry: G1 verified.
-Gate status: BLOCKED ON W10 DEVICE/RECOVERY EVIDENCE. Reviewer/date: Copilot technical evidence review under D012–D016, 10 November 2026; W09/W11/W12 complete, W10 blocked on physical-device/recovery evidence. G2 has not exited. Authentication remains unprovisioned outside local synthetic development.
+Gate status: FULL DEVICE QUALIFICATION REMAINS OPEN. The November D012–D016 foundation review is historical. Later explicit owner authorization provisioned the password-authenticated owned-mailbox test deployment. W09/W11/W12 are complete; W10 still lacks complete physical-device passkey and recovery-destination qualification. Public deployment does not establish that missing evidence or authorize customer-mail access.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
@@ -65,33 +65,39 @@ Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate sig
 
 ## G3 — Mail storage and code-only sync
 Entry: G2 security gate reviewed before real mailbox connection.
-Gate status: BLOCKED FOR PROVIDER WORK under D016–D020. Reviewer/date: Copilot technical gate review, 11 November 2026. W13 still requires the unresolved G2 security evidence and complete W04 configuration. Independent W14 synthetic queue work is verified under D017; W13's disconnected preview is verified under D018, without provider access. W15's pure fixture metadata planner is verified under D019. W16's bounded parser, threading and download-policy helpers are verified under D020, without persistence, routes or provider access. No real mailbox connection has started. D025 adds persistence for isolated read-only test imports. Live provider work remains blocked.
+Gate status: OWNED TEST MAILBOX CONNECTED; BROADER ACCEPTANCE OPEN. D016–D020
+were disconnected foundation reviews. Later owner authorization and the dated
+W39 deployment evidence supersede their no-provider restriction only for the
+owned test mailbox. Encrypted credentials, folder inventory, bounded history
+import, subsequent sync, SMTP/Sent reconciliation and attachment round trips
+are live. Provider Drafts mirroring, complete threading and broader mailbox
+qualification remain open. Customer-mail access is not implied.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W13 | Build mailbox connection wizard and folder mapping | review | Offline mapping under D018 and isolated TLS proof under D024. Real credential and provider acceptance blocked by G2/W10 and W04 | A05 |
+| W13 | Build mailbox connection wizard and folder mapping | review | Owner connection controls, encrypted credential storage and owned-provider verification deployed; broader W04 configuration and physical-device qualification remain open | A05 |
 | W14 | Implement durable queue/scheduler and leases | done | 120 empty cycles, restarts, retries and no AI requests; synthetic-only independent work under D017 | A04 |
-| W15 | Implement incremental import and reconciliation | review | D019 and D025 verify local IMAP import and PostgreSQL persistence. Live provider work blocked on W13. UID reset, moves, duplicate/missing IDs and historical suppression required | A05,A15 |
-| W16 | Implement MIME/thread/attachment storage | review | D020 verifies bounded synthetic parser/threading/download helpers only; durable scoped storage and routes are blocked pending G2/W13 provider gates | A01,A05 |
+| W15 | Implement incremental import and reconciliation | review | Bounded folder/body/metadata import and live owned-mailbox round trips pass; synthetic UID/reset/history checks recorded below. Full move and large-mailbox qualification remain open | A05,A15 |
+| W16 | Implement MIME/thread/attachment storage | in_progress | Durable scoped message/attachment storage and byte-exact live downloads deployed; threading helpers exist but complete live conversation presentation remains open | A01,A05 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
 ## G4 — Responsive webmail and drafts
 Entry: G3 data fixtures pass.
-Gate status: W17 presentation scope complete under D021; G2/G3 provider gates remain in force. Reviewer/date: technical fixture review, 11 November 2026.
+Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accepted under D021. Later mobile, freshness and recipient evidence extends the live preview; physical-device qualification, provider draft mirroring and remaining collaboration workflows are still open.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
-| W19 | Build composer and draft version/sync | in_progress | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
+| W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
 ## G5 — Sending safety
 Entry: G4 complete; outbound only to owned test addresses.
-Gate status: NOT STARTED. Reviewer/date: —
+Gate status: MANUAL OWNED-MAILBOX DELIVERY VERIFIED; FULL WORKFLOW ACCEPTANCE OPEN. W21–W22 have deployed idempotent sends, undo-before-submit, SMTP/Sent reconciliation and byte-exact attachment round trips. PR37 adds partial-recipient delivery reporting. Schedule/follow-up and gated automated-send acceptance remain open.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
@@ -1134,5 +1140,37 @@ invalid input, exact saved recipient groups, partial-delivery UI and scope.
 Migrations 0014–0015 are additive except widening the outbox state constraint.
 Rollback retains schema; keep the compatible worker or pause delivery while
 pending multi-recipient messages exist. Older workers would omit Cc/Bcc and
-cannot interpret partial outcomes. Live multiple-recipient release is pending.
+cannot interpret partial outcomes. Live multiple-recipient release was pending at that checkpoint.
 Provider Drafts mirroring and complete thread workflows remain open in W19.
+
+### W39 — Recipient release activation
+
+[PR #37](https://github.com/millsbrandon/ai-webmail/pull/37), commit
+`886bd4b0557c23a801df2a58dad9928e2a8c8e2b`, passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52527800611).
+Verified backups, Linux builds and service-user access preceded migrations
+0014–0015 and activation. Public/loopback health and both services pass.
+The live check used one owned address repeated across To/Cc/Bcc. Saved/reopened
+recipient fields and duplicate send requests produced one received copy; SMTP,
+threading and byte-exact attachment download passed. The temporary session was
+revoked and remote script removed. Distinct-recipient delivery, Bcc privacy and
+partial rejection are qualified by synthetic SMTP tests, not that live self-test.
+
+Older G2–G5 descriptions above are reconciled against later explicit test-host
+authorization and actual deployed evidence. Their historical no-provider/no-send
+statements are not the current test-host state. This correction does not grant
+customer-mail access or imply physical-device, AI, WhatsApp or release completion.
+
+
+### Next sequence — W16 live conversation navigation
+
+W19 returns to review with provider draft mirroring still open. Continue the
+older W16 gap before collaboration features: mailbox-scoped related-message
+navigation from original Message-ID/References across authorized folders,
+including sent copies, with bounded work and explicit incomplete-state handling.
+Preserve per-message attachment/recipient actions and cache/session isolation.
+Do not merge mailboxes or infer a conversation from subject text alone. Test
+out-of-order replies, missing parents, duplicate IDs, cycles, scope/revocation,
+long identifiers and late responses. Add narrow-screen and freshness checks,
+independent review and an evidence-backed deployment checkpoint. W16 is the
+only in-progress implementation item; this does not complete W19 or the project.
