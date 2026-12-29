@@ -1,5 +1,6 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { drafts, mailMessages, outbox } from "@ai-webmail/db/schema";
+import { validRecipientField } from "@ai-webmail/domain/mail-recipients";
 import { outgoingReply } from "@ai-webmail/domain/mail-reply";
 import {
 	getAccessibleMailbox,
@@ -12,6 +13,8 @@ export type MailDraft = {
 	replyToMessageId?: string;
 	format: "mail-v1";
 	recipient: string;
+	cc?: string;
+	bcc?: string;
 	subject: string;
 	body: string;
 	attachments: SendAttachment[];
@@ -26,9 +29,9 @@ export function validMailDraft(v: unknown): v is MailDraft {
 				/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
 					d.replyToMessageId,
 				))) &&
-		typeof d.recipient === "string" &&
-		d.recipient.length <= 254 &&
-		!/[\r\n\0]/.test(d.recipient) &&
+		validRecipientField(d.recipient) &&
+		(d.cc === undefined || validRecipientField(d.cc)) &&
+		(d.bcc === undefined || validRecipientField(d.bcc)) &&
 		typeof d.subject === "string" &&
 		d.subject.length <= 998 &&
 		!/[\r\n\0]/.test(d.subject) &&
@@ -40,6 +43,8 @@ export function validMailDraft(v: unknown): v is MailDraft {
 			[
 				"format",
 				"recipient",
+				"cc",
+				"bcc",
 				"subject",
 				"body",
 				"attachments",
@@ -199,6 +204,8 @@ export async function draftOperation(
 				...actor,
 				mailboxId,
 				recipient: row.content.recipient,
+				cc: row.content.cc ?? "",
+				bcc: row.content.bcc ?? "",
 				replyHeaders,
 				subject: row.content.subject,
 				body: row.content.body,

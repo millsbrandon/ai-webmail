@@ -5,7 +5,12 @@ import {
 	normalizeMimeType,
 	sanitizeAttachmentFilename,
 } from "./mail-attachments";
-import { replyAddresses, wireMessageId, wireReferences } from "./mail-reply";
+import {
+	completeReplyAddresses,
+	replyAddresses,
+	wireMessageId,
+	wireReferences,
+} from "./mail-reply";
 
 const mebibyte = 1024 * 1024;
 
@@ -251,6 +256,16 @@ export async function parseMimeMessage(
 			ok: true,
 			message: {
 				replyHeaders: {
+					addressesComplete: completeReplyAddresses(
+						flattenAddresses(
+							parsed.from ? [parsed.from] : undefined,
+							500,
+							true,
+						),
+						flattenAddresses(parsed.replyTo, 500, true),
+						flattenAddresses(parsed.to, 500, true),
+						flattenAddresses(parsed.cc, 500, true),
+					),
 					messageId: wireMessageId(parsed.messageId),
 					from: replyAddresses(
 						flattenAddresses(

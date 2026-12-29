@@ -1,5 +1,6 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { mailMessages } from "@ai-webmail/db/schema";
+import { recipientLists } from "@ai-webmail/domain/mail-recipients";
 import { validAddress } from "@ai-webmail/domain/mail-reply";
 import {
 	getAccessibleMailbox,
@@ -14,7 +15,7 @@ export async function replySeed(
 	actor: MailboxActor,
 	mailboxId: string,
 	sourceId: string,
-	mode: "reply" | "forward",
+	mode: "reply" | "reply_all" | "forward",
 	includeAttachments: boolean,
 ) {
 	return db.transaction(async (tx) => {
@@ -38,7 +39,7 @@ export async function replySeed(
 			)
 			.for("share");
 		if (!source) return { status: 404, data: {} };
-		if (mode === "reply" && !source.replyHeaders)
+		if (mode !== "forward" && !source.replyHeaders)
 			return {
 				status: 409,
 				data: { error: "Reply details are still syncing. Refresh shortly." },
@@ -65,24 +66,48 @@ export async function replySeed(
 						? headers.from
 						: [source.sender];
 		const addresses = [...new Set(candidates.filter(validAddress))];
+		const own = (address: string) =>
+			address.toLowerCase() === box.address.toLowerCase();
+		const targets =
+			mode === "reply_all"
+				? [...addresses, ...(headers?.to ?? [])].filter(
+						(address) => !own(address),
+					)
+				: addresses;
+		const copies =
+			mode === "reply_all"
+				? (headers?.cc ?? []).filter((address) => !own(address))
+				: [];
+		const complete =
+			headers?.addressesComplete === true ||
+			(headers?.addressesComplete !== false &&
+				[headers?.from, headers?.replyTo, headers?.to, headers?.cc].every(
+					(list) => (list?.length ?? 0) < 50,
+				));
+		const recipients = complete
+			? recipientLists(targets.join(", "), copies.join(", "))
+			: null;
 		const recipient =
-			mode === "reply" && addresses.length === 1 ? addresses[0] : "";
+			mode !== "forward" && recipients ? recipients.to.join(", ") : "";
 		const quoted = source.body.slice(0, 60000);
 		const content: MailDraft = {
 			format: "mail-v1",
 			recipient,
+			...(mode === "reply_all" && recipients
+				? { cc: recipients.cc.join(", ") }
+				: {}),
 			subject:
-				`${mode === "reply" ? (/^re:/i.test(source.subject) ? "" : "Re: ") : /^fw(?:d)?:/i.test(source.subject) ? "" : "Fwd: "}${source.subject}`.slice(
+				`${mode !== "forward" ? (/^re:/i.test(source.subject) ? "" : "Re: ") : /^fw(?:d)?:/i.test(source.subject) ? "" : "Fwd: "}${source.subject}`.slice(
 					0,
 					998,
 				),
-			body: `\n\n--- ${mode === "reply" ? "Original" : "Forwarded"} message ---\nFrom: ${source.sender}\nDate: ${source.receivedAt.toISOString()}\nSubject: ${source.subject}\n\n${quoted}`,
+			body: `\n\n--- ${mode !== "forward" ? "Original" : "Forwarded"} message ---\nFrom: ${source.sender}\nDate: ${source.receivedAt.toISOString()}\nSubject: ${source.subject}\n\n${quoted}`,
 			attachments,
-			...(mode === "reply" ? { replyToMessageId: source.id } : {}),
+			...(mode !== "forward" ? { replyToMessageId: source.id } : {}),
 		};
 		const notice = [
-			mode === "reply" && !recipient
-				? "Choose the intended recipient; the original has multiple or unavailable reply addresses."
+			mode !== "forward" && !recipient
+				? "Choose the intended recipient; reply addresses are unavailable, invalid or exceed the 50-recipient limit."
 				: "",
 			source.body.length > quoted.length
 				? "The quoted message was shortened."

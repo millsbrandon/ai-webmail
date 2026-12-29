@@ -457,6 +457,7 @@ export const mailFolders = app.table(
 );
 
 export type MessageReplyHeaders = {
+	addressesComplete?: boolean;
 	from?: string[];
 	messageId: string | null;
 	replyTo: string[];
@@ -542,6 +543,13 @@ export const outbox = app.table(
 	"outbox",
 	{
 		replyHeaders: jsonb("reply_headers").$type<OutgoingReplyHeaders>(),
+		deliveryResult: jsonb("delivery_result").$type<{
+			accepted: string[];
+			rejected: string[];
+			sentCopySaved: boolean;
+		}>(),
+		cc: text("cc").notNull().default(""),
+		bcc: text("bcc").notNull().default(""),
 		attachments: jsonb("attachments")
 			.$type<
 				Array<{ name: string; type: string; data: string; size: number }>
@@ -575,7 +583,7 @@ export const outbox = app.table(
 		),
 		check(
 			"outbox_state_valid",
-			sql`${t.state} in ('queued','submitting','sent','sent_copy_failed','delivery_unknown','cancelled')`,
+			sql`${t.state} in ('queued','submitting','sent','sent_copy_failed','partially_sent','delivery_unknown','cancelled')`,
 		),
 	],
 );

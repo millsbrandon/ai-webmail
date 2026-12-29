@@ -1,4 +1,5 @@
 import type { OutgoingReplyHeaders } from "@ai-webmail/db/schema";
+import { recipientLists } from "@ai-webmail/domain/mail-recipients";
 import { validOutgoingReply } from "@ai-webmail/domain/mail-reply";
 import {
 	folderRoles,
@@ -141,9 +142,16 @@ export async function deliverMessage(
 	}> = [],
 	fixture?: Fixture,
 	replyHeaders?: OutgoingReplyHeaders | null,
+	copyRecipients: { cc?: string; bcc?: string } = {},
 ) {
 	if (!validOutgoingReply(replyHeaders))
 		throw new Error("Invalid reply headers");
+	const recipients = recipientLists(
+		recipient,
+		copyRecipients.cc,
+		copyRecipients.bcc,
+	);
+	if (!recipients) throw new Error("Invalid recipients");
 	const composer = createTransport({
 		streamTransport: true,
 		buffer: true,
@@ -152,7 +160,8 @@ export async function deliverMessage(
 	});
 	const message = await composer.sendMail({
 		from: auth.user,
-		to: recipient,
+		to: recipients.to,
+		cc: recipients.cc,
 		subject,
 		text,
 		messageId: `<${id}@${auth.user.split("@")[1]}>`,
@@ -179,11 +188,21 @@ export async function deliverMessage(
 		disableFileAccess: true,
 		disableUrlAccess: true,
 	});
+	let partial: { accepted: string[]; rejected: string[] } | undefined;
 	try {
-		await smtp.sendMail({
-			envelope: { from: auth.user, to: [recipient] },
+		const result = await smtp.sendMail({
+			envelope: { from: auth.user, to: recipients.envelope },
 			raw,
 		});
+		if (result.rejected?.length)
+			partial = {
+				accepted: recipients.envelope.filter((address) =>
+					result.accepted?.includes(address),
+				),
+				rejected: recipients.envelope.filter((address) =>
+					result.rejected?.includes(address),
+				),
+			};
 	} finally {
 		smtp.close();
 	}
@@ -208,8 +227,12 @@ export async function deliverMessage(
 			},
 			fixture,
 		);
-		return "sent";
+		return partial
+			? { state: "partially_sent" as const, ...partial, sentCopySaved: true }
+			: "sent";
 	} catch {
-		return "sent_copy_failed";
+		return partial
+			? { state: "partially_sent" as const, ...partial, sentCopySaved: false }
+			: "sent_copy_failed";
 	}
 }

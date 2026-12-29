@@ -57,8 +57,13 @@ export async function sendNext(
 	});
 	if (!row) return;
 	let state = "delivery_unknown";
+	let deliveryResult: {
+		accepted: string[];
+		rejected: string[];
+		sentCopySaved: boolean;
+	} | null = null;
 	try {
-		state = await deliverMessage(
+		const result = await deliverMessage(
 			account,
 			row.recipient,
 			row.subject,
@@ -67,7 +72,20 @@ export async function sendNext(
 			row.attachments,
 			undefined,
 			row.replyHeaders,
+			{ cc: row.cc, bcc: row.bcc },
 		);
+		if (typeof result === "string") state = result;
+		else {
+			state = result.state;
+			deliveryResult = {
+				accepted: result.accepted,
+				rejected: result.rejected,
+				sentCopySaved: result.sentCopySaved,
+			};
+		}
 	} catch {}
-	await database.db.update(outbox).set({ state }).where(eq(outbox.id, row.id));
+	await database.db
+		.update(outbox)
+		.set({ state, deliveryResult })
+		.where(eq(outbox.id, row.id));
 }

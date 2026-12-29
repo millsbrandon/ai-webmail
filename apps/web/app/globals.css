@@ -2261,8 +2261,7 @@ input:focus-visible {
 	gap: 8px;
 }
 .live-compose-actions {
-	position: sticky;
-	bottom: 0;
+	position: static;
 	padding: 12px 0 max(12px, env(safe-area-inset-bottom));
 	background: var(--surface);
 	border-top: 1px solid var(--border-decorative);
@@ -2341,11 +2340,6 @@ input:focus-visible {
 		transform: translateX(0);
 	}
 }
-@media (max-height: 500px) {
-	.live-compose-actions {
-		position: static;
-	}
-}
 .mail-forward-option {
 	display: flex;
 	align-items: center;
@@ -2358,4 +2352,10 @@ input:focus-visible {
 	width: 20px;
 	height: 20px;
 	flex: none;
+}
+
+.live-composer .recipient-help {
+	margin: 0;
+	font-size: 13px;
+	color: var(--text-muted);
 }

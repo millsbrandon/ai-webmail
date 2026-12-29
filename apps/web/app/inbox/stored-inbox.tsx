@@ -232,7 +232,17 @@ function Mailbox({
 		Array<{ id: string; subject: string; recipient: string }>
 	>([]);
 	const [outgoing, setOutgoing] = useState<
-		Array<{ id: string; recipient: string; subject: string; state: string }>
+		Array<{
+			id: string;
+			recipient: string;
+			subject: string;
+			state: string;
+			deliveryResult?: {
+				accepted: string[];
+				rejected: string[];
+				sentCopySaved: boolean;
+			} | null;
+		}>
 	>([]);
 	const [showOutgoing, setShowOutgoing] = useState(false);
 	const [localRefresh, setRefresh] = useState(0);
@@ -417,7 +427,7 @@ function Mailbox({
 		setPreparing(false);
 		setReplyNotice("");
 	}
-	async function prepareReply(mode: "reply" | "forward") {
+	async function prepareReply(mode: "reply" | "reply_all" | "forward") {
 		if (!id || preparing) return;
 		const task = new AbortController();
 		replyAction.current?.abort();
@@ -758,6 +768,25 @@ function Mailbox({
 											Undo send
 										</button>
 									)}
+									{row.state === "partially_sent" && row.deliveryResult && (
+										<div>
+											<p>
+												Accepted by provider:{" "}
+												{row.deliveryResult.accepted.join(", ")}
+											</p>
+											<p>
+												Rejected by provider:{" "}
+												{row.deliveryResult.rejected.join(", ")}
+											</p>
+											<p>
+												No automatic retry. Check rejected addresses before
+												composing a separate message only to them.
+											</p>
+											{!row.deliveryResult.sentCopySaved && (
+												<p>The provider Sent copy could not be saved.</p>
+											)}
+										</div>
+									)}
 									{row.state === "delivery_unknown" && (
 										<p>
 											Delivery could not be confirmed. Check the provider Sent
@@ -851,6 +880,13 @@ function Mailbox({
 									onClick={() => void prepareReply("reply")}
 								>
 									Reply
+								</button>
+								<button
+									type="button"
+									disabled={preparing}
+									onClick={() => void prepareReply("reply_all")}
+								>
+									Reply all
 								</button>
 								<button
 									type="button"
