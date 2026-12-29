@@ -2359,3 +2359,38 @@ input:focus-visible {
 	font-size: 13px;
 	color: var(--text-muted);
 }
+
+.mail-related {
+	margin-bottom: 16px;
+	border-bottom: 1px solid var(--border-decorative);
+	padding-bottom: 12px;
+	min-width: 0;
+}
+.stored-inbox .mail-related summary {
+	cursor: pointer;
+	min-height: 44px;
+	padding-block: 12px;
+	font-weight: 600;
+}
+.stored-inbox .mail-related ul {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+.stored-inbox .mail-related button {
+	display: grid;
+	gap: 4px;
+	width: 100%;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.stored-inbox .mail-related button[aria-current="true"] {
+	background: var(--selected-bg);
+	color: var(--selected-text);
+}
+.mail-related :is(span, time, p) {
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}

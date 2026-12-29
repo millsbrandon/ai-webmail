@@ -30,6 +30,14 @@ type Detail = Row & {
 	attachments: Array<{ name: string; size: number; type: string }>;
 };
 
+type Related = {
+	rows: Array<
+		Pick<Row, "id" | "sender" | "subject" | "receivedAt"> & { path: string }
+	>;
+	limited: boolean;
+	headersPending: boolean;
+};
+
 class InboxRequestError extends Error {
 	constructor(
 		public status: number,
@@ -41,7 +49,7 @@ class InboxRequestError extends Error {
 }
 async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 	const response = await fetch("/api/inbox", {
-		signal,
+		signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
 		cache: "no-store",
 		...(payload
 			? {
@@ -255,6 +263,9 @@ function Mailbox({
 	const [list, setList] = useState<List>();
 	const [id, setId] = useState("");
 	const [detail, setDetail] = useState<Detail>();
+	const [related, setRelated] = useState<{ sourceId: string; data: Related }>();
+	const [relatedNotice, setRelatedNotice] = useState("");
+	const [relatedOpen, setRelatedOpen] = useState(false);
 	// This cache belongs only to this mounted, authorized mailbox/session view.
 	// Never persist private mail or share it between requests or users.
 	const detailCache = useRef(new Map<string, Detail>());
@@ -427,6 +438,46 @@ function Mailbox({
 		setPreparing(false);
 		setReplyNotice("");
 	}
+	useEffect(() => {
+		if (!id || compose || !relatedOpen) return;
+		const task = new AbortController();
+		setRelatedNotice("Checking related messages…");
+		api<Related>(task.signal, {
+			organizationId,
+			mailboxId,
+			id,
+			kind: "related",
+			refresh,
+		})
+			.then((data) => {
+				if (!task.signal.aborted) {
+					setRelated({ sourceId: id, data });
+					setRelatedNotice("");
+				}
+			})
+			.catch((error) => {
+				if (task.signal.aborted) return;
+				setRelated(undefined);
+				setRelatedNotice(
+					"Related messages unavailable. Reconnect or refresh to try again.",
+				);
+				if (
+					error instanceof InboxRequestError &&
+					!error.missingMessage &&
+					[401, 403, 404].includes(error.status)
+				)
+					reportError(error);
+			});
+		return () => task.abort();
+	}, [
+		organizationId,
+		mailboxId,
+		id,
+		compose,
+		relatedOpen,
+		refresh,
+		reportError,
+	]);
 	async function prepareReply(mode: "reply" | "reply_all" | "forward") {
 		if (!id || preparing) return;
 		const task = new AbortController();
@@ -916,6 +967,61 @@ function Mailbox({
 							{detailStatus || (preparing ? "Preparing draft…" : "")}
 						</p>
 						{replyNotice && <p role="status">{replyNotice}</p>}
+						<details
+							className="mail-related"
+							open={relatedOpen}
+							onToggle={(event) => setRelatedOpen(event.currentTarget.open)}
+						>
+							<summary>
+								Related messages
+								{related?.sourceId === id
+									? ` (${related.data.rows.length})`
+									: ""}
+							</summary>
+							<p>
+								Linked by reply headers in this mailbox. Folder copies remain
+								separate.
+							</p>
+							{relatedNotice && <p role="status">{relatedNotice}</p>}
+							{related?.sourceId === id && (
+								<>
+									{related.data.headersPending && (
+										<p>Reply details are still syncing.</p>
+									)}
+									{related.data.limited && (
+										<p>
+											Showing a bounded selection. More related messages may be
+											available in other folders or search.
+										</p>
+									)}
+									<ul>
+										{related.data.rows.map((row) => (
+											<li key={row.id}>
+												<button
+													type="button"
+													disabled={preparing}
+													aria-current={row.id === id ? "true" : undefined}
+													onClick={() => {
+														cancelPreparation();
+														setId(row.id);
+														setDetail(detailCache.current.get(row.id));
+													}}
+												>
+													<strong>{row.subject || "(No subject)"}</strong>
+													{row.id === id && <span>Current message</span>}
+													<span>
+														{row.sender} · {row.path}
+													</span>
+													<time dateTime={row.receivedAt}>
+														{new Date(row.receivedAt).toLocaleString()}
+													</time>
+												</button>
+											</li>
+										))}
+									</ul>
+								</>
+							)}
+						</details>
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>

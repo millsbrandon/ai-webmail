@@ -1174,3 +1174,52 @@ out-of-order replies, missing parents, duplicate IDs, cycles, scope/revocation,
 long identifiers and late responses. Add narrow-screen and freshness checks,
 independent review and an evidence-backed deployment checkpoint. W16 is the
 only in-progress implementation item; this does not complete W19 or the project.
+
+### W16 — Bounded related-message navigation
+
+Implementation on `feat/W16-live-conversations` follows stored wire Message-ID
+and References across folders within the authorized mailbox. Folder copies remain
+separate; no subject-only grouping or cross-mailbox joins. Related metadata is
+fetched only while expanded and revalidated after the session/mailbox catalog.
+The response excludes bodies, attachments and raw headers. Scope denial clears
+private UI; source-ID and abort guards reject late results after navigation.
+
+Work is capped at 50 rows, 200 reference identifiers and four expansion rounds,
+with an explicit limited-result notice. SQL statements each have a three-second
+limit; this is not a three-second whole-request guarantee. Client requests time
+out after 15 seconds. Unavailable metadata and offline/error states are explicit.
+JSONB GIN expression indexes avoid long identifier B-tree entry limits; PostgreSQL
+[documents JSONB expression indexing](https://www.postgresql.org/docs/16/datatype-json.html)
+and [hashes overlong GIN entries with exact rechecks](https://doxygen.postgresql.org/jsonb_8h_source.html).
+Migration 0016 is index-only and was verified in a fresh isolated empty database;
+no live schema change has occurred for this task yet.
+
+Independent source review found no blocking authorization/traversal issue and
+identified per-statement timeout and refresh-cost qualification limits; loading
+is now restricted to the expanded section. Final browser/review/regression and
+performance evidence remain pending before checkpoint and deployment. This is
+related-message navigation, not full inbox conversation grouping or provider
+Drafts mirroring; those broader acceptance gaps remain tracked.
+
+W16 local checkpoint evidence: 56 unit, 48 integration and 24 Chromium browser
+tests pass (opt-in production performance test skipped). Lint/typecheck,
+web/worker builds and zero-vulnerability audit pass. The focused browser test
+was rerun after final selected-message styling. An initial offline assertion
+looked for the catalog notice, which is not shown in the mobile reader; it now
+asserts the actual related-message unavailable notice and passes.
+
+Fresh empty-database migration succeeds; integration fixtures verify out-of-order
+parents, absent parents, cycles, duplicate wire IDs/folder copies, long multibyte
+identifiers, row/key/depth bounds and revoked/wrong-mailbox denial. Browser tests
+verify zero collapsed requests, cross-folder navigation, external reply refresh,
+late-response rejection, offline feedback, revocation, 280/320/390px containment
+and axe. Screenshots cover both 320px themes in `evidence/W16-related/`.
+One small synthetic local-dev measurement recorded 333ms expansion, 87ms refresh
+and 574bytes for the related response. This is not a production or large-mailbox
+benchmark; existing broader W34 measurements remain separately qualified.
+
+Independent `/root/draft_review` reviewed source, lifecycle changes and final
+screenshots with no remaining blockers in this scope. Reviewer ran no tests.
+Source checkpoint and authorized deployment follow; retain index migration 0016
+on rollback, which requires no data or worker downgrade. Broader grouped-inbox
+threading and provider Drafts mirroring remain open.
