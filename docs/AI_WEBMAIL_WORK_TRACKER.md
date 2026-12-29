@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is the sole active task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; no implementation task is active at this documentation checkpoint.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -69,10 +69,10 @@ Gate status: BLOCKED FOR PROVIDER WORK under D016–D020. Reviewer/date: Copilot
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W13 | Build mailbox connection wizard and folder mapping | blocked | Offline mapping under D018 and isolated TLS proof under D024. Real credential and provider acceptance blocked by G2/W10 and W04 | A05 |
+| W13 | Build mailbox connection wizard and folder mapping | review | Offline mapping under D018 and isolated TLS proof under D024. Real credential and provider acceptance blocked by G2/W10 and W04 | A05 |
 | W14 | Implement durable queue/scheduler and leases | done | 120 empty cycles, restarts, retries and no AI requests; synthetic-only independent work under D017 | A04 |
-| W15 | Implement incremental import and reconciliation | blocked | D019 and D025 verify local IMAP import and PostgreSQL persistence. Live provider work blocked on W13. UID reset, moves, duplicate/missing IDs and historical suppression required | A05,A15 |
-| W16 | Implement MIME/thread/attachment storage | blocked | D020 verifies bounded synthetic parser/threading/download helpers only; durable scoped storage and routes are blocked pending G2/W13 provider gates | A01,A05 |
+| W15 | Implement incremental import and reconciliation | review | D019 and D025 verify local IMAP import and PostgreSQL persistence. Live provider work blocked on W13. UID reset, moves, duplicate/missing IDs and historical suppression required | A05,A15 |
+| W16 | Implement MIME/thread/attachment storage | review | D020 verifies bounded synthetic parser/threading/download helpers only; durable scoped storage and routes are blocked pending G2/W13 provider gates | A01,A05 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
@@ -83,8 +83,8 @@ Gate status: W17 presentation scope complete under D021; G2/G3 provider gates re
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | blocked | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
-| W19 | Build composer and draft version/sync | blocked | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
+| W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
+| W19 | Build composer and draft version/sync | review | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -95,9 +95,9 @@ Gate status: NOT STARTED. Reviewer/date: —
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W21 | Implement reviewed send intents and outbox | todo | Atomic idempotency, fixed From, stale/revoked approval rejection | A02,A06,A07 |
-| W22 | Implement SMTP and Sent reconciliation | todo | Accepted/unknown/failure states; no blind retry after ambiguous acceptance | A06,A15 |
-| W23 | Implement schedule, undo and follow-up cancellation | todo | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
+| W21 | Implement reviewed send intents and outbox | review | Atomic idempotency, fixed From, stale/revoked approval rejection | A02,A06,A07 |
+| W22 | Implement SMTP and Sent reconciliation | review | Accepted/unknown/failure states; no blind retry after ambiguous acceptance | A06,A15 |
+| W23 | Implement schedule, undo and follow-up cancellation | review | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
 | W24 | Owner reviews working shared inbox flow | todo | Real owned-recipient send, both mailbox identity/permission scenarios | A01,A02,A15 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -134,9 +134,9 @@ Gate status: NOT STARTED. Reviewer/date: —
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W33 | Run full browser/device/accessibility matrix | todo | Actual versioned device results, contrast and overlap checks | A03,A10 |
-| W34 | Profile cold load and resource/load behavior | todo | Five-run production reports and 5-user load while polling | A11 |
-| W35 | Security review and backup restore drill | todo | Authorization suite, secret scan, safe HTML, clean restore evidence | A01,A08,A12 |
+| W33 | Run full browser/device/accessibility matrix | review | Actual versioned device results, contrast and overlap checks | A03,A10 |
+| W34 | Profile cold load and resource/load behavior | review | Five-run production reports and 5-user load while polling | A11 |
+| W35 | Security review and backup restore drill | review | Authorization suite, secret scan, safe HTML, clean restore evidence | A01,A08,A12 |
 | W36 | Owner acceptance and release checklist | todo | All launch-critical gates passed; deferred/blocked scope explicitly accepted | A01–A15 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -147,9 +147,9 @@ Gate status: Closed for cutover. D027–D028 cover preservation and isolated sta
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W37 | Inspect and archive FreeScout and server config | blocked | D027 preflight verified. Refresh archive and reconcile jobs at actual cutover | A12 |
-| W38 | Stage least-privileged app and dark-launch sync | blocked | D028 private HTTPS and synthetic login passed. Provider parity, resource testing and acceptance outstanding | A04,A11 |
-| W39 | Cut over hostname with rollback ready | todo | nginx test, login, sync, owned-recipient send, pending sends reconciled | A02,A06,A15 |
+| W37 | Inspect and archive FreeScout and server config | review | D027 preflight verified. Refresh archive and reconcile jobs at actual cutover | A12 |
+| W38 | Stage least-privileged app and dark-launch sync | review | D028 private HTTPS and synthetic login passed. Provider parity, resource testing and acceptance outstanding | A04,A11 |
+| W39 | Cut over hostname with rollback ready | review | nginx test, login, sync, owned-recipient send, pending sends reconciled | A02,A06,A15 |
 | W40 | Verify operations then retire obsolete FreeScout components | todo | Operational report, restore path, no unrelated services removed | A12 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -999,3 +999,45 @@ succeeded. These do not prove remote provider freshness or large-mailbox capacit
 No migration; rollback restores the preceding UI/API while retaining all mail.
 Broader W34/release acceptance remains open. Staged/history secret scans and
 whitespace review precede publication.
+
+## W35 — Clean recovery qualification
+
+Continue from W34 checkpoint `badd9d9` on `docs/W35-recovery-drill`.
+W34 moves to review; W35 is the sole active task. Reconciled task-table statuses
+with later live/code evidence: partial implemented tasks are review, never done.
+Their older gate/evidence wording remains historical; current test-host scope is
+explicitly owner-authorized. Full device/provider/product acceptance still open.
+
+Prepare a private fresh recovery export and restore into a newly named isolated
+local database, with no application worker or sends connected. Compare schema,
+row counts and integrity without printing private records. Validate restored
+authorization and saved-data paths using isolated synthetic mutations. Do not overwrite production or the
+existing synthetic test database. Record limitations and sanitized evidence.
+
+
+W35 recovery drill passed its narrow scope: consistent logical export restored
+into a new isolated database on the trusted Mac. All 20 application-table counts
+and UTC/C canonical digests match; 199 restored constraints are validated and
+zero indexes invalid. Reapplied runtime permissions; authorized/denied reads,
+session create/revoke, draft attachment save/reopen/discard, and audit
+UPDATE/DELETE/TRUNCATE denial passed. Outbox count/digest stayed unchanged.
+The separately saved Keychain key decrypted restored mailbox credentials without
+outputting plaintext. No worker connected during this drill; scratch databases
+now reject new connections. Private dumps/manifests remain ignored and protected.
+
+See `RECOVERY_DRILL.md` for method, independent evidence review and limitations.
+This reused existing local roles/runtime and does not establish full schema
+identity, bare-host recovery, scheduled encrypted backup/rotation, or RPO/RTO.
+W35 remains in review for broader operational acceptance. Documentation-only
+checkpoint receives diff/whitespace/secret review before publication.
+
+### W39 — Freshness checkpoint deployment
+
+`badd9d92c806577389ed4f6322d9bd18d8f3bc44` from
+[PR #34](https://github.com/millsbrandon/ai-webmail/pull/34) passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52447177955),
+Linux build and service-user access checks. Fresh verified backups and service
+snapshots preceded activation. Both services and public/loopback health passed.
+Authenticated public HTTPS checks passed for session-scoped catalog, folder/list/
+detail and authorized missing-message handling. No mail was sent for this check;
+the temporary verification session was revoked and remote script removed.
