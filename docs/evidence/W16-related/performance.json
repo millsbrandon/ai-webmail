@@ -1,0 +1,7 @@
+{
+  "fixture": "synthetic, three linked messages then one external reply; local dev server",
+  "collapsedRequests": 0,
+  "expandMs": 333,
+  "refreshMs": 87,
+  "responseBytes": 574
+}

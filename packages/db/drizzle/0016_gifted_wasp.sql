@@ -1,0 +1,2 @@
+CREATE INDEX "messages_wire_id" ON "app"."mail_messages" USING gin (("reply_headers"->'messageId'));--> statement-breakpoint
+CREATE INDEX "messages_reply_references" ON "app"."mail_messages" USING gin (("reply_headers"->'references'));

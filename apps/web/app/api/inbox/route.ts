@@ -11,6 +11,7 @@ import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
+import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
 
@@ -58,6 +59,10 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (kind === "related" && uuid(id)) {
+			const result = await relatedMessages(db, actor, mailboxId, id);
+			return reply(result.status, result.data);
+		}
 		if (kind === "reply_seed") {
 			const { mode, includeAttachments } = parsed.value;
 			if (

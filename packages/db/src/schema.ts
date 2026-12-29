@@ -511,6 +511,14 @@ export const mailMessages = app.table(
 				mailFolders.path,
 			],
 		}).onDelete("cascade"),
+		index("messages_wire_id").using(
+			"gin",
+			sql`(${t.replyHeaders}->'messageId')`,
+		),
+		index("messages_reply_references").using(
+			"gin",
+			sql`(${t.replyHeaders}->'references')`,
+		),
 		index("messages_list").on(
 			t.organizationId,
 			t.mailboxId,
