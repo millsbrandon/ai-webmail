@@ -2394,3 +2394,51 @@ input:focus-visible {
 	font-size: 13px;
 	overflow-wrap: anywhere;
 }
+
+.internal-activity {
+	padding: 12px;
+	margin-block: 12px 20px;
+	border: 1px solid var(--border-decorative);
+	border-radius: 10px;
+	background: var(--warning-bg);
+	color: var(--warning-text);
+	min-width: 0;
+}
+.internal-activity :is(p, li) {
+	overflow-wrap: anywhere;
+}
+.stored-inbox .internal-activity label {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+.internal-assignment,
+.internal-note-editor {
+	display: grid;
+	gap: 8px;
+	margin-block: 12px;
+}
+.stored-inbox .internal-activity :is(select, textarea) {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	font-size: 16px;
+}
+.internal-history {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	gap: 12px;
+}
+.stored-inbox .internal-history li {
+	border-top: 1px solid var(--border-decorative);
+	padding-top: 8px;
+}
+.internal-note-body {
+	white-space: pre-wrap;
+}
+.internal-page-actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}

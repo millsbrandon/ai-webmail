@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W16 live conversation navigation is the sole active implementation task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is the sole active implementation task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -78,7 +78,7 @@ qualification remain open. Customer-mail access is not implied.
 | W13 | Build mailbox connection wizard and folder mapping | review | Owner connection controls, encrypted credential storage and owned-provider verification deployed; broader W04 configuration and physical-device qualification remain open | A05 |
 | W14 | Implement durable queue/scheduler and leases | done | 120 empty cycles, restarts, retries and no AI requests; synthetic-only independent work under D017 | A04 |
 | W15 | Implement incremental import and reconciliation | review | Bounded folder/body/metadata import and live owned-mailbox round trips pass; synthetic UID/reset/history checks recorded below. Full move and large-mailbox qualification remain open | A05,A15 |
-| W16 | Implement MIME/thread/attachment storage | in_progress | Durable scoped message/attachment storage and byte-exact live downloads deployed; threading helpers exist but complete live conversation presentation remains open | A01,A05 |
+| W16 | Implement MIME/thread/attachment storage | review | Durable scoped message/attachment storage and byte-exact live downloads deployed; threading helpers exist but complete live conversation presentation remains open | A01,A05 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
@@ -91,7 +91,7 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
 | W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
-| W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
+| W20 | Build internal notes, attribution and assignment | in_progress | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
@@ -1223,3 +1223,57 @@ screenshots with no remaining blockers in this scope. Reviewer ran no tests.
 Source checkpoint and authorized deployment follow; retain index migration 0016
 on rollback, which requires no data or worker downgrade. Broader grouped-inbox
 threading and provider Drafts mirroring remain open.
+
+
+### W39 — Related-message release activation
+
+[PR #39](https://github.com/millsbrandon/ai-webmail/pull/39), commit
+`425a90d5904e255dc753a85f29ecf94b4f527f31`, passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52579515158).
+Verified backups, Linux builds and service-user access preceded migration0016
+and activation. Public/loopback health and both services pass. Authenticated
+public HTTPS catalog, scoped detail and bounded related-message response passed;
+no mail was sent. The temporary session was revoked and remote script removed.
+
+### W20 — Internal activity and assignment
+
+Continue from the W16 release on `feat/W20-internal-activity`. W16 returns to
+review for broader conversation grouping. W20 is the sole active task. Add a
+clearly separate internal activity area with author/time, plain-text notes and
+versioned assignment to active authorized mailbox members. Viewers may read;
+only existing notes/assign capabilities may write. Assignment must never grant
+access. Keep activity out of drafts, quoted text, MIME, AI learning and external
+notifications. Validate source scope, mutation idempotency, optimistic conflicts,
+revocation and unsaved-input handling. Retain internal history when provider
+copies disappear; no retention deletion or customer-mail access is authorized.
+Use synthetic fixtures and independent security/UI review before deployment.
+
+W20 local acceptance: 56 unit, 49 PostgreSQL integration and 25 Chromium tests
+pass (the opt-in performance test is skipped). Lint/typecheck, web/worker builds
+and dependency audit pass with zero vulnerabilities. Synthetic fixtures cover
+scope/revocation, active assignees, idempotent notes, assignment version conflicts,
+50-item pagination, retained history after provider deletion and content-free
+audit events. Notes never enter outgoing drafts or quoted text.
+
+Independent `/root/draft_review` identified transient mark/download failures that
+could dismiss unsaved notes and uncertain saves that could reuse a key for edited
+content. Both are fixed and re-reviewed: transient errors preserve the editor,
+confirmed access denial clears private UI, and uncertain saves freeze the exact
+payload until confirmation retry. Browser regressions exercise a committed save
+whose response is lost, without duplicating notes, and a provider-deleted source
+while editing. An initial browser assertion failed because it omitted reopening
+the collapsed activity section after discarding a reply; corrected test passes.
+Type inference errors in the integration assertions were fixed before typecheck.
+
+Both 320px themes pass overflow and axe checks. Independent screenshot review
+found no blocking issues in the scrolled editor/history captures under
+`evidence/W20-activity/`; these do not prove physical keyboard/safe-area behavior.
+The current reader cannot reopen a deleted provider copy from the inbox after it
+is closed, although its scoped internal history is retained in storage/API.
+This checkpoint implements per-message assignment, not a grouped conversation
+assignment dashboard. Broader workflow acceptance remains open.
+
+Migration 0017 adds activity/assignment tables and audit actions. Retain it on
+rollback; preceding app/worker remains compatible. No live migration or deployment
+has occurred for this checkpoint yet. Final fresh-migration and secret checks
+precede publication and authorized activation.

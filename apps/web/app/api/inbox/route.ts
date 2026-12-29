@@ -11,6 +11,7 @@ import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
+import { internalActivity } from "../../../lib/mailboxes/internal-activity";
 import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
@@ -59,6 +60,44 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (
+			kind === "activity" ||
+			kind === "add_note" ||
+			kind === "assign_message"
+		) {
+			if (!uuid(id)) return reply(400);
+			const { before, operationId, body, assigneeId, version } = parsed.value;
+			if (kind === "activity") {
+				if (before !== undefined && !uuid(before)) return reply(400);
+				const result = await internalActivity(db, actor, mailboxId, id, {
+					kind,
+					before: before as string | undefined,
+				});
+				return reply(result.status, result.data);
+			}
+			if (!uuid(operationId)) return reply(400);
+			if (kind === "add_note") {
+				if (typeof body !== "string") return reply(400);
+				const result = await internalActivity(db, actor, mailboxId, id, {
+					kind,
+					operationId,
+					body,
+				});
+				return reply(result.status, result.data);
+			}
+			if (
+				(assigneeId !== null && !uuid(assigneeId)) ||
+				typeof version !== "number"
+			)
+				return reply(400);
+			const result = await internalActivity(db, actor, mailboxId, id, {
+				kind,
+				operationId,
+				assigneeId,
+				version,
+			});
+			return reply(result.status, result.data);
+		}
 		if (kind === "related" && uuid(id)) {
 			const result = await relatedMessages(db, actor, mailboxId, id);
 			return reply(result.status, result.data);
@@ -172,6 +211,11 @@ async function handle(request: NextRequest) {
 			index < 100
 		) {
 			result = await queryInbox(db, actor, mailboxId, { kind, id, index });
+			if (
+				result &&
+				("missingMessage" in result || "missingAttachment" in result)
+			)
+				return reply(404, result);
 			if (!result || !("attachment" in result)) return reply(404);
 			const a = result.attachment;
 			if (!a) return reply(404);
@@ -185,6 +229,8 @@ async function handle(request: NextRequest) {
 		} else if (kind === "mark" && uuid(id) && typeof unread === "boolean")
 			result = await queryInbox(db, actor, mailboxId, { kind, id, unread });
 		else return reply(400);
+		if (result && "missingMessage" in result)
+			return reply(404, { missingMessage: true });
 		if (result && "message" in result && result.message === null)
 			return reply(404, { missingMessage: true });
 		return result ? reply(200, result) : reply(404);
