@@ -1,5 +1,5 @@
 # Standalone AI Webmail — Design and Implementation Playbook
-Version 1.0 • 7 October 2026 • Status: target-state design; implementation evidence is tracked separately; no production deployment
+Version 1.0 • 7 October 2026 • Status: target-state design; owned-mailbox public test deployment is live; implementation evidence and remaining gaps are tracked separately
 
 ## 1. Product contract
 Build an open-source, private, self-hosted webmail application with a fast Next.js interface. No OpenClaw dependency, runtime, scheduler, authentication, or messaging bridge in the delivered system. Reuse maintained open-source protocol/security libraries rather than implement cryptography, MIME, IMAP or SMTP from scratch. Existing mailbox hosting and MX records remain unchanged. Source can be public; customer messages, credentials, user records, backups and deployment configuration must never be public.
