@@ -39,6 +39,7 @@ export function InternalActivity({
 	refresh,
 	onEditing,
 	onDenied,
+	onChanged,
 }: {
 	organizationId: string;
 	mailboxId: string;
@@ -46,6 +47,7 @@ export function InternalActivity({
 	refresh: string;
 	onEditing: (editing: boolean) => void;
 	onDenied: () => void;
+	onChanged: () => void;
 }) {
 	const [open, setOpen] = useState(false),
 		[data, setData] = useState<ActivityData>(),
@@ -203,6 +205,7 @@ export function InternalActivity({
 				setChosen(undefined);
 				assignmentId.current = crypto.randomUUID();
 				setStatus("Assignment saved.");
+				onChanged();
 			}
 			setBefore(undefined);
 			setRevision((r) => r + 1);

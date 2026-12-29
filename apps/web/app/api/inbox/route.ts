@@ -174,6 +174,7 @@ async function handle(request: NextRequest) {
 			return result ? reply(200, result) : reply(400);
 		}
 
+		const { assignedToMe } = parsed.value;
 		let result: Awaited<ReturnType<typeof queryInbox>>;
 		if (
 			kind === "list" &&
@@ -186,6 +187,7 @@ async function handle(request: NextRequest) {
 			!query.includes("\0") &&
 			query.trim().split(/\s+/).length <= 20 &&
 			typeof unreadOnly === "boolean" &&
+			(assignedToMe === undefined || typeof assignedToMe === "boolean") &&
 			typeof offset === "number" &&
 			Number.isSafeInteger(offset) &&
 			offset >= 0 &&
@@ -196,6 +198,7 @@ async function handle(request: NextRequest) {
 				path,
 				query,
 				unreadOnly,
+				assignedToMe: assignedToMe === true,
 				offset,
 			});
 		} else if (kind === "folders")
