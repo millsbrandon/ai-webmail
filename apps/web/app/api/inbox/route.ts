@@ -32,7 +32,10 @@ async function handle(request: NextRequest) {
 		const session = await getActiveSession(db, token);
 		if (!session) return reply(401);
 		if (request.method === "GET")
-			return reply(200, { mailboxes: await inboxCatalog(db, session.userId) });
+			return reply(200, {
+				viewSession: session.id,
+				mailboxes: await inboxCatalog(db, session.userId),
+			});
 		if (
 			!hasValidOrigin(request) ||
 			!hasValidCsrf(request, session.csrfTokenHash)
@@ -158,6 +161,8 @@ async function handle(request: NextRequest) {
 		} else if (kind === "mark" && uuid(id) && typeof unread === "boolean")
 			result = await queryInbox(db, actor, mailboxId, { kind, id, unread });
 		else return reply(400);
+		if (result && "message" in result && result.message === null)
+			return reply(404, { missingMessage: true });
 		return result ? reply(200, result) : reply(404);
 	} catch {
 		return reply(503);

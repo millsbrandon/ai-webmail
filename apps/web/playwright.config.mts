@@ -22,7 +22,11 @@ export default defineConfig({
 	workers: process.env.CI ? 1 : undefined,
 	reporter: process.env.CI ? "github" : "list",
 	use: {
-		baseURL: "http://localhost:3100",
+		baseURL:
+			process.env.WEBMAIL_PERFORMANCE === "1"
+				? "https://localhost:3443"
+				: "http://localhost:3100",
+		ignoreHTTPSErrors: process.env.WEBMAIL_PERFORMANCE === "1",
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},
@@ -33,13 +37,21 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: "npm run dev -- --hostname localhost --port 3100",
-		url: "http://localhost:3100",
+		command:
+			process.env.WEBMAIL_PERFORMANCE === "1"
+				? "node ../../scripts/performance-server.mjs"
+				: "npm run dev -- --hostname localhost --port 3100",
+		url:
+			process.env.WEBMAIL_PERFORMANCE === "1"
+				? "https://localhost:3443"
+				: "http://localhost:3100",
+		ignoreHTTPSErrors: process.env.WEBMAIL_PERFORMANCE === "1",
 		env: {
 			APP_ORIGIN: "http://localhost:3100",
 			DATABASE_URL: testDatabaseUrl.toString(),
 		},
-		reuseExistingServer: !process.env.CI,
+		reuseExistingServer:
+			!process.env.CI && process.env.WEBMAIL_PERFORMANCE !== "1",
 		timeout: 120_000,
 	},
 });

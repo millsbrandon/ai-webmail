@@ -2,7 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../../components/icon";
 import { LiveComposer } from "../../components/live-composer";
-import { requestCsrfToken } from "../../lib/auth/csrf-client";
+import {
+	clearCsrfTokenRequest,
+	requestCsrfToken,
+} from "../../lib/auth/csrf-client";
+import { useMailRefresh } from "../../lib/mail-refresh";
 
 type Box = {
 	organizationId: string;
@@ -26,7 +30,10 @@ type Detail = Row & {
 };
 
 class InboxRequestError extends Error {
-	constructor(public status: number) {
+	constructor(
+		public status: number,
+		public missingMessage = false,
+	) {
 		super("Inbox unavailable");
 	}
 }
@@ -45,7 +52,13 @@ async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 				}
 			: {}),
 	});
-	if (!response.ok) throw new InboxRequestError(response.status);
+	if (!response.ok) {
+		const error = await response.json().catch(() => null);
+		throw new InboxRequestError(
+			response.status,
+			error?.missingMessage === true,
+		);
+	}
 	return response.json();
 }
 export function StoredInbox() {
@@ -53,21 +66,56 @@ export function StoredInbox() {
 	const [selected, setSelected] = useState("");
 	const [editing, setEditing] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const [catalogNotice, setCatalogNotice] = useState("");
+	const [viewSession, setViewSession] = useState("");
+	const sessionRef = useRef("");
+	const [validatedRevision, setValidatedRevision] = useState(0);
+	const currentSelection = useRef({ boxes, selected });
+	currentSelection.current = { boxes, selected };
+	const [catalogRevision] = useMailRefresh();
 	const unavailable = useCallback(() => setFailed(true), []);
 	useEffect(() => {
+		void catalogRevision; // A new refresh signal revalidates current grants.
 		const task = new AbortController();
-		api<{ mailboxes: Box[] }>(task.signal)
-			.then(({ mailboxes }) => {
+		api<{ mailboxes: Box[]; viewSession: string }>(task.signal)
+			.then(({ mailboxes, viewSession: session }) => {
 				if (!task.signal.aborted) {
+					const current = currentSelection.current;
+					const oldBox = current.boxes?.find((b) => b.id === current.selected);
+					const newBox = mailboxes.find((b) => b.id === current.selected);
+					if (
+						sessionRef.current === session &&
+						oldBox &&
+						(!newBox || (oldBox.canSend && !newBox.canSend))
+					)
+						setFailed(true);
+					if (sessionRef.current !== session) {
+						clearCsrfTokenRequest();
+						sessionRef.current = session;
+					}
+					setViewSession(session);
+					setValidatedRevision(catalogRevision);
+					setCatalogNotice("");
 					setBoxes(mailboxes);
-					setSelected(mailboxes[0]?.id ?? "");
+					setSelected((current) =>
+						mailboxes.some((mailbox) => mailbox.id === current)
+							? current
+							: (mailboxes[0]?.id ?? ""),
+					);
 				}
 			})
-			.catch(() => {
-				if (!task.signal.aborted) setFailed(true);
+			.catch((error) => {
+				if (task.signal.aborted) return;
+				setCatalogNotice("Mailbox list unavailable. Reconnect to retry.");
+				setValidatedRevision(catalogRevision);
+				if (
+					error instanceof InboxRequestError &&
+					[401, 403, 404].includes(error.status)
+				)
+					setFailed(true);
 			});
 		return () => task.abort();
-	}, []);
+	}, [catalogRevision]);
 	const box = boxes?.find((b) => b.id === selected);
 	return (
 		<main className="stored-inbox" id="webmail">
@@ -116,11 +164,12 @@ export function StoredInbox() {
 					<a href="/login">Sign in again</a>
 				</section>
 			) : !boxes ? (
-				<p role="status">Opening inbox…</p>
+				<p role="status">{catalogNotice || "Opening inbox…"}</p>
 			) : box ? (
 				<Mailbox
-					key={box.id}
+					key={`${viewSession}:${box.organizationId}:${box.id}:${box.canSend}`}
 					box={box}
+					validatedRevision={validatedRevision}
 					unavailable={unavailable}
 					onEditing={setEditing}
 				/>
@@ -135,10 +184,12 @@ export function StoredInbox() {
 }
 function Mailbox({
 	box,
+	validatedRevision,
 	unavailable,
 	onEditing,
 }: {
 	box: Box;
+	validatedRevision: number;
 	unavailable: () => void;
 	onEditing: (value: boolean) => void;
 }) {
@@ -171,7 +222,8 @@ function Mailbox({
 		Array<{ id: string; recipient: string; subject: string; state: string }>
 	>([]);
 	const [showOutgoing, setShowOutgoing] = useState(false);
-	const [refresh, setRefresh] = useState(0);
+	const [localRefresh, setRefresh] = useState(0);
+	const refresh = `${validatedRevision}:${localRefresh}`;
 	const [query, setQuery] = useState("");
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [page, setPage] = useState({ offset: 0 });
@@ -180,6 +232,19 @@ function Mailbox({
 	const [list, setList] = useState<List>();
 	const [id, setId] = useState("");
 	const [detail, setDetail] = useState<Detail>();
+	// This cache belongs only to this mounted, authorized mailbox/session view.
+	// Never persist private mail or share it between requests or users.
+	const detailCache = useRef(new Map<string, Detail>());
+	const [detailStatus, setDetailStatus] = useState("");
+	const remember = useCallback((message: Detail) => {
+		const cache = detailCache.current;
+		cache.delete(message.id);
+		cache.set(message.id, message);
+		if (cache.size > 10) {
+			const oldest = cache.keys().next().value;
+			if (oldest) cache.delete(oldest);
+		}
+	}, []);
 
 	const [busy, setBusy] = useState(false);
 	const actions = useRef<AbortController | null>(null);
@@ -188,10 +253,6 @@ function Mailbox({
 	const grid = useRef<HTMLDivElement | null>(null);
 	const { organizationId, id: mailboxId } = box;
 	useEffect(() => () => actions.current?.abort(), []);
-	useEffect(() => {
-		const timer = setInterval(() => setRefresh((r) => r + 1), 15000);
-		return () => clearInterval(timer);
-	}, []);
 	useEffect(() => {
 		if (!box.canSend) return;
 		const task = new AbortController();
@@ -284,20 +345,51 @@ function Mailbox({
 	useEffect(() => {
 		if (!id) return;
 		const task = new AbortController();
-		api<{ message: Detail }>(task.signal, {
+		const cached = detailCache.current.get(id);
+		if (cached) setDetail(cached);
+		setDetailStatus(
+			cached ? "Showing saved view. Checking for updates…" : "Opening message…",
+		);
+		api<{ message: Detail | null }>(task.signal, {
 			organizationId,
 			mailboxId,
 			id,
 			kind: "detail",
+			refresh,
 		})
 			.then((result) => {
-				if (!task.signal.aborted) setDetail(result.message);
+				if (!task.signal.aborted) {
+					if (!result.message) {
+						detailCache.current.delete(id);
+						setId("");
+						setDetail(undefined);
+						setPage((current) => ({ ...current }));
+						setNotice("This message is no longer available in this mailbox.");
+						return;
+					}
+					remember(result.message);
+					setDetail(result.message);
+					setDetailStatus("");
+				}
 			})
 			.catch((error) => {
-				if (!task.signal.aborted) reportError(error);
+				if (!task.signal.aborted) {
+					if (error instanceof InboxRequestError && error.missingMessage) {
+						detailCache.current.delete(id);
+						setId("");
+						setDetail(undefined);
+						setPage((current) => ({ ...current }));
+						setNotice("This message is no longer available in this mailbox.");
+						return;
+					}
+					setDetailStatus(
+						"Message updates unavailable. Reconnect to check the latest version.",
+					);
+					reportError(error);
+				}
 			});
 		return () => task.abort();
-	}, [organizationId, mailboxId, id, reportError]);
+	}, [organizationId, mailboxId, id, refresh, reportError, remember]);
 	useEffect(() => {
 		if (compose || showDrafts || showOutgoing) {
 			grid.current
@@ -352,9 +444,12 @@ function Mailbox({
 				unread: !message.unread,
 			});
 			if (!task.signal.aborted) {
+				const latest = detailCache.current.get(message.id);
+				if (latest) remember({ ...latest, unread });
 				setDetail((current) =>
 					current?.id === message.id ? { ...current, unread } : current,
 				);
+				setRefresh((revision) => revision + 1);
 				setPage((current) => ({ ...current }));
 			}
 		} catch {
@@ -493,7 +588,8 @@ function Mailbox({
 									className={`mail-thread-link${row.id === id ? " is-selected" : ""}`}
 									onClick={(event) => {
 										previous.current = event.currentTarget;
-										if (id !== row.id) setDetail(undefined);
+										if (id !== row.id)
+											setDetail(detailCache.current.get(row.id));
 										setId(row.id);
 										setShowDrafts(false);
 										setCompose(false);
@@ -679,6 +775,7 @@ function Mailbox({
 						)}
 					</header>
 					<div className="mail-thread-scroll">
+						<p role="status">{detailStatus}</p>
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>
