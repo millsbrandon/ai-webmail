@@ -1,6 +1,7 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
 	mailFolders,
+	messageAssignments,
 	mailMessages as messages,
 	organizationMemberships,
 	readMarks,
@@ -41,6 +42,7 @@ type Query =
 			kind: "list";
 			query: string;
 			unreadOnly: boolean;
+			assignedToMe?: boolean;
 			offset: number;
 			path?: string;
 	  }
@@ -159,6 +161,9 @@ export function queryInbox(
 				scope,
 				eq(messages.path, query.path ?? "INBOX"),
 				query.unreadOnly ? unread : undefined,
+				query.assignedToMe
+					? sql`exists (select 1 from ${messageAssignments} where ${messageAssignments.organizationId}=${actor.organizationId} and ${messageAssignments.mailboxId}=${mailboxId} and ${messageAssignments.messageId}=${messages.id} and ${messageAssignments.assigneeId}=${actor.userId})`
+					: undefined,
 				...terms.map(
 					(term) =>
 						sql`strpos(lower(concat_ws(' ',${messages.sender},${messages.subject},${messages.body})),${term})>0`,

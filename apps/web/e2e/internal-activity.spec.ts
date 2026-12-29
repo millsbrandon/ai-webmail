@@ -8,6 +8,7 @@ import {
 	mailFolders,
 	mailMessages,
 	messageActivity,
+	messageAssignments,
 	organizationMemberships,
 	organizations,
 	users,
@@ -134,6 +135,16 @@ test("internal activity preserves unsaved input, confirms retries and stays sepa
 
 		await page.setViewportSize({ width: 320, height: 820 });
 		await page.goto("/inbox");
+		const assignedFilter = page.getByRole("button", {
+			name: "Assigned to me",
+			exact: true,
+		});
+		await assignedFilter.click();
+		await expect(
+			page.getByText("No matching messages.", { exact: true }),
+		).toBeVisible();
+		await assignedFilter.click();
+
 		await page.getByRole("button", { name: /Photos from Saturday/ }).click();
 		await page
 			.getByRole("button", { name: "Internal activity", exact: true })
@@ -218,10 +229,72 @@ test("internal activity preserves unsaved input, confirms retries and stays sepa
 		await expect(
 			page.getByText("Assigned to: Taylor Morgan", { exact: true }),
 		).toBeVisible();
+
+		await page.getByRole("button", { name: "Back to inbox" }).click();
+		await assignedFilter.click();
+		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
+		await expect(
+			page.getByText("1 results · 0 unread", { exact: true }),
+		).toBeVisible();
+
+		const filterEvidence = resolve("../../docs/evidence/W20-assigned");
+		await mkdir(filterEvidence, { recursive: true });
+		for (const theme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: theme });
+			await page.evaluate(async () => {
+				await Promise.all(
+					document
+						.getAnimations()
+						.map((animation) => animation.finished.catch(() => {})),
+				);
+			});
+			await page.screenshot({
+				path: resolve(filterEvidence, `assigned-320-${theme}.png`),
+			});
+			expect(
+				(
+					await new AxeBuilder({ page })
+						.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+						.analyze()
+				).violations,
+			).toEqual([]);
+		}
+		for (const width of [280, 320, 390]) {
+			await page.setViewportSize({ width, height: 820 });
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+		}
+		await db
+			.update(messageAssignments)
+			.set({ assigneeId: null, assigneeName: null, version: 2 })
+			.where(eq(messageAssignments.mailboxId, mailboxId));
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(page.locator(".mail-thread-link")).toHaveCount(0);
+		await db
+			.update(messageAssignments)
+			.set({ assigneeId: userId, assigneeName: "Taylor Morgan", version: 3 })
+			.where(eq(messageAssignments.mailboxId, mailboxId));
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
+		await page.setViewportSize({ width: 320, height: 820 });
+		await page.getByRole("button", { name: /Photos from Saturday/ }).click();
+		await page
+			.getByRole("button", { name: "Internal activity", exact: true })
+			.click();
 		const evidence = resolve("../../docs/evidence/W20-activity");
 		await mkdir(evidence, { recursive: true });
 		for (const theme of ["light", "dark"] as const) {
 			await page.emulateMedia({ colorScheme: theme });
+			await page.evaluate(async () => {
+				await Promise.all(
+					document
+						.getAnimations()
+						.map((animation) => animation.finished.catch(() => {})),
+				);
+			});
 			await page.locator(".internal-activity").scrollIntoViewIfNeeded();
 			expect(
 				await page.evaluate(

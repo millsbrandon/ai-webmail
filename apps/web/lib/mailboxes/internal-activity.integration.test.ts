@@ -16,6 +16,7 @@ import {
 	users,
 } from "@ai-webmail/db/schema";
 import { and, eq } from "drizzle-orm";
+import { queryInbox } from "./inbox";
 import { internalActivity } from "./internal-activity";
 
 test("internal notes and assignments enforce capabilities, idempotency, versions, retention and isolation from sending", async () => {
@@ -234,6 +235,49 @@ test("internal notes and assignments enforce capabilities, idempotency, versions
 			409,
 		);
 		assert.equal((await read()).data.assignment?.version, 1);
+		const assignedList = async (userId: string, options = {}) => {
+			const result = await queryInbox(
+				db,
+				{ organizationId, userId },
+				mailboxId,
+				{
+					kind: "list",
+					query: "",
+					unreadOnly: false,
+					offset: 0,
+					assignedToMe: true,
+					...options,
+				},
+			);
+			assert.ok(result && "rows" in result && result.rows && result.counts);
+			return { rows: result.rows, counts: result.counts };
+		};
+		assert.equal((await assignedList(author)).counts.total, 0);
+		assert.equal((await assignedList(viewer)).counts.total, 1);
+		assert.equal((await assignedList(viewer)).rows[0].id, sourceId);
+		assert.equal(
+			(await assignedList(viewer, { query: "absent" })).counts.total,
+			0,
+		);
+		assert.equal(
+			(await assignedList(viewer, { path: "Sent" })).counts.total,
+			0,
+		);
+		assert.equal(
+			(await assignedList(viewer, { unreadOnly: true })).counts.unread,
+			1,
+		);
+		assert.equal(
+			await queryInbox(db, { organizationId, userId: viewer }, otherBox, {
+				kind: "list",
+				query: "",
+				unreadOnly: false,
+				offset: 0,
+				assignedToMe: true,
+			}),
+			null,
+		);
+
 		await db
 			.delete(mailboxMemberships)
 			.where(
@@ -243,6 +287,17 @@ test("internal notes and assignments enforce capabilities, idempotency, versions
 				),
 			);
 		assert.equal((await read()).data.assigneeAvailable, false);
+		assert.equal(
+			await queryInbox(db, { organizationId, userId: viewer }, mailboxId, {
+				kind: "list",
+				query: "",
+				unreadOnly: false,
+				offset: 0,
+				assignedToMe: true,
+			}),
+			null,
+		);
+
 		assert.equal(
 			(
 				await internalActivity(

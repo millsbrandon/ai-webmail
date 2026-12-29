@@ -260,6 +260,7 @@ function Mailbox({
 	const refresh = `${validatedRevision}:${localRefresh}`;
 	const [query, setQuery] = useState("");
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [assignedToMe, setAssignedToMe] = useState(false);
 	const [page, setPage] = useState({ offset: 0 });
 	const { offset } = page;
 	const tooManyTerms = query.trim().split(/\s+/).length > 20;
@@ -354,6 +355,7 @@ function Mailbox({
 					mailboxId,
 					query,
 					unreadOnly,
+					assignedToMe,
 					offset: page.offset,
 					kind: "list",
 					path,
@@ -380,6 +382,7 @@ function Mailbox({
 		mailboxId,
 		query,
 		unreadOnly,
+		assignedToMe,
 		page,
 		refresh,
 		tooManyTerms,
@@ -759,6 +762,26 @@ function Mailbox({
 					>
 						Unread
 					</button>
+					<button
+						type="button"
+						className={
+							assignedToMe ? "button button-primary" : "button button-secondary"
+						}
+						aria-pressed={assignedToMe}
+						disabled={internalEditing}
+						onClick={() => {
+							changeFilter();
+							setAssignedToMe(!assignedToMe);
+						}}
+					>
+						Assigned to me
+					</button>
+					{assignedToMe && (
+						<p className="assigned-filter-hint">
+							Assigned to you in this folder. Search and unread filters still
+							apply.
+						</p>
+					)}
 				</div>
 				<div className="mail-list-scroll" key={offset}>
 					{list && !list.rows.length && (
@@ -1087,6 +1110,7 @@ function Mailbox({
 							messageId={id}
 							refresh={refresh}
 							onEditing={setInternalEditing}
+							onChanged={() => setRefresh((r) => r + 1)}
 							onDenied={unavailable}
 						/>
 						{detail ? (

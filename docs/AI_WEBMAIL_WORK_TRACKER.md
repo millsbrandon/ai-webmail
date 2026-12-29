@@ -1277,3 +1277,38 @@ Migration 0017 adds activity/assignment tables and audit actions. Retain it on
 rollback; preceding app/worker remains compatible. No live migration or deployment
 has occurred for this checkpoint yet. Final fresh-migration and secret checks
 precede publication and authorized activation.
+
+### W39 — Internal activity release activation
+
+[PR #40](https://github.com/millsbrandon/ai-webmail/pull/40), commit
+`2efd4980913c8467dcfe659f7acf6c5ee915dde0`, passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52583242589).
+All 18 migrations also passed in a fresh empty local database. Verified backups,
+Linux builds and service-user access preceded migration 0017 and activation.
+Public/loopback health and both services pass. Authenticated public HTTPS checks
+verify catalog, scoped detail, related messages and internal activity. No mail
+was sent or internal activity written by this live check; its temporary session
+was revoked and the remote verification script removed.
+
+Continue W20 on `feat/W20-assigned-filter`: make assignment actionable from the
+mail list with an explicit current-folder assigned-to-me filter. Scope counts
+and results to the active actor and mailbox; revalidate after assignment changes,
+retain search/unread combinations, deny revoked access and preserve narrow layouts.
+No new provider operation or customer-mail access is involved.
+
+Assigned-filter local evidence: 56 unit, 49 integration and 25 Chromium tests
+pass, plus a focused rerun with active-filter screenshots/axe in both themes.
+Typecheck and lint pass. Counts and rows use the identical actor/org/mailbox
+predicate, combined with current folder, search and personal unread state.
+Fixtures verify other-user, other-mailbox and revoked access; browser tests
+verify external reassignment refresh and containment at 280/320/390px.
+Independent source review found no blocking issue. The filter intentionally
+adds a row on narrow screens; its current-folder scope is visible in helper text.
+A new accessibility screenshot initially sampled an unfinished theme transition;
+it now waits for browser animations to finish before auditing the settled theme.
+Dedicated evidence is in `evidence/W20-assigned/`; W33 inbox captures refreshed.
+No schema migration or provider write is needed for this increment.
+
+Final independent light/dark active-filter screenshot review found no clipping
+or unreadable controls. Web/worker production builds pass. Staged/history secret
+scans pass; release activation follows exact-commit CI and verified backup.
