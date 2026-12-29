@@ -11,6 +11,7 @@ import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
+import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
 
 const uuid = (v: unknown): v is string =>
@@ -57,6 +58,24 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (kind === "reply_seed") {
+			const { mode, includeAttachments } = parsed.value;
+			if (
+				!uuid(id) ||
+				(mode !== "reply" && mode !== "forward") ||
+				typeof includeAttachments !== "boolean"
+			)
+				return reply(400);
+			const result = await replySeed(
+				db,
+				actor,
+				mailboxId,
+				id,
+				mode,
+				includeAttachments,
+			);
+			return reply(result.status, result.data);
+		}
 		if (
 			kind === "drafts" ||
 			kind === "draft" ||

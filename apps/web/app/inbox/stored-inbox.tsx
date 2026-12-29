@@ -7,6 +7,7 @@ import {
 	requestCsrfToken,
 } from "../../lib/auth/csrf-client";
 import { useMailRefresh } from "../../lib/mail-refresh";
+import type { MailDraft } from "../../lib/mailboxes/drafts";
 
 type Box = {
 	organizationId: string;
@@ -33,8 +34,9 @@ class InboxRequestError extends Error {
 	constructor(
 		public status: number,
 		public missingMessage = false,
+		detail?: string,
 	) {
-		super("Inbox unavailable");
+		super(detail || "Inbox unavailable");
 	}
 }
 async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
@@ -57,6 +59,7 @@ async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 		throw new InboxRequestError(
 			response.status,
 			error?.missingMessage === true,
+			typeof error?.error === "string" ? error.error.slice(0, 500) : undefined,
 		);
 	}
 	return response.json();
@@ -194,6 +197,12 @@ function Mailbox({
 	onEditing: (value: boolean) => void;
 }) {
 	const [compose, setCompose] = useState(false);
+	const [preparing, setPreparing] = useState(false);
+	const [initialDraft, setInitialDraft] = useState<MailDraft>();
+	const [draftNotice, setDraftNotice] = useState("");
+	const [replyNotice, setReplyNotice] = useState("");
+	const [forwardAttachments, setForwardAttachments] = useState(true);
+	const replyAction = useRef<AbortController | null>(null);
 	const [notice, setNotice] = useState("");
 	const reportError = useCallback(
 		(error: unknown) => {
@@ -209,7 +218,11 @@ function Mailbox({
 		},
 		[unavailable],
 	);
-	useEffect(() => onEditing(compose), [compose, onEditing]);
+	useEffect(
+		() => onEditing(compose || preparing),
+		[compose, preparing, onEditing],
+	);
+	useEffect(() => () => replyAction.current?.abort(), []);
 	const [path, setPath] = useState("INBOX");
 	const [folders, setFolders] = useState<Array<{ path: string }>>([]);
 	const [draftId, setDraftId] = useState("");
@@ -398,7 +411,59 @@ function Mailbox({
 		} else if (id) back.current?.focus();
 		else previous.current?.focus();
 	}, [id, compose, showDrafts, showOutgoing]);
+	function cancelPreparation() {
+		replyAction.current?.abort();
+		replyAction.current = null;
+		setPreparing(false);
+		setReplyNotice("");
+	}
+	async function prepareReply(mode: "reply" | "forward") {
+		if (!id || preparing) return;
+		const task = new AbortController();
+		replyAction.current?.abort();
+		replyAction.current = task;
+		setPreparing(true);
+		setReplyNotice("");
+		try {
+			const seed = await api<{ content: MailDraft; notice: string }>(
+				task.signal,
+				{
+					organizationId,
+					mailboxId,
+					kind: "reply_seed",
+					id,
+					mode,
+					includeAttachments: mode === "forward" && forwardAttachments,
+				},
+			);
+			if (task.signal.aborted) return;
+			setInitialDraft(seed.content);
+			setDraftNotice(seed.notice);
+			setDraftId(crypto.randomUUID());
+			setExistingDraft(false);
+			setShowDrafts(false);
+			setShowOutgoing(false);
+			setCompose(true);
+		} catch (error) {
+			if (!task.signal.aborted) {
+				if (
+					error instanceof InboxRequestError &&
+					[401, 403, 404].includes(error.status)
+				)
+					reportError(error);
+				else
+					setReplyNotice(
+						error instanceof Error
+							? error.message
+							: "Unable to open draft. Try again.",
+					);
+			}
+		} finally {
+			if (!task.signal.aborted) setPreparing(false);
+		}
+	}
 	function changeFilter() {
+		cancelPreparation();
 		setList(undefined);
 		setPage({ offset: 0 });
 		setId("");
@@ -472,7 +537,7 @@ function Mailbox({
 					<h2>{path === "INBOX" ? "Inbox" : path}</h2>
 					<select
 						aria-label="Folder"
-						disabled={compose}
+						disabled={compose || preparing}
 						value={path}
 						onChange={(event) => {
 							changeFilter();
@@ -494,13 +559,15 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action compose-primary"
-								disabled={compose}
+								disabled={compose || preparing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(true);
 									setShowOutgoing(false);
 									setDraftId(crypto.randomUUID());
 									setExistingDraft(false);
+									setInitialDraft(undefined);
+									setDraftNotice("");
 									setShowDrafts(false);
 								}}
 							>
@@ -509,7 +576,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose}
+								disabled={compose || preparing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -523,7 +590,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose}
+								disabled={compose || preparing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -584,7 +651,7 @@ function Mailbox({
 							<li key={row.id}>
 								<button
 									type="button"
-									disabled={compose}
+									disabled={compose || preparing}
 									className={`mail-thread-link${row.id === id ? " is-selected" : ""}`}
 									onClick={(event) => {
 										previous.current = event.currentTarget;
@@ -743,6 +810,8 @@ function Mailbox({
 					address={box.address}
 					id={draftId}
 					existing={existingDraft}
+					initialContent={initialDraft}
+					initialNotice={draftNotice}
 					onClose={() => {
 						setCompose(false);
 						setRefresh((r) => r + 1);
@@ -757,6 +826,7 @@ function Mailbox({
 							type="button"
 							className="button button-secondary"
 							onClick={() => {
+								cancelPreparation();
 								setId("");
 								setDetail(undefined);
 							}}
@@ -773,9 +843,43 @@ function Mailbox({
 								Mark {detail.unread ? "read" : "unread"}
 							</button>
 						)}
+						{detail && box.canSend && (
+							<>
+								<button
+									type="button"
+									disabled={preparing}
+									onClick={() => void prepareReply("reply")}
+								>
+									Reply
+								</button>
+								<button
+									type="button"
+									disabled={preparing}
+									onClick={() => void prepareReply("forward")}
+								>
+									Forward
+								</button>
+								{detail.attachmentCount > 0 && (
+									<label className="mail-forward-option">
+										<input
+											type="checkbox"
+											checked={forwardAttachments}
+											disabled={preparing}
+											onChange={(event) =>
+												setForwardAttachments(event.target.checked)
+											}
+										/>
+										Include attachments when forwarding
+									</label>
+								)}
+							</>
+						)}
 					</header>
 					<div className="mail-thread-scroll">
-						<p role="status">{detailStatus}</p>
+						<p role="status">
+							{detailStatus || (preparing ? "Preparing draft…" : "")}
+						</p>
+						{replyNotice && <p role="status">{replyNotice}</p>}
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>

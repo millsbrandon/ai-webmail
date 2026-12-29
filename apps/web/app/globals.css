@@ -2346,3 +2346,16 @@ input:focus-visible {
 		position: static;
 	}
 }
+.mail-forward-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 0 100%;
+	font-size: 13px;
+	min-height: 44px;
+}
+.stored-inbox .mail-reader .mail-forward-option input {
+	width: 20px;
+	height: 20px;
+	flex: none;
+}

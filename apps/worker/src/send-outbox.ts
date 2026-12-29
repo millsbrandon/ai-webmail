@@ -65,6 +65,8 @@ export async function sendNext(
 			row.body,
 			row.id,
 			row.attachments,
+			undefined,
+			row.replyHeaders,
 		);
 	} catch {}
 	await database.db.update(outbox).set({ state }).where(eq(outbox.id, row.id));

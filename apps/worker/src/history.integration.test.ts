@@ -259,3 +259,56 @@ test("folder sync isolates equal UIDs, reconciles moves and resets, and preserve
 		await pool.end();
 	}
 });
+
+test("legacy reply metadata backfill shares a bounded budget without downloading known bodies", async () => {
+	const messages = Array.from({ length: 150 }, (_, i) => ({
+		uid: i + 1,
+		size: 200,
+		flags: [],
+		messageId: `${i}@example.test`,
+		contentHash: "a".repeat(64),
+		importReason: "initial_history" as const,
+		replyHeaders: null,
+	}));
+	const client = {
+		mailboxOpen: async () => ({
+			exists: 150,
+			uidNext: 151,
+			uidValidity: 1n,
+			readOnly: true,
+		}),
+		fetchAll: async () =>
+			messages.map((m) => ({
+				...m,
+				flags: new Set(),
+				envelope: {
+					messageId: `<Case${m.uid}@Example.test>`,
+					replyTo: [{ address: "Reply@Example.test" }],
+					to: [{ address: "box@example.test" }],
+				},
+			})),
+		fetchOne: async () => {
+			throw Error("Known bodies must not be downloaded");
+		},
+	} as unknown as ImapFlow;
+	const budget = { bytes: 0, downloads: 0, headers: 0 };
+	const previous = { path: "INBOX", uidValidity: 1, uidNext: 151, messages };
+	const first = await readInbox(client, previous, "INBOX", budget);
+	assert.equal(first.headerUpdates?.size, 100);
+	assert.equal(first.content.size, 0);
+	assert.equal(budget.downloads, 0);
+	assert.equal(
+		first.headerUpdates?.get(150)?.messageId,
+		"Case150@Example.test",
+	);
+	assert.deepEqual(first.headerUpdates?.get(150)?.replyTo, [
+		"Reply@example.test",
+	]);
+	const second = await readInbox(
+		client,
+		{ ...previous, path: "Sent" },
+		"Sent",
+		budget,
+	);
+	assert.equal(second.headerUpdates?.size, 0);
+});

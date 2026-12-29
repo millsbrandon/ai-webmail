@@ -1,5 +1,10 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
-import { mailboxes, mailFolders, mailMessages } from "@ai-webmail/db/schema";
+import {
+	type MessageReplyHeaders,
+	mailboxes,
+	mailFolders,
+	mailMessages,
+} from "@ai-webmail/db/schema";
 import { and, eq } from "drizzle-orm";
 import {
 	type FolderInventory,
@@ -18,8 +23,15 @@ export type TextContent = Pick<
 	| "attachmentCount"
 	| "truncated"
 	| "attachments"
+	| "replyHeaders"
 >;
+export type StoredImportFolder = Omit<StoredFolder, "messages"> & {
+	messages: (StoredFolder["messages"][number] & {
+		replyHeaders?: MessageReplyHeaders | null;
+	})[];
+};
 export type ImportBatch = {
+	headerUpdates?: Map<number, MessageReplyHeaders>;
 	inventory: FolderInventory;
 	content: Map<number, TextContent>;
 };
@@ -30,7 +42,7 @@ export async function importInbox(
 	db: WebmailDatabase,
 	scope: MailboxScope,
 	address: string,
-	read: (previous: StoredFolder | undefined) => Promise<ImportBatch>,
+	read: (previous: StoredImportFolder | undefined) => Promise<ImportBatch>,
 	path = "INBOX",
 ) {
 	if (!path || path.length > 1024 || /[\r\n\0]/.test(path))
@@ -68,12 +80,13 @@ export async function importInbox(
 					contentHash: mailMessages.contentHash,
 					flags: mailMessages.flags,
 					importReason: mailMessages.importReason,
+					replyHeaders: mailMessages.replyHeaders,
 				})
 				.from(mailMessages)
 				.where(messageKey)
 				.limit(10001);
 			if (rows.length > 10000) throw new Error("Inventory limit exceeded");
-			const previous: StoredFolder = {
+			const previous: StoredImportFolder = {
 				path: folder.path,
 				uidValidity: folder.uidValidity,
 				uidNext: folder.uidNext,
@@ -86,7 +99,13 @@ export async function importInbox(
 		},
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
-	const { inventory, content } = await read(previous);
+	const {
+		inventory,
+		content,
+		headerUpdates = new Map(),
+	} = await read(previous);
+	if (headerUpdates.size > 100)
+		throw new Error("Reply metadata batch exceeds limit");
 	if (inventory.path !== path || inventory.messages.length > 10000)
 		throw new Error("Unexpected inventory");
 	const plan = planMailboxReconciliation(
@@ -147,6 +166,20 @@ export async function importInbox(
 						messageKey,
 						eq(mailMessages.uidValidity, ref.uidValidity),
 						eq(mailMessages.uid, ref.uid),
+					),
+				);
+		}
+		for (const [uid, replyHeaders] of headerUpdates) {
+			if (!metadata.has(uid))
+				throw new Error("Reply metadata missing from inventory");
+			await tx
+				.update(mailMessages)
+				.set({ replyHeaders })
+				.where(
+					and(
+						messageKey,
+						eq(mailMessages.uidValidity, next.uidValidity),
+						eq(mailMessages.uid, uid),
 					),
 				);
 		}
