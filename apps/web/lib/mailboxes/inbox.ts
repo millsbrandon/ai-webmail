@@ -103,7 +103,7 @@ export function queryInbox(
 					.from(messages)
 					.where(and(scope, eq(messages.id, query.id)))
 					.for("share");
-				if (!row) return null;
+				if (!row) return { missingMessage: true };
 				await tx
 					.insert(readMarks)
 					.values({
@@ -122,9 +122,11 @@ export function queryInbox(
 					.select({ attachments: messages.attachments })
 					.from(messages)
 					.where(and(scope, eq(messages.id, query.id)));
-				return row?.attachments[query.index]
-					? { attachment: row.attachments[query.index] }
-					: null;
+				return !row
+					? { missingMessage: true }
+					: row.attachments[query.index]
+						? { attachment: row.attachments[query.index] }
+						: { missingAttachment: true };
 			}
 			if (query.kind === "detail") {
 				const [message] = await tx

@@ -327,6 +327,8 @@ export const auditEvents = app.table(
 				| "user.password_reset"
 				| "team.invited"
 				| "mailbox.configured"
+				| "note.created"
+				| "assignment.changed"
 			>()
 			.notNull(),
 		targetId: text("target_id").notNull(),
@@ -343,7 +345,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -615,5 +617,68 @@ export const mailboxConnections = app.table(
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
 		}).onDelete("cascade"),
+	],
+);
+
+// Internal activity survives removal of a provider copy; it never becomes MIME.
+export const messageActivity = app.table(
+	"message_activity",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		messageId: uuid("message_id").notNull(),
+		kind: text("kind").$type<"note" | "assignment">().notNull(),
+		authorId: uuid("author_id").notNull(),
+		authorName: text("author_name").notNull(),
+		body: text("body").notNull().default(""),
+		assigneeId: uuid("assignee_id"),
+		assigneeName: text("assignee_name"),
+		assignmentVersion: integer("assignment_version"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		index("message_activity_page").on(
+			t.organizationId,
+			t.mailboxId,
+			t.messageId,
+			t.createdAt,
+			t.id,
+		),
+		check("message_activity_kind", sql`${t.kind} in ('note','assignment')`),
+		check(
+			"message_activity_body",
+			sql`char_length(${t.body}) <= 4000 AND (${t.kind}<>'note' OR char_length(${t.body})>0)`,
+		),
+	],
+);
+export const messageAssignments = app.table(
+	"message_assignments",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		messageId: uuid("message_id").notNull(),
+		assigneeId: uuid("assignee_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		assigneeName: text("assignee_name"),
+		version: integer("version").notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.organizationId, t.mailboxId, t.messageId] }),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check("message_assignment_version", sql`${t.version}>0`),
 	],
 );

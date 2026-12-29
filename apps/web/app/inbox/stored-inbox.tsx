@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../../components/icon";
+import { InternalActivity } from "../../components/internal-activity";
 import { LiveComposer } from "../../components/live-composer";
 import {
 	clearCsrfTokenRequest,
@@ -66,7 +67,7 @@ async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 		const error = await response.json().catch(() => null);
 		throw new InboxRequestError(
 			response.status,
-			error?.missingMessage === true,
+			error?.missingMessage === true || error?.missingAttachment === true,
 			typeof error?.error === "string" ? error.error.slice(0, 500) : undefined,
 		);
 	}
@@ -205,6 +206,7 @@ function Mailbox({
 	onEditing: (value: boolean) => void;
 }) {
 	const [compose, setCompose] = useState(false);
+	const [internalEditing, setInternalEditing] = useState(false);
 	const [preparing, setPreparing] = useState(false);
 	const [initialDraft, setInitialDraft] = useState<MailDraft>();
 	const [draftNotice, setDraftNotice] = useState("");
@@ -216,6 +218,7 @@ function Mailbox({
 		(error: unknown) => {
 			if (
 				error instanceof InboxRequestError &&
+				!error.missingMessage &&
 				[401, 403, 404].includes(error.status)
 			)
 				unavailable();
@@ -227,8 +230,8 @@ function Mailbox({
 		[unavailable],
 	);
 	useEffect(
-		() => onEditing(compose || preparing),
-		[compose, preparing, onEditing],
+		() => onEditing(compose || preparing || internalEditing),
+		[compose, preparing, internalEditing, onEditing],
 	);
 	useEffect(() => () => replyAction.current?.abort(), []);
 	const [path, setPath] = useState("INBOX");
@@ -282,11 +285,18 @@ function Mailbox({
 
 	const [busy, setBusy] = useState(false);
 	const actions = useRef<AbortController | null>(null);
+	const downloads = useRef(new Set<AbortController>());
 	const previous = useRef<HTMLButtonElement | null>(null);
 	const back = useRef<HTMLButtonElement | null>(null);
 	const grid = useRef<HTMLDivElement | null>(null);
 	const { organizationId, id: mailboxId } = box;
-	useEffect(() => () => actions.current?.abort(), []);
+	useEffect(
+		() => () => {
+			actions.current?.abort();
+			for (const task of downloads.current) task.abort();
+		},
+		[],
+	);
 	useEffect(() => {
 		if (!box.canSend) return;
 		const task = new AbortController();
@@ -395,6 +405,13 @@ function Mailbox({
 				if (!task.signal.aborted) {
 					if (!result.message) {
 						detailCache.current.delete(id);
+						if (internalEditing) {
+							setDetail(undefined);
+							setDetailStatus(
+								"The message is unavailable. Your internal changes are preserved.",
+							);
+							return;
+						}
 						setId("");
 						setDetail(undefined);
 						setPage((current) => ({ ...current }));
@@ -410,6 +427,13 @@ function Mailbox({
 				if (!task.signal.aborted) {
 					if (error instanceof InboxRequestError && error.missingMessage) {
 						detailCache.current.delete(id);
+						if (internalEditing) {
+							setDetail(undefined);
+							setDetailStatus(
+								"The message is unavailable. Your internal changes are preserved.",
+							);
+							return;
+						}
 						setId("");
 						setDetail(undefined);
 						setPage((current) => ({ ...current }));
@@ -423,7 +447,15 @@ function Mailbox({
 				}
 			});
 		return () => task.abort();
-	}, [organizationId, mailboxId, id, refresh, reportError, remember]);
+	}, [
+		organizationId,
+		mailboxId,
+		id,
+		refresh,
+		reportError,
+		remember,
+		internalEditing,
+	]);
 	useEffect(() => {
 		if (compose || showDrafts || showOutgoing) {
 			grid.current
@@ -531,8 +563,11 @@ function Mailbox({
 		setDetail(undefined);
 	}
 	async function download(index: number, name: string) {
+		const task = new AbortController();
+		downloads.current.add(task);
 		try {
 			const response = await fetch("/api/inbox", {
+				signal: AbortSignal.any([task.signal, AbortSignal.timeout(15000)]),
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -546,15 +581,30 @@ function Mailbox({
 					index,
 				}),
 			});
-			if (!response.ok) throw Error();
-			const url = URL.createObjectURL(await response.blob());
+			if (!response.ok) {
+				const error = await response.json().catch(() => null);
+				throw new InboxRequestError(
+					response.status,
+					error?.missingMessage === true || error?.missingAttachment === true,
+				);
+			}
+			const blob = await response.blob();
+			if (task.signal.aborted) return;
+			const url = URL.createObjectURL(blob);
 			const a = document.createElement("a");
 			a.href = url;
 			a.download = name;
 			a.click();
 			setTimeout(() => URL.revokeObjectURL(url), 10000);
-		} catch {
-			unavailable();
+		} catch (error) {
+			if (!task.signal.aborted) {
+				setDetailStatus(
+					"Attachment download unavailable. Your internal changes are preserved.",
+				);
+				reportError(error);
+			}
+		} finally {
+			downloads.current.delete(task);
 		}
 	}
 	async function mark(message: Detail) {
@@ -578,8 +628,13 @@ function Mailbox({
 				setRefresh((revision) => revision + 1);
 				setPage((current) => ({ ...current }));
 			}
-		} catch {
-			if (!task.signal.aborted) unavailable();
+		} catch (error) {
+			if (!task.signal.aborted) {
+				setDetailStatus(
+					"Read status update unavailable. Your internal changes are preserved.",
+				);
+				reportError(error);
+			}
 		} finally {
 			setBusy(false);
 		}
@@ -598,7 +653,7 @@ function Mailbox({
 					<h2>{path === "INBOX" ? "Inbox" : path}</h2>
 					<select
 						aria-label="Folder"
-						disabled={compose || preparing}
+						disabled={compose || preparing || internalEditing}
 						value={path}
 						onChange={(event) => {
 							changeFilter();
@@ -620,7 +675,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action compose-primary"
-								disabled={compose || preparing}
+								disabled={compose || preparing || internalEditing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(true);
@@ -637,7 +692,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose || preparing}
+								disabled={compose || preparing || internalEditing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -651,7 +706,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose || preparing}
+								disabled={compose || preparing || internalEditing}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -678,6 +733,7 @@ function Mailbox({
 						<input
 							type="search"
 							aria-label="Search inbox"
+							disabled={internalEditing}
 							placeholder="Search mail…"
 							name="mail-search"
 							autoComplete="off"
@@ -695,6 +751,7 @@ function Mailbox({
 							unreadOnly ? "button button-primary" : "button button-secondary"
 						}
 						aria-pressed={unreadOnly}
+						disabled={internalEditing}
 						onClick={() => {
 							changeFilter();
 							setUnreadOnly(!unreadOnly);
@@ -712,7 +769,7 @@ function Mailbox({
 							<li key={row.id}>
 								<button
 									type="button"
-									disabled={compose || preparing}
+									disabled={compose || preparing || internalEditing}
 									className={`mail-thread-link${row.id === id ? " is-selected" : ""}`}
 									onClick={(event) => {
 										previous.current = event.currentTarget;
@@ -903,6 +960,7 @@ function Mailbox({
 					<header className="mail-reader-toolbar">
 						<button
 							ref={back}
+							disabled={internalEditing}
 							type="button"
 							className="button button-secondary"
 							onClick={() => {
@@ -927,21 +985,21 @@ function Mailbox({
 							<>
 								<button
 									type="button"
-									disabled={preparing}
+									disabled={preparing || internalEditing}
 									onClick={() => void prepareReply("reply")}
 								>
 									Reply
 								</button>
 								<button
 									type="button"
-									disabled={preparing}
+									disabled={preparing || internalEditing}
 									onClick={() => void prepareReply("reply_all")}
 								>
 									Reply all
 								</button>
 								<button
 									type="button"
-									disabled={preparing}
+									disabled={preparing || internalEditing}
 									onClick={() => void prepareReply("forward")}
 								>
 									Forward
@@ -951,7 +1009,7 @@ function Mailbox({
 										<input
 											type="checkbox"
 											checked={forwardAttachments}
-											disabled={preparing}
+											disabled={preparing || internalEditing}
 											onChange={(event) =>
 												setForwardAttachments(event.target.checked)
 											}
@@ -999,7 +1057,7 @@ function Mailbox({
 											<li key={row.id}>
 												<button
 													type="button"
-													disabled={preparing}
+													disabled={preparing || internalEditing}
 													aria-current={row.id === id ? "true" : undefined}
 													onClick={() => {
 														cancelPreparation();
@@ -1022,6 +1080,15 @@ function Mailbox({
 								</>
 							)}
 						</details>
+						<InternalActivity
+							key={id}
+							organizationId={organizationId}
+							mailboxId={mailboxId}
+							messageId={id}
+							refresh={refresh}
+							onEditing={setInternalEditing}
+							onDenied={unavailable}
+						/>
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>
