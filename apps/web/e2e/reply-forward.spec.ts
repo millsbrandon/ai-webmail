@@ -91,8 +91,8 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 				replyHeaders: {
 					messageId: `Case${i}@Example.test`,
 					replyTo: ["reply@example.test"],
-					to: ["team@example.test"],
-					cc: [],
+					to: ["team@example.test", "peer@example.test"],
+					cc: ["copy@example.test", "peer@example.test"],
 					references: ["Earlier@Example.test"],
 				},
 				receivedAt: new Date(Date.UTC(2026, 11, 28, 12 - i)),
@@ -167,9 +167,9 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 			page.getByRole("button", { name: "Close composer" }),
 		).toHaveCount(0);
 		await photo().click();
-		await page.getByRole("button", { name: "Reply", exact: true }).click();
+		await page.getByRole("button", { name: "Reply all", exact: true }).click();
 		await expect(page.getByLabel("To", { exact: true })).toHaveValue(
-			"reply@example.test",
+			"reply@example.test, peer@example.test",
 		);
 		await expect(page.getByLabel("Subject", { exact: true })).toHaveValue(
 			"Re: Photos from Saturday",
@@ -177,13 +177,21 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 		await expect(page.getByLabel("Message", { exact: true })).toContainText(
 			"Original message",
 		);
+		await expect(page.getByLabel("Cc", { exact: true })).toHaveValue(
+			"copy@example.test",
+		);
+		await page.getByLabel("Bcc", { exact: true }).fill("hidden@example.test");
 		await page
 			.getByLabel("Message", { exact: true })
 			.fill("Human reviewed reply");
 		await page.getByRole("button", { name: "Save draft", exact: true }).click();
 		await expect(page.getByText(/Saved · v/)).toBeVisible();
-		const evidence = resolve("../../docs/evidence/W19-reply");
+		const evidence = resolve("../../docs/evidence/W19-recipients");
 		await mkdir(evidence, { recursive: true });
+		await page.locator(".live-composer form").evaluate((form) => {
+			form.scrollTop = 0;
+		});
+		await expect(page.getByLabel("To", { exact: true })).toBeInViewport();
 		await page.screenshot({ path: resolve(evidence, "reply-320.png") });
 		expect(
 			(
@@ -204,6 +212,12 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Human reviewed reply",
 		);
+		await expect(page.getByLabel("Cc", { exact: true })).toHaveValue(
+			"copy@example.test",
+		);
+		await expect(page.getByLabel("Bcc", { exact: true })).toHaveValue(
+			"hidden@example.test",
+		);
 		await page.getByRole("button", { name: "Send", exact: true }).click();
 		await expect(page.getByText("Queued for delivery")).toBeVisible();
 		const [queued] = await db
@@ -215,9 +229,44 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 			references: ["Earlier@Example.test", "Case3@Example.test"],
 		});
 		expect(queued.body).toBe("Human reviewed reply");
+		expect(queued.recipient).toBe("reply@example.test, peer@example.test");
+		expect(queued.cc).toBe("copy@example.test");
+		expect(queued.bcc).toBe("hidden@example.test");
 		await page.getByRole("button", { name: "Close composer" }).click();
 		if (await page.getByRole("button", { name: "Back to inbox" }).isVisible())
 			await page.getByRole("button", { name: "Back to inbox" }).click();
+		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
+		await db
+			.update(outbox)
+			.set({
+				state: "partially_sent",
+				deliveryResult: {
+					accepted: [
+						"reply@example.test",
+						"peer@example.test",
+						"copy@example.test",
+					],
+					rejected: ["hidden@example.test"],
+					sentCopySaved: false,
+				},
+			})
+			.where(eq(outbox.id, queued.id));
+		await page.reload();
+		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
+		await expect(
+			page.getByText("Rejected by provider: hidden@example.test", {
+				exact: true,
+			}),
+		).toBeVisible();
+		await expect(page.getByText(/No automatic retry/)).toBeVisible();
+		await expect(page.getByRole("button", { name: "Undo send" })).toHaveCount(
+			0,
+		);
+		await db
+			.update(outbox)
+			.set({ state: "queued", deliveryResult: null })
+			.where(eq(outbox.id, queued.id));
+		await page.reload();
 		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
 		await page.getByRole("button", { name: "Undo send" }).click();
 		await expect(page.getByText("cancelled", { exact: true })).toBeVisible();

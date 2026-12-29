@@ -12,6 +12,7 @@ import type {
 	MessageMetadata,
 } from "@ai-webmail/domain/mail-reconciliation";
 import {
+	completeReplyAddresses,
 	replyAddresses,
 	wireMessageId,
 	wireReferences,
@@ -66,6 +67,12 @@ export async function readInbox(
 		const flags = [...row.flags];
 		const prior = known.get(uid);
 		const envelopeHeaders: MessageReplyHeaders = {
+			addressesComplete: completeReplyAddresses(
+				row.envelope?.from,
+				row.envelope?.replyTo,
+				row.envelope?.to,
+				row.envelope?.cc,
+			),
 			messageId: wireMessageId(row.envelope?.messageId),
 			from: replyAddresses(row.envelope?.from),
 			replyTo: replyAddresses(row.envelope?.replyTo),
@@ -74,7 +81,10 @@ export async function readInbox(
 			references: wireReferences(row.envelope?.inReplyTo),
 		};
 		if (prior?.contentHash) {
-			if (!prior.replyHeaders && (budget.headers ?? 0) < 100) {
+			if (
+				prior.replyHeaders?.addressesComplete === undefined &&
+				(budget.headers ?? 0) < 100
+			) {
 				headerUpdates.set(uid, envelopeHeaders);
 				budget.headers = (budget.headers ?? 0) + 1;
 			}

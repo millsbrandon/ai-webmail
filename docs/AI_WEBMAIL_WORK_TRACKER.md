@@ -1084,3 +1084,55 @@ Do not resume a pre-reply worker against queued reply rows: it would omit thread
 headers. Keep the compatible worker or pause delivery while rolling back web UI.
 Reply-all/multi-recipient composition, provider draft mirroring, complete thread
 workflows and broader W19 acceptance remain open; this is not project completion.
+
+### W19 reply checkpoint deployed; recipient workflows next
+
+PR #36 commit `bc1f69c8380eb686f46b97a1ba548a476e41bd2d` passed
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52450527193).
+Verified fresh backups, Linux web/worker builds and service-user access preceded
+migration 0013 and activation. Public and loopback health and both services pass.
+The first owned-mailbox verification ran before its next scheduled metadata
+backfill and found no ready source; it sent nothing and revoked its session.
+The first two checks preceded the scheduled backfill and sent nothing. After
+backfill, the public HTTPS saved/reopened reply queued once despite duplicate
+submission. SMTP accepted it, IMAP returned the original threading reference,
+and reply attachment download was byte-exact. Session revoked and remote
+verification script removed.
+
+Continue W19 on `feat/W19-multiple-recipients`: bounded explicit To/Cc/Bcc and
+Reply all. Preserve single-address saved drafts and send IDs, fixed From,
+backend mailbox grants, draft version checks and source evidence. SMTP envelope
+must include each reviewed recipient exactly once; Bcc must never leak into
+recipient-visible MIME or reply-all seeds. Tests must cover invalid/header-
+injection inputs, recipient limits, partial draft save, exact reviewed payload,
+SMTP envelope/MIME separation, mailbox isolation and narrow-screen controls.
+No new live recipient or customer-mail permission is implied.
+
+W19 recipient acceptance: 56 unit, 47 PostgreSQL integration and 23 Chromium
+browser tests pass (opt-in performance test skipped). Initial browser runs hit
+host/timing timeouts; the complete suite passed with two workers. A stale exact
+metadata assertion was updated for the new completeness marker. Lint,
+typecheck, web/worker builds and dependency audit pass. Screenshots in
+`evidence/W19-recipients/` show the 320px recipient controls; W33 screenshots
+are refreshed. Composer actions remain in document flow to avoid covering fields.
+
+To/Cc/Bcc support up to 50 explicit comma-separated addresses. Drafts preserve
+unfinished input, but submission rejects invalid syntax and shared-limit overflow.
+Domain normalization occurs before SMTP, including IDNA; local-part case remains
+unchanged. Envelope deduplication does not put Bcc in MIME or Reply all. Shared
+drafts retain the existing mailbox authorization; delivery results are visible
+only to their authorized initiating sender through Outgoing.
+
+Independent `/root/draft_review` identified partial SMTP rejection and truncated
+Reply-all metadata. Both are fixed and re-reviewed: `partially_sent` is terminal,
+with exact accepted/rejected addresses and Sent-copy status; no automatic retry.
+Original address completeness is recorded and old metadata upgraded in bounded
+polls; incomplete lists require manual recipient selection. Fixtures cover mixed
+SMTP acceptance (including international domains), Bcc privacy, overflow,
+invalid input, exact saved recipient groups, partial-delivery UI and scope.
+
+Migrations 0014–0015 are additive except widening the outbox state constraint.
+Rollback retains schema; keep the compatible worker or pause delivery while
+pending multi-recipient messages exist. Older workers would omit Cc/Bcc and
+cannot interpret partial outcomes. Live multiple-recipient release is pending.
+Provider Drafts mirroring and complete thread workflows remain open in W19.

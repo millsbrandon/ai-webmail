@@ -62,7 +62,7 @@ async function handle(request: NextRequest) {
 			const { mode, includeAttachments } = parsed.value;
 			if (
 				!uuid(id) ||
-				(mode !== "reply" && mode !== "forward") ||
+				(mode !== "reply" && mode !== "reply_all" && mode !== "forward") ||
 				typeof includeAttachments !== "boolean"
 			)
 				return reply(400);

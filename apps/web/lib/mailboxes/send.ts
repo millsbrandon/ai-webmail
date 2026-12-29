@@ -1,5 +1,6 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { outbox } from "@ai-webmail/db/schema";
+import { recipientLists } from "@ai-webmail/domain/mail-recipients";
 import {
 	getAccessibleMailbox,
 	type MailboxActor,
@@ -46,9 +47,7 @@ export function validSend(v: Record<string, unknown>) {
 	return (
 		typeof v.id === "string" &&
 		/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v.id) &&
-		typeof v.recipient === "string" &&
-		v.recipient.length <= 254 &&
-		/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(v.recipient) &&
+		recipientLists(v.recipient, v.cc, v.bcc) !== null &&
 		typeof v.subject === "string" &&
 		v.subject.length <= 998 &&
 		!/[\r\n\0]/.test(v.subject) &&
@@ -74,6 +73,8 @@ export async function queueSend(
 				...actor,
 				mailboxId,
 				recipient: input.recipient as string,
+				cc: (input.cc ?? "") as string,
+				bcc: (input.bcc ?? "") as string,
 				subject: input.subject as string,
 				body: input.body as string,
 				attachments: (input.attachments ?? []) as SendAttachment[],
@@ -93,6 +94,8 @@ export async function queueSend(
 		if (
 			!row ||
 			row.recipient !== input.recipient ||
+			row.cc !== (input.cc ?? "") ||
+			row.bcc !== (input.bcc ?? "") ||
 			row.subject !== input.subject ||
 			row.body !== input.body ||
 			row.attachments.length !==
@@ -141,6 +144,7 @@ export async function outgoing(
 				recipient: outbox.recipient,
 				subject: outbox.subject,
 				state: outbox.state,
+				deliveryResult: outbox.deliveryResult,
 				createdAt: outbox.createdAt,
 			})
 			.from(outbox)

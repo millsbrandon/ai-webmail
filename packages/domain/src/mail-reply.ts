@@ -75,3 +75,17 @@ export function validOutgoingReply(
 			value.references.every((id) => wireMessageId(id) === id))
 	);
 }
+
+/** Mark any bounded/invalid provider address list rather than silently losing recipients. */
+export function completeReplyAddresses(...lists: unknown[]) {
+	return lists.every(
+		(list) =>
+			list === undefined ||
+			(Array.isArray(list) &&
+				list.length <= 50 &&
+				list.every(
+					(entry) =>
+						entry && typeof entry === "object" && validAddress(entry.address),
+				)),
+	);
+}

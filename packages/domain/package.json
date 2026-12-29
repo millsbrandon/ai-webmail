@@ -13,11 +13,12 @@
 		"./mail-attachments": "./src/mail-attachments.ts",
 		"./mail-threading": "./src/mail-threading.ts",
 		"./credentials": "./src/credentials.ts",
+		"./mail-recipients": "./src/mail-recipients.ts",
 		"./mail-reply": "./src/mail-reply.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
-		"test:unit": "tsx --test src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts",
+		"test:unit": "tsx --test src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts src/mail-recipients.unit.test.ts",
 		"test:integration": "node --env-file-if-exists=../../.env --import tsx --test src/poll-queue.integration.test.ts"
 	},
 	"dependencies": {

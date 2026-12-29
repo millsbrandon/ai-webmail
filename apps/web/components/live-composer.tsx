@@ -1,4 +1,8 @@
 "use client";
+import {
+	recipientFieldLimit,
+	recipientLists,
+} from "@ai-webmail/domain/mail-recipients";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestCsrfToken } from "../lib/auth/csrf-client";
 import type { MailDraft } from "../lib/mailboxes/drafts";
@@ -42,6 +46,7 @@ export function LiveComposer({
 	const [content, setContent] = useState<MailDraft>(
 		existing ? blank : (initialContent ?? blank),
 	);
+	const [showCopies, setShowCopies] = useState(false);
 	const [loaded, setLoaded] = useState(!existing);
 	const [status, setStatus] = useState("");
 	const [saving, setSaving] = useState(false);
@@ -184,6 +189,12 @@ export function LiveComposer({
 	}, [dirty, saving, filesReady]);
 	async function submit(event: React.FormEvent) {
 		event.preventDefault();
+		if (!recipientLists(content.recipient, content.cc, content.bcc)) {
+			setStatus(
+				"Enter valid comma-separated addresses in To, Cc or Bcc (up to 50 total).",
+			);
+			return;
+		}
 		setSending(true);
 		try {
 			if (!(await save())) return;
@@ -248,19 +259,49 @@ export function LiveComposer({
 					<label>
 						To
 						<input
-							type="email"
+							type="text"
+							inputMode="email"
 							aria-label="To"
 							name="recipient"
 							autoComplete="off"
 							spellCheck={false}
-							required
-							maxLength={254}
+							maxLength={recipientFieldLimit}
 							value={content.recipient}
 							onChange={(event) =>
 								setContent({ ...content, recipient: event.target.value })
 							}
 						/>
 					</label>
+					<p className="recipient-help">
+						Separate addresses with commas. Up to 50 recipients total.
+					</p>
+					{!(showCopies || content.cc || content.bcc) ? (
+						<button
+							type="button"
+							className="button button-secondary"
+							onClick={() => setShowCopies(true)}
+						>
+							Add Cc/Bcc
+						</button>
+					) : (
+						(["cc", "bcc"] as const).map((field) => (
+							<label key={field}>
+								{field === "cc" ? "Cc" : "Bcc"}
+								<input
+									type="text"
+									inputMode="email"
+									aria-label={field === "cc" ? "Cc" : "Bcc"}
+									autoComplete="off"
+									spellCheck={false}
+									maxLength={recipientFieldLimit}
+									value={content[field] ?? ""}
+									onChange={(event) =>
+										setContent({ ...content, [field]: event.target.value })
+									}
+								/>
+							</label>
+						))
+					)}
 					<label>
 						Subject
 						<input

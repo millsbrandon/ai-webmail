@@ -15,6 +15,7 @@ import {
 import { eq } from "drizzle-orm";
 import { draftOperation, type MailDraft } from "./drafts";
 import { replySeed } from "./reply-drafts";
+import { outgoing } from "./send";
 
 test("reply and forward seeds enforce source scope, retain reviewed context and attachments, and enqueue once", async () => {
 	const url = new URL(process.env.DATABASE_URL ?? "");
@@ -87,8 +88,12 @@ test("reply and forward seeds enforce source scope, retain reviewed context and 
 			replyHeaders: {
 				messageId: "Case@Example.test",
 				replyTo: ["reply@example.test"],
-				to: [`${mailboxId}@example.test`],
-				cc: [],
+				to: [
+					`${mailboxId}@example.test`,
+					"peer@example.test",
+					"reply@example.test",
+				],
+				cc: ["copy@example.test", "peer@example.test"],
 				references: ["Earlier@Example.test"],
 			},
 		});
@@ -118,6 +123,23 @@ test("reply and forward seeds enforce source scope, retain reviewed context and 
 			).status,
 			404,
 		);
+		const all = await replySeed(
+			db,
+			actor,
+			mailboxId,
+			sourceId,
+			"reply_all",
+			false,
+		);
+		assert("content" in all.data && all.data.content);
+		assert.equal(
+			all.data.content.recipient,
+			"reply@example.test, peer@example.test",
+		);
+		assert.equal(all.data.content.cc, "copy@example.test");
+		assert.equal(all.data.content.bcc, undefined);
+		content.cc = "reviewed-copy@example.test";
+		content.bcc = "reviewed-hidden@example.test";
 		const forwarded = await replySeed(
 			db,
 			actor,
@@ -140,6 +162,38 @@ test("reply and forward seeds enforce source scope, retain reviewed context and 
 		);
 		assert("content" in textOnly.data && textOnly.data.content);
 		assert.deepEqual(textOnly.data.content.attachments, []);
+		const unfinishedId = randomUUID();
+		assert.equal(
+			(
+				await draftOperation(db, actor, mailboxId, {
+					kind: "save_draft",
+					id: unfinishedId,
+					version: 0,
+					content: { ...content, cc: "unfinished@" },
+				})
+			).status,
+			200,
+		);
+		assert.equal(
+			(
+				await draftOperation(db, actor, mailboxId, {
+					kind: "send_draft",
+					id: unfinishedId,
+					version: 1,
+				})
+			).status,
+			400,
+		);
+		assert.equal(
+			(
+				await draftOperation(db, actor, mailboxId, {
+					kind: "discard_draft",
+					id: unfinishedId,
+					version: 1,
+				})
+			).status,
+			200,
+		);
 		const id = randomUUID();
 		assert.equal(
 			(
@@ -179,6 +233,8 @@ test("reply and forward seeds enforce source scope, retain reviewed context and 
 			references: ["Earlier@Example.test", "Case@Example.test"],
 		});
 		assert.equal(queued[0].recipient, "reply@example.test");
+		assert.equal(queued[0].cc, content.cc);
+		assert.equal(queued[0].bcc, content.bcc);
 		assert.equal(
 			(
 				await draftOperation(db, actor, mailboxId, {
@@ -190,6 +246,59 @@ test("reply and forward seeds enforce source scope, retain reviewed context and 
 			).status,
 			422,
 		);
+		await db
+			.update(outbox)
+			.set({
+				state: "partially_sent",
+				deliveryResult: {
+					accepted: ["reply@example.test"],
+					rejected: ["reviewed-hidden@example.test"],
+					sentCopySaved: false,
+				},
+			})
+			.where(eq(outbox.id, id));
+		const delivery = await outgoing(db, actor, mailboxId);
+		assert.equal(delivery?.rows?.[0].state, "partially_sent");
+		assert.deepEqual(delivery?.rows?.[0].deliveryResult?.rejected, [
+			"reviewed-hidden@example.test",
+		]);
+		assert.equal(
+			await outgoing(db, { ...actor, userId: randomUUID() }, mailboxId),
+			null,
+		);
+		const [original] = await db
+			.select({ headers: mailMessages.replyHeaders })
+			.from(mailMessages)
+			.where(eq(mailMessages.id, sourceId));
+		assert.ok(original.headers);
+		await db
+			.update(mailMessages)
+			.set({
+				replyHeaders: {
+					...original.headers,
+					addressesComplete: false,
+					to: Array.from({ length: 50 }, (_, i) =>
+						i === 0 ? `${mailboxId}@example.test` : `person${i}@example.test`,
+					),
+				},
+			})
+			.where(eq(mailMessages.id, sourceId));
+		const bounded = await replySeed(
+			db,
+			actor,
+			mailboxId,
+			sourceId,
+			"reply_all",
+			false,
+		);
+		assert("content" in bounded.data && bounded.data.content);
+		assert.equal(bounded.data.content.recipient, "");
+		assert.equal(bounded.data.content.cc, undefined);
+		assert.match(bounded.data.notice ?? "", /50-recipient limit/);
+		await db
+			.update(mailMessages)
+			.set({ replyHeaders: original.headers })
+			.where(eq(mailMessages.id, sourceId));
 		await db
 			.update(mailMessages)
 			.set({

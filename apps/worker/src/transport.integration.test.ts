@@ -23,12 +23,14 @@ const servers: Server[] = [];
 const sockets = new Set<Socket>();
 let fixture: { imapPort: number; smtpPort: number; ca: Buffer };
 let refuseTls = false;
+let rejectRecipient = "";
 let exists = 1;
 let validity = 42;
 let seen = false;
 let partial = false;
 let downloads = 0;
 let submitted = "";
+const envelopeRecipients: string[] = [];
 const raw =
 	"From: Fictional <sender@example.test>\r\nTo: fixture@example.test\r\nSubject: Test update\r\nMessage-ID: <one@example.test>\r\n\r\nA fictional message.\r\n";
 function lines(socket: Socket, handle: (line: string) => void) {
@@ -89,6 +91,7 @@ before(async () => {
 			lines(s, (line) => {
 				const [tag, verb] = line.split(" ");
 				commands.push(verb);
+				if (verb === "RCPT") envelopeRecipients.push(line);
 				if (verb === "APPEND") {
 					s.write(`${tag} NO fixture does not store Sent copies\r\n`);
 					return;
@@ -148,6 +151,7 @@ before(async () => {
 					}
 					const verb = line.split(" ")[0];
 					commands.push(verb);
+					if (verb === "RCPT") envelopeRecipients.push(line);
 					if (verb === "EHLO")
 						socket.write(
 							secure
@@ -166,6 +170,13 @@ before(async () => {
 						);
 					} else if (verb === "AUTH" && secure)
 						socket.write("235 authenticated\r\n");
+					else if (
+						secure &&
+						verb === "RCPT" &&
+						rejectRecipient &&
+						line.includes(rejectRecipient)
+					)
+						socket.write("550 recipient refused\r\n");
 					else if (secure && (verb === "MAIL" || verb === "RCPT"))
 						socket.write("250 ok\r\n");
 					else if (secure && verb === "DATA") {
@@ -344,4 +355,77 @@ test("SMTP submits fixed From and MIME attachment; Sent-copy failure is distinct
 		submitted.replace(/\r\n[ \t]+/g, " "),
 		/References: <Earlier@Example.test> <Case@Example.test>/,
 	);
+});
+
+test("SMTP envelope includes Bcc once without disclosing it in MIME", async () => {
+	refuseTls = false;
+	submitted = "";
+	envelopeRecipients.length = 0;
+	await deliverMessage(
+		auth,
+		"First@EXAMPLE.test, second@example.test",
+		"Private copies",
+		"Fixture",
+		randomUUID(),
+		[],
+		fixture,
+		null,
+		{
+			cc: "copy@example.test, second@example.test",
+			bcc: "hidden@example.test, copy@example.test",
+		},
+	);
+	assert.deepEqual(envelopeRecipients, [
+		"RCPT TO:<First@example.test>",
+		"RCPT TO:<second@example.test>",
+		"RCPT TO:<copy@example.test>",
+		"RCPT TO:<hidden@example.test>",
+	]);
+	assert.match(submitted, /To: First@example.test, second@example.test/);
+	assert.match(submitted, /Cc: copy@example.test/);
+	assert.doesNotMatch(submitted, /Bcc:|hidden@example.test/i);
+	const before = envelopeRecipients.length;
+	await assert.rejects(
+		deliverMessage(
+			auth,
+			"good@example.test\r\nBcc: injected@example.test",
+			"No submission",
+			"Fixture",
+			randomUUID(),
+			[],
+			fixture,
+		),
+		/Invalid recipients/,
+	);
+	assert.equal(envelopeRecipients.length, before);
+});
+
+test("mixed SMTP acceptance reports exact partial result without retrying accepted recipients", async () => {
+	refuseTls = false;
+	submitted = "";
+	envelopeRecipients.length = 0;
+	rejectRecipient = "rejected@xn--bcher-kva.example";
+	try {
+		const result = await deliverMessage(
+			auth,
+			"accepted@example.test",
+			"Partial fixture",
+			"Synthetic",
+			randomUUID(),
+			[],
+			fixture,
+			null,
+			{ bcc: "rejected@bücher.example" },
+		);
+		assert.deepEqual(result, {
+			state: "partially_sent",
+			accepted: ["accepted@example.test"],
+			rejected: [rejectRecipient],
+			sentCopySaved: false,
+		});
+		assert.equal(envelopeRecipients.length, 2);
+		assert.doesNotMatch(submitted, /Bcc:|rejected@/i);
+	} finally {
+		rejectRecipient = "";
+	}
 });

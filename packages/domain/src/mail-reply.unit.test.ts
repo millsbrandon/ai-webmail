@@ -66,6 +66,7 @@ test("MIME keeps Reply-To and wire reference case separate from reconciliation I
 	assert(parsed.ok);
 	assert.equal(parsed.message.messageId, "case@example.test");
 	assert.deepEqual(parsed.message.replyHeaders, {
+		addressesComplete: true,
 		messageId: "Case@Example.test",
 		from: ["sender@example.test"],
 		replyTo: ["Reply@example.test"],
