@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; no implementation task is active at this documentation checkpoint.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W19 reply/forward workflows are the sole active implementation task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -84,7 +84,7 @@ Gate status: W17 presentation scope complete under D021; G2/G3 provider gates re
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
-| W19 | Build composer and draft version/sync | review | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
+| W19 | Build composer and draft version/sync | in_progress | D023 local composer and PostgreSQL version checks tested. Real attachment storage and IMAP Drafts reconciliation pending | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | todo | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -1041,3 +1041,46 @@ snapshots preceded activation. Both services and public/loopback health passed.
 Authenticated public HTTPS checks passed for session-scoped catalog, folder/list/
 detail and authorized missing-message handling. No mail was sent for this check;
 the temporary verification session was revoked and remote script removed.
+
+
+## W19 — Reply and forward workflows
+
+Continue from recovery documentation `e0f3a49` on `feat/W19-reply-forward`.
+W19 is the sole active implementation task; W35 remains in review. Add server-
+authorized reply/forward draft seeds, saved reply context and safe SMTP thread
+headers, fixed mailbox From, quoted plain text and explicit attachment handling.
+Persist bounded reply-address/envelope metadata, including a bounded backfill for
+already cached messages. Preserve original wire Message-ID case independently
+of existing normalized reconciliation keys. Reply-To takes precedence over From;
+ambiguous/multiple recipients require explicit manual selection in the current
+single-recipient composer. Reply-all/multiple-recipient composition remains a
+separately tracked gap rather than silently dropping recipients.
+
+Use additive schema migration, existing optimistic draft/send idempotency, and
+backend source-mailbox checks. Test header injection, cross-mailbox source IDs,
+revocation, attachment limits, save/reopen, exact reviewed payload, SMTP MIME
+headers and browser reply/forward flows. Independent review and complete tests
+precede the authorized test-host deployment. No AI or customer-mail sends.
+
+W19 reply/forward local acceptance: 51 unit, 45 integration and 23 Chromium
+browser tests passed (the opt-in performance test was skipped). Lint, typecheck,
+web/worker production builds and dependency audit passed (zero vulnerabilities).
+Migration 0013 applied to the isolated test database; it adds nullable reply
+metadata only. Synthetic SMTP verifies exact In-Reply-To/References casing;
+provider history tests verify the shared 100-message header-backfill bound.
+Browser evidence: `docs/evidence/W19-reply/` and refreshed W33 reader captures.
+320px reply/forward, saved draft reopening, exact reviewed send/undo, explicit
+attachment omission, oversized-forward feedback and accessibility checks pass.
+
+Independent reviewer `/root/draft_review` found and verified fixes for discarded
+drafts whose source vanished, hidden server error detail, recipient local-part
+case preservation, and late reply preparation after navigating Back/filtering.
+A held-response regression proves navigation cannot reopen/autosave a composer.
+The focused final review has no remaining blocking findings. The reviewer did
+not run tests; implementer results above are separate evidence.
+
+Deployment remains pending this checkpoint. Retain migration 0013 on rollback.
+Do not resume a pre-reply worker against queued reply rows: it would omit thread
+headers. Keep the compatible worker or pause delivery while rolling back web UI.
+Reply-all/multi-recipient composition, provider draft mirroring, complete thread
+workflows and broader W19 acceptance remain open; this is not project completion.

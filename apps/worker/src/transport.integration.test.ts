@@ -329,10 +329,19 @@ test("SMTP submits fixed From and MIME attachment; Sent-copy failure is distinct
 			},
 		],
 		fixture,
+		{
+			inReplyTo: "Case@Example.test",
+			references: ["Earlier@Example.test", "Case@Example.test"],
+		},
 	);
 	assert.equal(state, "sent_copy_failed");
 	assert.match(submitted, /From: fixture@example.test/);
 	assert.match(submitted, /To: recipient@example.test/);
 	assert.match(submitted, /filename=sample.txt/);
 	assert.match(submitted, /aGVsbG8=/);
+	assert.match(submitted, /In-Reply-To: <Case@Example.test>/);
+	assert.match(
+		submitted.replace(/\r\n[ \t]+/g, " "),
+		/References: <Earlier@Example.test> <Case@Example.test>/,
+	);
 });

@@ -24,6 +24,8 @@ export function LiveComposer({
 	address,
 	id,
 	existing,
+	initialContent,
+	initialNotice,
 	onClose,
 	onSent,
 }: {
@@ -32,10 +34,14 @@ export function LiveComposer({
 	address: string;
 	id: string;
 	existing: boolean;
+	initialContent?: MailDraft;
+	initialNotice?: string;
 	onClose: () => void;
 	onSent: () => void;
 }) {
-	const [content, setContent] = useState<MailDraft>(blank);
+	const [content, setContent] = useState<MailDraft>(
+		existing ? blank : (initialContent ?? blank),
+	);
 	const [loaded, setLoaded] = useState(!existing);
 	const [status, setStatus] = useState("");
 	const [saving, setSaving] = useState(false);
@@ -65,13 +71,17 @@ export function LiveComposer({
 					},
 					body: JSON.stringify({ organizationId, mailboxId, id, ...payload }),
 				});
-				if (!response.ok)
+				if (!response.ok) {
+					const detail = await response.json().catch(() => null);
 					throw new DraftRequestError(
 						response.status,
-						response.status === 409
-							? "Conflict: another editor changed this draft. Your edits are still here. Reload the saved version to continue."
-							: "Unable to save or submit. Check your connection and mailbox access, then retry.",
+						typeof detail?.error === "string"
+							? detail.error.slice(0, 500)
+							: response.status === 409
+								? "Conflict: another editor changed this draft. Your edits are still here. Reload the saved version to continue."
+								: "Unable to save or submit. Check your connection and mailbox access, then retry.",
 					);
+				}
 				return await response.json();
 			} catch (error) {
 				if (error instanceof DraftRequestError) throw error;
@@ -213,6 +223,23 @@ export function LiveComposer({
 					From {address} · Drafts are saved in AI Webmail. Sending starts after
 					a 10-second undo window. Track delivery in Outgoing.
 				</p>
+				{initialNotice && !existing && <p>{initialNotice}</p>}
+				{content.replyToMessageId && (
+					<p>
+						Reply linked to the original message.{" "}
+						<button
+							type="button"
+							disabled={
+								saving || sending || closing || discarding || uncertain || sent
+							}
+							onClick={() =>
+								setContent(({ replyToMessageId: _source, ...rest }) => rest)
+							}
+						>
+							Use as a new message
+						</button>
+					</p>
+				)}
 				<fieldset
 					disabled={
 						!loaded || sending || sent || uncertain || closing || discarding

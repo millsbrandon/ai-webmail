@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import type { MessageReplyHeaders } from "@ai-webmail/db/schema";
 import PostalMime, { type Address } from "postal-mime";
 import {
 	normalizeMimeType,
 	sanitizeAttachmentFilename,
 } from "./mail-attachments";
+import { replyAddresses, wireMessageId, wireReferences } from "./mail-reply";
 
 const mebibyte = 1024 * 1024;
 
@@ -50,6 +52,7 @@ export type ParsedAttachment = {
 };
 
 export type ParsedMessage = {
+	replyHeaders: MessageReplyHeaders;
 	messageId: string | null;
 	inReplyTo: string | null;
 	references: string[];
@@ -121,6 +124,7 @@ export function parseMessageIdList(
 function flattenAddresses(
 	addresses: Address[] | undefined,
 	limit = 500,
+	preserveCase = false,
 ): ParsedAddress[] {
 	const out: ParsedAddress[] = [];
 	const visit = (entries: Address[] | undefined) => {
@@ -133,7 +137,9 @@ function flattenAddresses(
 			} else if (entry.address) {
 				out.push({
 					name: (entry.name ?? "").slice(0, 200),
-					address: entry.address.trim().toLowerCase(),
+					address: preserveCase
+						? entry.address.trim()
+						: entry.address.trim().toLowerCase(),
 				});
 			}
 		}
@@ -244,6 +250,20 @@ export async function parseMimeMessage(
 		return {
 			ok: true,
 			message: {
+				replyHeaders: {
+					messageId: wireMessageId(parsed.messageId),
+					from: replyAddresses(
+						flattenAddresses(
+							parsed.from ? [parsed.from] : undefined,
+							500,
+							true,
+						),
+					),
+					replyTo: replyAddresses(flattenAddresses(parsed.replyTo, 500, true)),
+					to: replyAddresses(flattenAddresses(parsed.to, 500, true)),
+					cc: replyAddresses(flattenAddresses(parsed.cc, 500, true)),
+					references: wireReferences(parsed.references || parsed.inReplyTo),
+				},
 				messageId: normalizeMessageId(parsed.messageId),
 				inReplyTo: parseMessageIdList(parsed.inReplyTo, 1)[0] ?? null,
 				references: parseMessageIdList(parsed.references, limits.maxReferences),

@@ -1,3 +1,5 @@
+import type { OutgoingReplyHeaders } from "@ai-webmail/db/schema";
+import { validOutgoingReply } from "@ai-webmail/domain/mail-reply";
 import {
 	folderRoles,
 	type ProviderFolder,
@@ -138,7 +140,10 @@ export async function deliverMessage(
 		size: number;
 	}> = [],
 	fixture?: Fixture,
+	replyHeaders?: OutgoingReplyHeaders | null,
 ) {
+	if (!validOutgoingReply(replyHeaders))
+		throw new Error("Invalid reply headers");
 	const composer = createTransport({
 		streamTransport: true,
 		buffer: true,
@@ -151,6 +156,14 @@ export async function deliverMessage(
 		subject,
 		text,
 		messageId: `<${id}@${auth.user.split("@")[1]}>`,
+		...(replyHeaders
+			? {
+					inReplyTo: `<${replyHeaders.inReplyTo}>`,
+					references: replyHeaders.references
+						.map((reference) => `<${reference}>`)
+						.join(" "),
+				}
+			: {}),
 		attachments: attachments.map((a) => ({
 			filename: a.name,
 			contentType: a.type,

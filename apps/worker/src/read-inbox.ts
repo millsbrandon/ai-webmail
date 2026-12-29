@@ -1,23 +1,32 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
+import type { MessageReplyHeaders } from "@ai-webmail/db/schema";
 import {
 	type ImportBatch,
 	importInbox,
+	type StoredImportFolder,
 	type TextContent,
 } from "@ai-webmail/domain/inbox-import";
 import { parseMimeMessage } from "@ai-webmail/domain/mail-mime";
 import type {
 	MailboxScope,
 	MessageMetadata,
-	StoredFolder,
 } from "@ai-webmail/domain/mail-reconciliation";
+import {
+	replyAddresses,
+	wireMessageId,
+	wireReferences,
+} from "@ai-webmail/domain/mail-reply";
 import type { ImapFlow } from "imapflow";
 import { withMailbox } from "./transport";
 
 export async function readInbox(
 	client: ImapFlow,
-	previous?: StoredFolder,
+	previous?: StoredImportFolder,
 	path = "INBOX",
-	budget = { bytes: 0, downloads: 0 },
+	budget: { bytes: number; downloads: number; headers?: number } = {
+		bytes: 0,
+		downloads: 0,
+	},
 ): Promise<ImportBatch> {
 	const box = await client.mailboxOpen(path, { readOnly: true });
 	const { exists, uidNext } = box;
@@ -41,6 +50,7 @@ export async function readInbox(
 	if (rows.length !== exists) throw new Error("Incomplete metadata");
 	const messages: MessageMetadata[] = [];
 	const content = new Map<number, TextContent>();
+	const headerUpdates = new Map<number, MessageReplyHeaders>();
 	for (const row of [...rows].sort((a, b) => b.uid - a.uid)) {
 		const { uid, size } = row;
 		if (
@@ -55,7 +65,19 @@ export async function readInbox(
 			throw new Error("Unsupported message");
 		const flags = [...row.flags];
 		const prior = known.get(uid);
+		const envelopeHeaders: MessageReplyHeaders = {
+			messageId: wireMessageId(row.envelope?.messageId),
+			from: replyAddresses(row.envelope?.from),
+			replyTo: replyAddresses(row.envelope?.replyTo),
+			to: replyAddresses(row.envelope?.to),
+			cc: replyAddresses(row.envelope?.cc),
+			references: wireReferences(row.envelope?.inReplyTo),
+		};
 		if (prior?.contentHash) {
+			if (!prior.replyHeaders && (budget.headers ?? 0) < 100) {
+				headerUpdates.set(uid, envelopeHeaders);
+				budget.headers = (budget.headers ?? 0) + 1;
+			}
 			messages.push({ ...prior, flags, size });
 			continue;
 		}
@@ -81,6 +103,7 @@ export async function readInbox(
 					truncated: false,
 					attachmentCount: 0,
 					attachments: [],
+					replyHeaders: envelopeHeaders,
 				});
 			continue;
 		}
@@ -109,6 +132,7 @@ export async function readInbox(
 		});
 		content.set(uid, {
 			subject: m.subject.slice(0, 998),
+			replyHeaders: m.replyHeaders,
 			sender: m.from?.address ?? "",
 			receivedAt,
 			body: m.text,
@@ -137,6 +161,7 @@ export async function readInbox(
 			messages,
 		},
 		content,
+		headerUpdates,
 	};
 }
 

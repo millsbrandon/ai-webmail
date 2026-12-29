@@ -1,5 +1,6 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
-import { drafts, outbox } from "@ai-webmail/db/schema";
+import { drafts, mailMessages, outbox } from "@ai-webmail/db/schema";
+import { outgoingReply } from "@ai-webmail/domain/mail-reply";
 import {
 	getAccessibleMailbox,
 	type MailboxActor,
@@ -8,6 +9,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { type SendAttachment, validAttachments, validSend } from "./send";
 
 export type MailDraft = {
+	replyToMessageId?: string;
 	format: "mail-v1";
 	recipient: string;
 	subject: string;
@@ -19,6 +21,11 @@ export function validMailDraft(v: unknown): v is MailDraft {
 	const d = v as Record<string, unknown>;
 	return (
 		d.format === "mail-v1" &&
+		(d.replyToMessageId === undefined ||
+			(typeof d.replyToMessageId === "string" &&
+				/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
+					d.replyToMessageId,
+				))) &&
 		typeof d.recipient === "string" &&
 		d.recipient.length <= 254 &&
 		!/[\r\n\0]/.test(d.recipient) &&
@@ -30,7 +37,14 @@ export function validMailDraft(v: unknown): v is MailDraft {
 		!d.body.includes("\0") &&
 		validAttachments(d.attachments) &&
 		Object.keys(d).every((key) =>
-			["format", "recipient", "subject", "body", "attachments"].includes(key),
+			[
+				"format",
+				"recipient",
+				"subject",
+				"body",
+				"attachments",
+				"replyToMessageId",
+			].includes(key),
 		)
 	);
 }
@@ -113,6 +127,35 @@ export async function draftOperation(
 			(row && !validMailDraft(row.content))
 		)
 			return { status: 409, data: {} };
+		const sourceId =
+			operation.kind === "save_draft"
+				? operation.content.replyToMessageId
+				: row && validMailDraft(row.content)
+					? row.content.replyToMessageId
+					: undefined;
+		let replyHeaders = null;
+		if (sourceId && operation.kind !== "discard_draft") {
+			const [source] = await tx
+				.select({ headers: mailMessages.replyHeaders })
+				.from(mailMessages)
+				.where(
+					and(
+						eq(mailMessages.id, sourceId),
+						eq(mailMessages.mailboxId, mailboxId),
+						eq(mailMessages.organizationId, actor.organizationId),
+					),
+				)
+				.for("share");
+			if (!source?.headers)
+				return {
+					status: 422,
+					data: {
+						error:
+							"The original message is unavailable. Use as a new message, then save the draft, or discard it.",
+					},
+				};
+			replyHeaders = outgoingReply(source.headers);
+		}
 		if (operation.kind === "save_draft") {
 			const [sent] = await tx
 				.select({ id: outbox.id })
@@ -156,6 +199,7 @@ export async function draftOperation(
 				...actor,
 				mailboxId,
 				recipient: row.content.recipient,
+				replyHeaders,
 				subject: row.content.subject,
 				body: row.content.body,
 				attachments: row.content.attachments,

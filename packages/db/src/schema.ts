@@ -456,6 +456,16 @@ export const mailFolders = app.table(
 	],
 );
 
+export type MessageReplyHeaders = {
+	from?: string[];
+	messageId: string | null;
+	replyTo: string[];
+	to: string[];
+	cc: string[];
+	references: string[];
+};
+export type OutgoingReplyHeaders = { inReplyTo: string; references: string[] };
+
 export const mailMessages = app.table(
 	"mail_messages",
 	{
@@ -466,6 +476,7 @@ export const mailMessages = app.table(
 		uidValidity: bigint("uid_validity", { mode: "number" }).notNull(),
 		uid: bigint("uid", { mode: "number" }).notNull(),
 		messageId: text("message_id"),
+		replyHeaders: jsonb("reply_headers").$type<MessageReplyHeaders>(),
 		contentHash: text("content_hash"),
 		size: integer("size").notNull(),
 		flags: jsonb("flags").$type<string[]>().notNull(),
@@ -530,6 +541,7 @@ export const readMarks = app.table(
 export const outbox = app.table(
 	"outbox",
 	{
+		replyHeaders: jsonb("reply_headers").$type<OutgoingReplyHeaders>(),
 		attachments: jsonb("attachments")
 			.$type<
 				Array<{ name: string; type: string; data: string; size: number }>
