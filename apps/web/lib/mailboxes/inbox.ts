@@ -146,7 +146,7 @@ export function queryInbox(
 								),
 							},
 						}
-					: null;
+					: { message: null };
 			}
 			const terms = query.query
 				.toLowerCase()

@@ -1,0 +1,1051 @@
+{
+  "measuredAt": "2026-12-29T04:13:18.487Z",
+  "environment": "local production build; synthetic six-message mailbox; Chromium; no provider network",
+  "browser": "153.0.8010.12",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "refreshMs": 27,
+  "load": {
+    "users": 5,
+    "requests": 100,
+    "successfulRequests": 100,
+    "syntheticReconciliationCycles": 10,
+    "elapsedMs": 1108,
+    "medianMs": 7,
+    "p95Ms": 12,
+    "maxMs": 26,
+    "scope": "Five independent authenticated viewers, 100 list/detail requests concurrent with ten synthetic inventory reconciliations; six-message mailbox, no IMAP network or send workload."
+  },
+  "samples": [
+    {
+      "profile": "local unthrottled",
+      "run": 1,
+      "coldInboxMs": 150,
+      "coldReaderMs": 114,
+      "warmReaderMs": 33,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 5
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 8
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 9
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 13
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 15
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 17
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 18
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 15
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 31
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 4
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 17
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 17
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 18
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 18
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 5
+        }
+      ]
+    },
+    {
+      "profile": "local unthrottled",
+      "run": 2,
+      "coldInboxMs": 57,
+      "coldReaderMs": 48,
+      "warmReaderMs": 36,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 3
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 3
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 5
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 5
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 6
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 8
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 9
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 4
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 2
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 8
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 8
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 4
+        }
+      ]
+    },
+    {
+      "profile": "local unthrottled",
+      "run": 3,
+      "coldInboxMs": 56,
+      "coldReaderMs": 46,
+      "warmReaderMs": 36,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 2
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 2
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 5
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 7
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 9
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 3
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 2
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 8
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 4
+        }
+      ]
+    },
+    {
+      "profile": "local unthrottled",
+      "run": 4,
+      "coldInboxMs": 57,
+      "coldReaderMs": 48,
+      "warmReaderMs": 39,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 2
+        },
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 2
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 3
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 7
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 9
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 3
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 2
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 8
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 4
+        }
+      ]
+    },
+    {
+      "profile": "local unthrottled",
+      "run": 5,
+      "coldInboxMs": 56,
+      "coldReaderMs": 49,
+      "warmReaderMs": 36,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 3
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 2
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 7
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 9
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 4
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 5
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 3
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 2
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 6
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 7
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 8
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 5
+        }
+      ]
+    },
+    {
+      "profile": "4x CPU, 150ms latency, 1.6Mbps down",
+      "run": 1,
+      "coldInboxMs": 1984,
+      "coldReaderMs": 238,
+      "warmReaderMs": 37,
+      "requests": 16,
+      "transferBytes": 159483,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 199
+        },
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 321
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 291
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 350
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 418
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 620
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 831
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 966
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 163
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 160
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 156
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 171
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 193
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 209
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 174
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 163
+        }
+      ]
+    },
+    {
+      "profile": "4x CPU, 150ms latency, 1.6Mbps down",
+      "run": 2,
+      "coldInboxMs": 1990,
+      "coldReaderMs": 224,
+      "warmReaderMs": 35,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 328
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 208
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 358
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 298
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 425
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 628
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 838
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 973
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 163
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 162
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 180
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 186
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 200
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 224
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 163
+        }
+      ]
+    },
+    {
+      "profile": "4x CPU, 150ms latency, 1.6Mbps down",
+      "run": 3,
+      "coldInboxMs": 1981,
+      "coldReaderMs": 228,
+      "warmReaderMs": 54,
+      "requests": 15,
+      "transferBytes": 158842,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 320
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 200
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 290
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 349
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 830
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 966
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 418
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 613
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 162
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 154
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 157
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 180
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 186
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 209
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 175
+        }
+      ]
+    },
+    {
+      "profile": "4x CPU, 150ms latency, 1.6Mbps down",
+      "run": 4,
+      "coldInboxMs": 1986,
+      "coldReaderMs": 225,
+      "warmReaderMs": 38,
+      "requests": 16,
+      "transferBytes": 159483,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 206
+        },
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 327
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 357
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 837
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 972
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 297
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 424
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 626
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 162
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 164
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 170
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 185
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 201
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 215
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 166
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 178
+        }
+      ]
+    },
+    {
+      "profile": "4x CPU, 150ms latency, 1.6Mbps down",
+      "run": 5,
+      "coldInboxMs": 1990,
+      "coldReaderMs": 247,
+      "warmReaderMs": 38,
+      "requests": 16,
+      "transferBytes": 159483,
+      "resources": [
+        {
+          "kind": "link",
+          "transfer": 7169,
+          "encoded": 6869,
+          "durationMs": 328
+        },
+        {
+          "kind": "link",
+          "transfer": 2270,
+          "encoded": 1970,
+          "durationMs": 208
+        },
+        {
+          "kind": "script",
+          "transfer": 7950,
+          "encoded": 7650,
+          "durationMs": 358
+        },
+        {
+          "kind": "script",
+          "transfer": 4654,
+          "encoded": 4354,
+          "durationMs": 296
+        },
+        {
+          "kind": "script",
+          "transfer": 3815,
+          "encoded": 3515,
+          "durationMs": 425
+        },
+        {
+          "kind": "script",
+          "transfer": 10825,
+          "encoded": 10525,
+          "durationMs": 619
+        },
+        {
+          "kind": "script",
+          "transfer": 46746,
+          "encoded": 46446,
+          "durationMs": 837
+        },
+        {
+          "kind": "script",
+          "transfer": 72052,
+          "encoded": 71752,
+          "durationMs": 972
+        },
+        {
+          "kind": "api",
+          "transfer": 489,
+          "encoded": 189,
+          "durationMs": 154
+        },
+        {
+          "kind": "api",
+          "transfer": 379,
+          "encoded": 79,
+          "durationMs": 156
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 178
+        },
+        {
+          "kind": "api",
+          "transfer": 331,
+          "encoded": 31,
+          "durationMs": 185
+        },
+        {
+          "kind": "api",
+          "transfer": 391,
+          "encoded": 91,
+          "durationMs": 200
+        },
+        {
+          "kind": "api",
+          "transfer": 799,
+          "encoded": 499,
+          "durationMs": 223
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 171
+        },
+        {
+          "kind": "api",
+          "transfer": 641,
+          "encoded": 341,
+          "durationMs": 161
+        }
+      ]
+    }
+  ],
+  "limits": "Five lab samples per profile, not field Core Web Vitals, actual device performance, provider sync latency or large-mailbox capacity."
+}

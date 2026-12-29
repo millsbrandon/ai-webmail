@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is the sole active task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is the sole active task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -942,3 +942,60 @@ W34 freshness/performance evidence remain open.
 Focused independent re-review found no remaining blocking findings in these
 fixes and inspected regenerated narrow inbox/composer screenshots. Reviewer was
 read-only and did not run tests; the validation above was run by the implementer.
+
+
+## W34 — Scoped warm navigation and freshness
+
+Continue from mobile checkpoint `74e9b5e` on `feat/W34-mail-freshness`.
+W33 moves to review with physical-device/zoom limits explicit. W34 is the sole
+active implementation task. Add bounded component-owned detail reuse with
+mandatory revalidation, foreground/reconnect refresh, current catalog grants,
+and open-reader reconciliation. No localStorage, IndexedDB, service-worker mail
+cache or shared server cache. Preserve transactional send idempotency. Test
+out-of-order responses, updated/deleted messages, revocation, cross-mailbox
+navigation and offline recovery using synthetic fixtures; measure before claims.
+
+### Required knowledge and notification scope addition
+
+Owner's Dec 28 requirements are recorded in
+`KNOWLEDGE_AND_NOTIFICATION_ACCEPTANCE.md` as K01–K05: final-human-sent evidence
+learning and revisions, conditional fact/event selection, customer-only AI
+eligibility, exact-version human review/conversation/cost limits, and a private
+staff notification adapter. These are required completion criteria with concrete
+fixtures and independent review, scheduled after the current W34 checkpoint in
+dependency order. No AI/automatic replies/SMS are enabled by this scope addition;
+provider/cost/live-send gates remain intact. No additional audit proposals added.
+
+### W39 — Mobile checkpoint deployment
+
+Mobile checkpoint `74e9b5e3273fa7d94fdf5f7afdf4a5246f3eccb1` from
+[PR #33](https://github.com/millsbrandon/ai-webmail/pull/33) passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52335870096),
+a Linux production build and service-user file-access checks. Took verified
+database dumps and service snapshots before activation, retaining the prior
+release. Public and loopback health returned ok; web and worker are active.
+No schema change or live mail send was needed for this UI-only deployment.
+
+W34 warm-navigation checkpoint: bounded ten-message component cache scoped by
+session/organization/mailbox, mandatory authorized revalidation, visible-tab
+15-second refresh plus foreground/reconnect events, catalog-before-child refresh,
+and open-reader metadata/body reconciliation. Session changes clear the CSRF
+bootstrap and remount private views; confirmed revocation removes content. Normal
+message deletion evicts only that message after mailbox authorization. No private
+mail in localStorage/IndexedDB/service workers and no shared server cache.
+
+Independent review found and drove fixes for deleted-message access handling,
+delayed mark overwriting newer content, session/CSRF coordination, and comparing
+new-session grants with old-session grants. Focused re-review found no remaining
+blocking findings. Implementer validation passed lint/typecheck, 48 unit and
+43 integration tests, all 22 regular Chromium tests, web/worker builds, and the
+separately invoked production performance test. The normal suite intentionally
+skips only that dedicated measurement test.
+
+`docs/evidence/W34/README.md` and raw JSON record five samples per network/CPU
+profile and a five-user/100-request synthetic reconciliation load. Throttled
+median warm reader display was 38ms versus 228ms cold; all 100 load requests
+succeeded. These do not prove remote provider freshness or large-mailbox capacity.
+No migration; rollback restores the preceding UI/API while retaining all mail.
+Broader W34/release acceptance remains open. Staged/history secret scans and
+whitespace review precede publication.
