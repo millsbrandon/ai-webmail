@@ -56,3 +56,21 @@ UIDPLUS; no such path is exposed by this adapter.
 - Add database, protocol, browser/accessibility and independent review evidence,
   then explicitly gated activation and owned-fixture interoperability checks.
   No provider writes are enabled by this preparatory checkpoint.
+
+## Local MIME snapshots
+
+`draft-snapshot.ts` uses Nodemailer's local stream transport with file/URL access
+disabled and CRLF line endings. It preserves To/Cc/Bcc, Unicode text, reply
+references and binary attachments. Blank-recipient drafts serialize; unfinished
+addresses remain valid local drafts with an explicit incomplete-recipients result.
+The worker must supply the authorized From and a verified app source ID for a
+reply. Wire threading headers are optional when the original lacks Message-ID;
+no replacement original ID is invented. Draft/version headers are correlation
+hints, not authority to delete or overwrite a provider copy.
+
+The [stream transport documentation](https://nodemailer.com/transports/stream)
+and pinned implementation confirm that this transport does not submit SMTP and
+retains Bcc in private serialized MIME. The existing outbound-send path retains
+its separate tested Bcc handling. Snapshot bytes must be stored once per attempt;
+MIME boundaries can differ if rendered again. Local serialization does not enable
+provider writes or establish live interoperability.

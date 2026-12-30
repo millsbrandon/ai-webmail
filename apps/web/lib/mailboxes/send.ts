@@ -1,3 +1,13 @@
+import {
+	type SendAttachment,
+	validAttachments,
+} from "@ai-webmail/domain/mail-draft";
+
+export {
+	type SendAttachment,
+	validAttachments,
+} from "@ai-webmail/domain/mail-draft";
+
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { outbox } from "@ai-webmail/db/schema";
 import { recipientLists } from "@ai-webmail/domain/mail-recipients";
@@ -6,43 +16,6 @@ import {
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
 import { and, desc, eq } from "drizzle-orm";
-export type SendAttachment = {
-	name: string;
-	type: string;
-	data: string;
-	size: number;
-};
-export function validAttachments(value: unknown): value is SendAttachment[] {
-	if (!Array.isArray(value) || value.length > 20) return false;
-	let total = 0;
-	for (const a of value) {
-		if (
-			!a ||
-			typeof a !== "object" ||
-			typeof a.name !== "string" ||
-			a.name.length < 1 ||
-			a.name.length > 180 ||
-			/[\r\n\0/\\]/.test(a.name) ||
-			typeof a.type !== "string" ||
-			!/^[-a-z0-9.+]+\/[-a-z0-9.+]+$/i.test(a.type) ||
-			typeof a.data !== "string" ||
-			!Number.isSafeInteger(a.size) ||
-			a.size < 0 ||
-			a.size > 25 * 1024 * 1024 ||
-			a.data.length !== Math.ceil(a.size / 3) * 4 ||
-			/[^A-Za-z0-9+/=]/.test(a.data)
-		)
-			return false;
-		total += a.size;
-		if (total > 25 * 1024 * 1024) return false;
-		if (
-			Buffer.from(a.data, "base64").length !== a.size ||
-			Buffer.from(a.data, "base64").toString("base64") !== a.data
-		)
-			return false;
-	}
-	return true;
-}
 export function validSend(v: Record<string, unknown>) {
 	return (
 		typeof v.id === "string" &&
