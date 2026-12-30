@@ -1,5 +1,6 @@
 import { Resolver } from "node:dns/promises";
-import { Agent, request } from "node:https";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import { Agent, type RequestOptions, request } from "node:https";
 import { checkServerIdentity } from "node:tls";
 import type {
 	KnowledgeUrlTransport,
@@ -73,41 +74,51 @@ async function resolve(
 		signal.removeEventListener("abort", cancel);
 	}
 }
-export const nodeKnowledgeUrlTransport: KnowledgeUrlTransport = {
-	resolve,
-	request: async (target, signal) => {
-		const options = pinnedKnowledgeOptions(target);
-		const agent = new Agent({
-			keepAlive: false,
-			maxCachedSessions: 0,
-			maxSockets: 1,
-			proxyEnv: {},
-		});
-		return new Promise((resolve, reject) => {
-			const req = request({ ...options, agent, signal }, (res) => {
-				res.on("error", () => {});
-				const headers = Object.fromEntries(
-					Object.entries(res.headersDistinct).map(([k, v]) => [
-						k,
-						v?.length === 1 ? v[0] : v,
-					]),
-				);
-				resolve({
-					status: res.statusCode ?? 0,
-					headers: headers,
-					body: res,
-					close: () => {
-						res.destroy();
-						req.destroy();
-						agent.destroy();
-					},
+type RequestFactory = (
+	options: RequestOptions,
+	onResponse: (response: IncomingMessage) => void,
+) => ClientRequest;
+/** Internal factory: production uses Node's direct request; synthetic tests inject a loopback wire connector. */
+export function createNodeKnowledgeUrlTransport(
+	requestFactory: RequestFactory = request,
+): KnowledgeUrlTransport {
+	return {
+		resolve,
+		request: async (target, signal) => {
+			const options = pinnedKnowledgeOptions(target);
+			const agent = new Agent({
+				keepAlive: false,
+				maxCachedSessions: 0,
+				maxSockets: 1,
+				proxyEnv: {},
+			});
+			return new Promise((resolve, reject) => {
+				const req = requestFactory({ ...options, agent, signal }, (res) => {
+					res.on("error", () => {});
+					const headers = Object.fromEntries(
+						Object.entries(res.headersDistinct).map(([k, v]) => [
+							k,
+							v?.length === 1 ? v[0] : v,
+						]),
+					);
+					resolve({
+						status: res.statusCode ?? 0,
+						headers: headers,
+						body: res,
+						close: () => {
+							res.destroy();
+							req.destroy();
+							agent.destroy();
+						},
+					});
 				});
+				req.once("error", (error) => {
+					agent.destroy();
+					reject(error);
+				});
+				req.end();
 			});
-			req.once("error", (error) => {
-				agent.destroy();
-				reject(error);
-			});
-			req.end();
-		});
-	},
-};
+		},
+	};
+}
+export const nodeKnowledgeUrlTransport = createNodeKnowledgeUrlTransport();

@@ -3967,3 +3967,26 @@ staged secret scan passed. No schema change; fresh migrations not repeated.
  Actual synthetic
 TLS wire qualification, scoped URL configuration and retention/current-approval
 integration remain next. W25 remains sole active task, 15/40 complete, local72/live48.
+
+
+### W25 synthetic pinned TLS wire qualification — 2026-12-30
+
+URL boundary PR118 `426e8a0cc39bf0df70be6d9fa5dcad66487a4200` published after
+independent review and full local validation. Added an internal request-factory
+test seam with unchanged default direct Node HTTPS request. A temporary
+synthetic loopback TLS server validates actual SNI/Host, normal hostname
+verification, proxy environment isolation, credential absence, no redirect/retry,
+duplicate headers, oversized/truncated body, stalled TLS/body and socket closure.
+Pinned public IP and port options are asserted before substituting the loopback
+test destination and temporary CA. No real public routing or DNS resolution
+is claimed. First raw stalled server fixture did not consume TLS bytes/FIN;
+resuming the socket makes peer-observed closure testable. The truncated response
+now flushes headers and sends partial data before closing. Targeted wire test
+passed. Independent final review is clear. All 192 unit and 97 integration tests,
+lint, typecheck and web/worker builds passed. No application entrypoint, UI or
+schema changed, so the previous 39-test Chromium and fresh-migration evidence
+were not repeated. History secret scan passed across 145 commits; staged scan
+passed. See [URL boundary and wire evidence](KNOWLEDGE_URL_BOUNDARY.md).
+W25 remains sole active task, 15/40 complete, local72/live48. No live fetch,
+model, provider or deployment. Next: scoped URL approval/configuration revisions,
+durable fetch reservation and current-proof pending snapshot retention.
