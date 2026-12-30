@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 mailbox labels and folder moves is the sole active implementation task.
+feasibility gates. W15 folder synchronization is in review; W19 durable composer and provider Drafts mirroring is the sole active implementation task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 search, labels, folder moves and provider flags is in review.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -89,8 +89,8 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels and guarded move/recovery deployed and owned-mailbox qualified; provider flag presentation and freshness qualification in progress | A01,A02 |
-| W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
+| W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels and guarded move/recovery deployed and owned-mailbox qualified; provider stars and owned-fixture freshness qualified; remaining route/workflow acceptance tracked below | A01,A02 |
+| W19 | Build composer and draft version/sync | in_progress | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -1585,3 +1585,35 @@ this checkpoint passes exact-commit CI and activation. Owned-fixture provider
 flag-change latency qualification is prepared but not yet run. W18 remains the
 sole active task; this increment does not establish broad provider or physical
 device acceptance. Rollback retains the existing compatible move worker/schema.
+
+
+### W39 — Provider-star release and freshness qualification
+
+PR49 commit `424ac39f85e51ae90996c7ae995c18167256bca2` passed exact push CI
+`52669440868` and is deployed. Private pre-build and pre-switch database backups
+passed archive listing. Linux web/worker builds and public/loopback health checks
+passed; both services are active with existing move gates preserved. No schema
+change was needed (26 migrations). Observed service memory was approximately
+57.4 MiB web and 43.8 MiB worker, with 25 GiB free disk before the build.
+
+Owned-fixture qualification changed only Seen/Flagged on the earlier synthetic
+move-roundtrip message, with exact folder UIDVALIDITY/UID guards. The ordinary
+worker poll exposed the star/unseen change through authenticated public HTTPS
+after 18,199 ms; restoration appeared after 60,265 ms. Starred plus unread counts
+and the subject filter matched. A temporary viewer's personal read override
+remained independent of the provider flags. Original flags were restored, and
+temporary session/principal/grant/read marker were removed. No SMTP send or
+customer mailbox access occurred. These are two observations on one small owned
+mailbox, not a percentile or large-mailbox freshness guarantee.
+
+Independent scope review recommends W18 review rather than done. Keep dedicated
+search/bookmarkable filter routes and unified/all-view information architecture
+explicitly open; exceptional independent-history move recovery remains manual.
+W15 retains broader external-action/large-mailbox qualification; W16 retains
+conversation aggregation; W33/W34 retain physical-device and load acceptance.
+
+W19 provider Drafts mirroring is now the sole active implementation task. Start
+with bounded tracked-copy protocol operations and synthetic tests, then durable
+version snapshots, conflict/recovery state, user-visible status and owned-mailbox
+qualification. PostgreSQL remains the draft authority. Never remove unknown
+provider drafts or replay an uncertain APPEND. No AI or notification gate changes.
