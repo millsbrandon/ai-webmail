@@ -200,3 +200,21 @@ lost append and deletion responses are not replayed, known mappings recover by
 observation, restarts preserve uncertainty, and revoked actors cannot submit.
 Registration/folder mapping, retention scheduling, owner recovery controls and
 live activation are still separate unfinished work.
+
+## Composer status
+
+The scoped `draft_sync` operation returns only the saved version and a small
+status/send-block flag. It requires current compose access; owner status alone
+is insufficient. It does not return draft bodies, attachments, prior recipients
+or provider identities. The composer checks status while visible/online, on
+focus/reconnect and after saving, with a 15-second interval and bounded abortable
+requests. Status refresh never replaces draft content.
+
+The UI distinguishes local-only storage, pending work, verification, confirmed
+copy, cleanup and manual review. Sending is disabled during the same unresolved
+states enforced by the backend; stale UI is not authorization. A local save
+invalidates its earlier confirmation. A different saved version from another
+device clears the status, preserves current edits and requires an explicit reload
+before sending. Delayed replies for a pre-save version cannot restore an old
+confirmation. This status UI does not enable provider processing or implement
+owner conflict resolution.

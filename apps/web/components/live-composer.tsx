@@ -5,6 +5,7 @@ import {
 } from "@ai-webmail/domain/mail-recipients";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestCsrfToken } from "../lib/auth/csrf-client";
+import type { DraftSyncStatus } from "../lib/mailboxes/draft-sync-status";
 import type { MailDraft } from "../lib/mailboxes/drafts";
 
 class DraftRequestError extends Error {
@@ -15,6 +16,16 @@ class DraftRequestError extends Error {
 		super(message);
 	}
 }
+const syncLabels: Record<DraftSyncStatus["state"], string> = {
+	local: "Saved in AI Webmail only.",
+	waiting: "Provider copy is waiting to sync.",
+	syncing:
+		"Checking the provider copy. Sending will be available when this finishes.",
+	synced: "Provider copy confirmed for this saved version.",
+	cleanup: "Provider draft cleanup is waiting. Your app draft is saved.",
+	review:
+		"Provider copy needs review. Sending is paused; your saved draft is preserved.",
+};
 const blank: MailDraft = {
 	format: "mail-v1",
 	recipient: "",
@@ -49,6 +60,10 @@ export function LiveComposer({
 	const [showCopies, setShowCopies] = useState(false);
 	const [loaded, setLoaded] = useState(!existing);
 	const [status, setStatus] = useState("");
+	const [mirror, setMirror] = useState<DraftSyncStatus | null>(null);
+	const [mirrorUnavailable, setMirrorUnavailable] = useState(false);
+	const [mirrorStale, setMirrorStale] = useState(false);
+	const [mirrorRefresh, setMirrorRefresh] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [sending, setSending] = useState(false);
 	const [closing, setClosing] = useState(false);
@@ -64,11 +79,13 @@ export function LiveComposer({
 	const alive = useRef(true);
 	const dirty = content !== saved;
 	const call = useCallback(
-		async (payload: object) => {
+		async (payload: object, signal?: AbortSignal) => {
 			try {
 				const response = await fetch("/api/inbox", {
 					method: "POST",
-					signal: AbortSignal.timeout(15000),
+					signal: signal
+						? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+						: AbortSignal.timeout(15000),
 					cache: "no-store",
 					headers: {
 						"Content-Type": "application/json",
@@ -103,6 +120,9 @@ export function LiveComposer({
 			const data = await call({ kind: "draft" });
 			if (!alive.current) return;
 			version.current = data.version;
+			setMirror(null);
+			setMirrorStale(false);
+			setMirrorUnavailable(false);
 			setContent(data.content);
 			setSaved(data.content);
 			setLoaded(true);
@@ -123,6 +143,62 @@ export function LiveComposer({
 			fileSelection.current++;
 		};
 	}, [existing, reload]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Successful saves and explicit refreshes must restart the status check.
+	useEffect(() => {
+		if (!loaded || sent || version.current === 0) return;
+		const controller = new AbortController();
+		let disposed = false,
+			busy = false;
+		const refresh = async () => {
+			if (
+				disposed ||
+				busy ||
+				document.visibilityState !== "visible" ||
+				!navigator.onLine
+			)
+				return;
+			busy = true;
+			const requestedVersion = version.current;
+			try {
+				const data = await call({ kind: "draft_sync" }, controller.signal);
+				if (disposed || requestedVersion !== version.current) return;
+				if (data.version !== requestedVersion) {
+					setMirror(null);
+					setMirrorStale(true);
+					setMirrorUnavailable(false);
+					return;
+				}
+				if (
+					data.version === version.current &&
+					data.sync &&
+					Object.hasOwn(syncLabels, data.sync.state) &&
+					typeof data.sync.blockSend === "boolean"
+				) {
+					setMirror(data.sync);
+					setMirrorStale(false);
+					setMirrorUnavailable(false);
+				}
+			} catch {
+				if (!disposed) setMirrorUnavailable(true);
+			} finally {
+				busy = false;
+			}
+		};
+		void refresh();
+		const timer = setInterval(() => void refresh(), 15000);
+		window.addEventListener("focus", refresh);
+		window.addEventListener("online", refresh);
+		document.addEventListener("visibilitychange", refresh);
+		return () => {
+			disposed = true;
+			controller.abort();
+			clearInterval(timer);
+			window.removeEventListener("focus", refresh);
+			window.removeEventListener("online", refresh);
+			document.removeEventListener("visibilitychange", refresh);
+		};
+	}, [call, loaded, sent, saved, mirrorRefresh]);
+
 	const save = useCallback(async () => {
 		if (inFlight.current || !loaded || !filesReady || sent) return false;
 		if (!dirty && version.current > 0) return true;
@@ -137,6 +213,9 @@ export function LiveComposer({
 			});
 			version.current = data.version;
 			if (alive.current) {
+				setMirror(null);
+				setMirrorStale(false);
+				setMirrorUnavailable(false);
 				setSaved(content);
 				setStatus(`Saved · v${data.version}`);
 				setHalted(false);
@@ -412,6 +491,8 @@ export function LiveComposer({
 						type="submit"
 						disabled={
 							!loaded ||
+							mirror?.blockSend ||
+							mirrorStale ||
 							!filesReady ||
 							saving ||
 							sending ||
@@ -437,7 +518,7 @@ export function LiveComposer({
 					>
 						Save draft
 					</button>
-					{halted && (
+					{(halted || mirrorStale) && (
 						<button
 							type="button"
 							disabled={saving || sending}
@@ -493,6 +574,33 @@ export function LiveComposer({
 						Discard draft
 					</button>
 				</div>
+				{version.current > 0 &&
+					!sent &&
+					(mirror || mirrorUnavailable || mirrorStale) && (
+						<div className="draft-sync-status">
+							<p className="draft-sync-message" role="status">
+								{mirrorStale
+									? "Another editor changed this draft. Your edits are still here. Reload the saved version before sending."
+									: mirrorUnavailable
+										? "Provider status is unavailable. Your saved draft remains in AI Webmail."
+										: dirty && mirror?.state !== "local"
+											? "Save your changes to update the provider copy."
+											: mirror
+												? syncLabels[mirror.state]
+												: ""}
+							</p>
+							{(mirrorUnavailable || mirror?.blockSend) && (
+								<button
+									type="button"
+									className="draft-sync-refresh"
+									onClick={() => setMirrorRefresh((value) => value + 1)}
+								>
+									Refresh sync status
+								</button>
+							)}
+						</div>
+					)}
+
 				<p className="compose-save-status" role="status">
 					{status ||
 						(loaded ? "Start writing to save a draft." : "Opening draft…")}

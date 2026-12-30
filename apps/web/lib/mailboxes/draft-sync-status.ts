@@ -1,0 +1,75 @@
+import type { WebmailDatabase } from "@ai-webmail/db/client";
+import {
+	draftMirrorAttempts as attempts,
+	draftMirrorHeads as heads,
+} from "@ai-webmail/db/schema";
+import { and, desc, eq, inArray } from "drizzle-orm";
+export type DraftSyncStatus = {
+	state: "local" | "waiting" | "syncing" | "synced" | "cleanup" | "review";
+	blockSend: boolean;
+};
+// Caller must already hold current compose authorization for this exact scope.
+// Return only status, never MIME bytes, provider identifiers or prior recipients.
+export async function draftSyncStatus(
+	db: WebmailDatabase,
+	scope: { organizationId: string; mailboxId: string; draftId: string },
+	version: number,
+): Promise<DraftSyncStatus> {
+	const [head] = await db
+		.select({ version: heads.desiredVersion, state: heads.desiredState })
+		.from(heads)
+		.where(
+			and(
+				eq(heads.organizationId, scope.organizationId),
+				eq(heads.mailboxId, scope.mailboxId),
+				eq(heads.draftId, scope.draftId),
+			),
+		);
+	if (!head) return { state: "local", blockSend: false };
+	if (head.state === "removed") return { state: "review", blockSend: true };
+	const key = and(
+		eq(attempts.organizationId, scope.organizationId),
+		eq(attempts.mailboxId, scope.mailboxId),
+		eq(attempts.draftId, scope.draftId),
+	);
+	const [active] = await db
+		.select({ state: attempts.state, kind: attempts.kind })
+		.from(attempts)
+		.where(
+			and(
+				key,
+				inArray(attempts.state, [
+					"queued",
+					"submitting",
+					"verification_pending",
+					"unknown",
+					"conflict",
+				]),
+			),
+		)
+		.limit(1);
+	if (active) {
+		if (active.state === "unknown" || active.state === "conflict")
+			return { state: "review", blockSend: true };
+		if (active.state !== "queued") return { state: "syncing", blockSend: true };
+		return {
+			state: active.kind === "retire" ? "cleanup" : "waiting",
+			blockSend: false,
+		};
+	}
+	const [completed] = await db
+		.select({ version: attempts.version })
+		.from(attempts)
+		.where(
+			and(key, eq(attempts.kind, "append"), eq(attempts.state, "completed")),
+		)
+		.orderBy(desc(attempts.version))
+		.limit(1);
+	return {
+		state:
+			completed?.version === version && head.version === version
+				? "synced"
+				: "waiting",
+		blockSend: false,
+	};
+}
