@@ -18,6 +18,10 @@ import {
 	readMarks,
 	users,
 } from "@ai-webmail/db/schema";
+import {
+	getAccessibleMailbox,
+	listAccessibleMailboxes,
+} from "@ai-webmail/domain/mailbox-access";
 import { and, eq, inArray } from "drizzle-orm";
 import {
 	type ConversationList,
@@ -208,6 +212,14 @@ test("unified conversation counts and rows share authorized matching-copy semant
 			assert.equal(result.status, 200);
 			return result.data as ConversationList;
 		};
+		assert.equal(
+			await getAccessibleMailbox(db, { userId, organizationId: "" }, boxA),
+			undefined,
+		);
+		assert.deepEqual(
+			await listAccessibleMailboxes(db, { userId, organizationId: "" }),
+			[],
+		);
 		let view = await read();
 		assert.deepEqual(view.counts, { total: 3, unread: 2, pending: 1 });
 		assert.equal(view.rows.length, 3);

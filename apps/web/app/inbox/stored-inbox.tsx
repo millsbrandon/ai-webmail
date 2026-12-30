@@ -19,7 +19,11 @@ import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
 } from "../../lib/auth/csrf-client";
-import { emptyInboxRoute, type InboxRoute } from "../../lib/inbox-route";
+import {
+	emptyInboxRoute,
+	type InboxRoute,
+	inboxSignInHref,
+} from "../../lib/inbox-route";
 import { useMailRefresh } from "../../lib/mail-refresh";
 import type { MailDraft } from "../../lib/mailboxes/drafts";
 import { type InboxNavigate, useInboxRoute } from "../../lib/use-inbox-route";
@@ -186,7 +190,7 @@ export function StoredInbox() {
 				</a>
 				<a
 					className="webmail-icon-link"
-					href="/login"
+					href={inboxSignInHref(route)}
 					aria-label="Account"
 					aria-disabled={editing}
 					onClick={(event) => {
@@ -240,7 +244,7 @@ export function StoredInbox() {
 			) : failed ? (
 				<section className="mail-reader-empty">
 					<h1>Inbox unavailable</h1>
-					<a href="/login">Sign in again</a>
+					<a href={inboxSignInHref(route)}>Sign in again</a>
 				</section>
 			) : !boxes || !navigation.ready ? (
 				<p role="status">{catalogNotice || "Opening inbox…"}</p>

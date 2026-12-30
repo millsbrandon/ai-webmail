@@ -152,3 +152,18 @@ export function inboxHref(route: InboxRoute) {
 	if (route.view !== "inbox") values.set("view", route.view);
 	return `/inbox${values.size ? `?${values}` : ""}`;
 }
+
+/** Sign-in may resume only a validated local inbox view, never an arbitrary URL. */
+export function safeInboxReturn(value: string | null | undefined) {
+	if (
+		!value ||
+		value.length > 5000 ||
+		(value !== "/inbox" && !value.startsWith("/inbox?"))
+	)
+		return "/inbox";
+	const parsed = parseInboxRoute(value.slice("/inbox".length));
+	return parsed.invalid ? "/inbox" : inboxHref(parsed.route);
+}
+export function inboxSignInHref(route: InboxRoute) {
+	return `/login?returnTo=${encodeURIComponent(inboxHref(route))}`;
+}

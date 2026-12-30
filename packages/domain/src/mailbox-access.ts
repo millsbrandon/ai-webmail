@@ -117,6 +117,7 @@ function scopedMailboxes(
 	actor: { userId: string; organizationId?: string },
 	capability: MailboxCapability,
 	mailboxId?: string,
+	allOrganizations = false,
 ) {
 	return db
 		.select(mailboxSelection)
@@ -141,9 +142,11 @@ function scopedMailboxes(
 		.innerJoin(users, eq(users.id, mailboxMemberships.userId))
 		.where(
 			and(
-				actor.organizationId
-					? eq(mailboxes.organizationId, actor.organizationId)
-					: undefined,
+				allOrganizations
+					? undefined
+					: actor.organizationId
+						? eq(mailboxes.organizationId, actor.organizationId)
+						: sql`false`,
 				eq(mailboxMemberships.userId, actor.userId),
 				eq(users.status, "active"),
 				eq(mailboxes.status, "active"),
@@ -193,7 +196,13 @@ export async function listReadableMailboxesForUser(
 	userId: string,
 	lockForTransaction = false,
 ) {
-	const query = scopedMailboxes(db, { userId }, "read").orderBy(mailboxes.id);
+	const query = scopedMailboxes(
+		db,
+		{ userId },
+		"read",
+		undefined,
+		true,
+	).orderBy(mailboxes.id);
 	return (await (lockForTransaction ? query.for("share") : query)).map(
 		summarizeMailbox,
 	);
