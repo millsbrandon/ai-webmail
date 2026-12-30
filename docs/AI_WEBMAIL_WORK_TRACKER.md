@@ -2203,3 +2203,23 @@ fixture. Typecheck, lint, worker build and schema generation pass (no DDL change
 Independent review found an overly permissive identifier grammar; ASCII dot-atom
 validation and malformed/unsupported-form tests resolved it, with no remaining
 blocker on re-review. No deployment or complete W16 acceptance is claimed.
+
+### W16 — Bounded historical header recovery checkpoint
+
+PR #67 exact push CI passed. Header evidence is pushed as
+`39e029f45ab9b9342ff321b4e43922015de4d3f6` in
+[PR #68](https://github.com/millsbrandon/ai-webmail/pull/68), with exact push
+[CI 52698032325](https://github.com/millsbrandon/ai-webmail/actions/runs/52698032325)
+passed. Continue `feat/W16-header-backfill`: known stored messages missing thread
+evidence now recover only their bounded top-level HEADER section. A shared cap of
+20 reads across folders and the existing 100-update cap bound each poll. Sentinel,
+UID and terminator checks distinguish incomplete evidence; recorded permanent
+incompleteness is not retried endlessly. Manual reply fields remain preserved.
+
+Local tests pass: 96 unit and 67 integration, including the actual pinned adapter
+against a local TLS IMAP fixture asserting header-only PEEK, shared folder budgets,
+restart behavior and incomplete response bounds. Typecheck, lint and worker build
+pass after correcting a test-fixture-only type error. Independent review found no
+blocking issue; persistent header transport failures can still abort a folder
+read, so failure isolation is explicitly not claimed. No live mail, external sends
+or provider writes were used. No deployment or W16 completion claimed.

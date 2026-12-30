@@ -77,3 +77,25 @@ Legacy address backfill still reads envelopes under its existing shared budget,
 but preserves any prior full References and thread evidence. It never claims
 that an envelope proves full header completeness. Historical full-header backfill,
 transactional grouping and UI integration remain subsequent W16 work.
+
+## Historical header recovery
+
+For already stored messages with a full-content hash but no thread evidence, the
+worker now fetches the top-level HEADER section by exact UID under a read-only
+folder. The pinned adapter's real local TLS protocol test verifies
+`BODY.PEEK[HEADER]<0.65537>`: no message body or attachment fetch, no Seen write.
+64 KiB is the accepted header limit; one extra sentinel byte detects exhaustion.
+The reader validates returned UID, buffer and length, and requires a complete
+header terminator before parsing. Folder epoch and import revision checks remain
+in the existing read/import transaction path.
+
+At most 20 header reads share a mailbox poll budget across folders, alongside the
+existing 100 metadata-update cap. Recorded incomplete evidence prevents endless
+re-fetches for oversized/unsupported headers. Existing manual reply metadata and
+full reference chains are preserved. New full-MIME imports already carry evidence
+and need no extra request. Pending bodies use the existing download path.
+
+Transport/identity/bound violations throw and abort the folder read for retry;
+this increment does not isolate persistent backfill transport failures from
+ordinary synchronization. Qualification must track this limitation. No inference
+runs or memberships change merely because header recovery completed.
