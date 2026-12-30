@@ -2982,3 +2982,25 @@ precede publication. Production remains the qualified W23 release; no new live
 knowledge ingestion or activation is claimed. Next: disconnected structured
 fact/schedule selection with the explicitly requested synthetic K02 cases,
 complete-input guards and provenance, preserving the same D022 boundaries.
+
+### W25 conditional policy selector — 30 December 2026
+
+PR89 `ac9bac03ecf40378294890a96d302a489377ff6b` passed exact push
+[CI 52739593095](https://github.com/millsbrandon/ai-webmail/actions/runs/52739593095).
+It remains disconnected; no live knowledge deployment/activation is claimed.
+
+The next pure component evaluates complete trusted scoped facts/schedules with
+explicit same-condition supersession, approved-authority evidence, exact minor
+units and default/event/occurrence-override precedence. Unknown/conflicting/
+stale/private/unauthorized input requires review. Venue calendar cutoffs handle
+overnight dates without assuming 24-hour days; missing/repeated DST cutoff wall
+times fail closed. See [precise semantics](POLICY_SELECTION.md), particularly
+whole-trading-date event pricing and the one-occurrence bound.
+
+Independent review caught stale approval allowing a cheaper fallback and extreme
+calendar years throwing. Both were fixed and regression-tested. Final focused
+review found no remaining blocker. All 122 unit tests, lint and typecheck passed.
+No schema, browser route, worker wiring or live integration changed; the preceding
+PR89 full database/browser/build CI remains the baseline and exact new CI will
+run after publication. W25 remains active, total 15/40. K01 learning, persisted
+structured fact review and real schedule/draft integration are not claimed done.
