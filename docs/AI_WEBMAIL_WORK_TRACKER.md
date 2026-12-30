@@ -89,7 +89,7 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels deployed; guarded move/recovery implementation tested, with live activation and provider flag qualification pending | A01,A02 |
+| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels and guarded move/recovery deployed and owned-mailbox qualified; provider flag presentation and freshness qualification in progress | A01,A02 |
 | W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
@@ -1560,3 +1560,28 @@ Moving requires explicit mailbox delete permission; owner status alone does not
 bypass it. Recovery additionally requires owner role. Retain the current compatible
 worker/schema on rollback while unresolved moves exist, as documented in
 `docs/MOVE_RECOVERY.md`.
+
+
+### W18 — Synced provider stars and combined filters
+
+The inbox and reader now display the synced provider Flagged state. A Starred
+filter composes with folder, search, personal unread, assignment and label filters;
+rows and counts use the same scoped predicate. This is a read-only provider-state
+view; personal read markers retain their separate semantics. The interface states
+that provider changes appear after sync. Existing authorization and cache
+revocation paths apply, with no persistent private-mail cache introduced.
+
+Validation: lint, typecheck, 66 unit, 54 integration and 29 Chromium tests pass
+(the opt-in performance case is skipped), web and worker builds pass, and npm
+audit reports zero vulnerabilities. Tests cover combined filter/count accuracy,
+provider unflagging, independent personal read overrides, owner-without-grant
+isolation, disabled users and revocation. Browser checks include both-theme axe
+and 280/320/360/375/390/414/430/768/1280px containment. New screenshots are under
+`docs/evidence/W18-provider-flags/`. Independent source and screenshot review
+reported no blocking findings; the reviewer did not run tests.
+
+No migration is required. Live remains the preceding move/recovery release until
+this checkpoint passes exact-commit CI and activation. Owned-fixture provider
+flag-change latency qualification is prepared but not yet run. W18 remains the
+sole active task; this increment does not establish broad provider or physical
+device acceptance. Rollback retains the existing compatible move worker/schema.

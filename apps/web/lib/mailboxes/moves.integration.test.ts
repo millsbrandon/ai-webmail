@@ -156,6 +156,10 @@ test("move HTTP controls enforce gates, shared status, actor cancellation and sc
 			destination: "Archive",
 		};
 		assert.equal((await call(queued)).status, 409);
+		assert.equal(
+			(await call({ kind: "list", starredOnly: "yes" })).status,
+			400,
+		);
 		process.env.MAIL_MOVES_ENABLED = "true";
 		assert.equal((await call(queued, author, false)).status, 403);
 		assert.equal((await call({ ...queued, messageId: "bad" })).status, 400);
