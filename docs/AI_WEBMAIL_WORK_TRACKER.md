@@ -3004,3 +3004,29 @@ No schema, browser route, worker wiring or live integration changed; the precedi
 PR89 full database/browser/build CI remains the baseline and exact new CI will
 run after publication. W25 remains active, total 15/40. K01 learning, persisted
 structured fact review and real schedule/draft integration are not claimed done.
+
+### W25 learning evidence and category prerequisite — 30 December 2026
+
+PR90 `c7228c204180c4fb61bad49cb62c172bbe0fef4d` passed exact push
+[CI 52740798186](https://github.com/millsbrandon/ai-webmail/actions/runs/52740798186).
+The next disconnected pure contract distinguishes inbound evidence, excluded
+contexts and potential candidates from exact human-reviewed actually accepted
+replies. Existing outbox rows lack separate review/acceptance-time proof; no
+historical eligibility is inferred. See [contract](LEARNING_EVIDENCE.md).
+
+It requires complete trusted snapshots, separate read/learning grants, one fresh
+customer context decision, current scoped rules with deny precedence, an allowed
+human reviewer and exact final payload/source/revision/time evidence. Private,
+business/legal/uncertain, autonomous, unreviewed, partial or ambiguous outcomes
+never become shared-policy candidates. Candidate eligibility is not promotion or
+permission to call a model/send. Actual classification and durable capture are
+not wired.
+
+Independent review found malformed deny targets could disappear, snapshot
+completeness was unstated and permit provenance included unrelated reviewers.
+All were fixed and tested. Canonical source/revision deduplication also prevents
+a new event ID from recapturing the same evidence. Nine grouped new scenarios
+and all 131 unit tests pass, as do lint/typecheck. Final focused review found no
+remaining blocker. No schema/UI/worker/live change; exact new CI follows
+publication. W25 stays active, 15/40. Trusted repository assembly, transactional
+persistence/uniqueness, retention and downstream revocation remain next work.
