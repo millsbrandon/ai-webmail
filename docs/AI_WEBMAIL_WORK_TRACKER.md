@@ -1644,3 +1644,28 @@ code is unchanged; browser tests and web build were not rerun for this adapter.
 MIME, conflict/recovery, targeted retirement, UI and owned-mailbox acceptance.
 No schema or live-worker wiring is included; production remains PR49. W19 stays
 in progress. Source and staged secret scans precede publication.
+
+### W19 — Shared validation and local draft MIME snapshots
+
+PR51 `51780328ac1358a4c4b49114e2dfb77f56980dae` passed exact push CI
+`52670986199`. Continue on `feat/W19-draft-snapshots`: existing MailDraft and
+attachment validators now live in the domain package, with web compatibility
+exports and unchanged validation. The worker can serialize a bounded private
+MIME snapshot locally, retaining Bcc, Unicode, reply references and byte-exact
+attachments. Blank-recipient drafts work; incomplete recipients remain local
+without silent rewriting. Reply source authorization/binding stays the caller's
+responsibility, separate from optional wire threading headers.
+
+Independent review caught valid replies without a usable Message-ID being
+rejected. The serializer now accepts verified app sources without inventing
+threading headers, with a dedicated regression test. Re-review found no remaining
+blocker. Validation: lint/typecheck, 77 unit tests (including the final targeted
+worker rerun), 54 integration and 29 Chromium tests pass (one opt-in performance
+case skipped), web/worker builds pass, and npm audit reports zero vulnerabilities.
+The original SMTP Bcc/attachment checks still pass. No new UI screenshots are
+needed for this nonvisual change. Source/staged secret scans precede publication.
+
+This remains disconnected preparation: no migration, provider mutation, live
+activation or completed Drafts interoperability claim. Next is the durable head
+and immutable attempt history, with consistent lock order, generation fencing,
+atomic send/discard tombstones and separate cleanup state. Production stays PR49.

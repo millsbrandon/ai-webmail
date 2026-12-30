@@ -1,58 +1,16 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { drafts, mailMessages, outbox } from "@ai-webmail/db/schema";
-import { validRecipientField } from "@ai-webmail/domain/mail-recipients";
+import { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
+
+export { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
+
 import { outgoingReply } from "@ai-webmail/domain/mail-reply";
 import {
 	getAccessibleMailbox,
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { type SendAttachment, validAttachments, validSend } from "./send";
-
-export type MailDraft = {
-	replyToMessageId?: string;
-	format: "mail-v1";
-	recipient: string;
-	cc?: string;
-	bcc?: string;
-	subject: string;
-	body: string;
-	attachments: SendAttachment[];
-};
-export function validMailDraft(v: unknown): v is MailDraft {
-	if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-	const d = v as Record<string, unknown>;
-	return (
-		d.format === "mail-v1" &&
-		(d.replyToMessageId === undefined ||
-			(typeof d.replyToMessageId === "string" &&
-				/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
-					d.replyToMessageId,
-				))) &&
-		validRecipientField(d.recipient) &&
-		(d.cc === undefined || validRecipientField(d.cc)) &&
-		(d.bcc === undefined || validRecipientField(d.bcc)) &&
-		typeof d.subject === "string" &&
-		d.subject.length <= 998 &&
-		!/[\r\n\0]/.test(d.subject) &&
-		typeof d.body === "string" &&
-		d.body.length <= 100000 &&
-		!d.body.includes("\0") &&
-		validAttachments(d.attachments) &&
-		Object.keys(d).every((key) =>
-			[
-				"format",
-				"recipient",
-				"cc",
-				"bcc",
-				"subject",
-				"body",
-				"attachments",
-				"replyToMessageId",
-			].includes(key),
-		)
-	);
-}
+import { validSend } from "./send";
 
 type Operation =
 	| { kind: "drafts" }

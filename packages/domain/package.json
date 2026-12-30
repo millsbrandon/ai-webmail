@@ -14,7 +14,8 @@
 		"./mail-threading": "./src/mail-threading.ts",
 		"./credentials": "./src/credentials.ts",
 		"./mail-recipients": "./src/mail-recipients.ts",
-		"./mail-reply": "./src/mail-reply.ts"
+		"./mail-reply": "./src/mail-reply.ts",
+		"./mail-draft": "./src/mail-draft.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
