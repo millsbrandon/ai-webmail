@@ -84,6 +84,7 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 			kind: "append",
 			version,
 			actorId,
+			mailboxAddress: `${mailboxId}@example.test`,
 			path: "Drafts",
 			raw,
 			size: raw.length,
@@ -329,6 +330,7 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 			kind: "retire",
 			version: 1,
 			actorId: author,
+			mailboxAddress: `${mailboxId}@example.test`,
 			path: "Drafts",
 			targetCopy: copy,
 		});

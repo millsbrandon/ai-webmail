@@ -31,6 +31,7 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 		kind: "append" as const,
 		version: 1,
 		actorId,
+		mailboxAddress: `${mailboxId}@example.test`,
 		path: "Drafts",
 		raw,
 		contentHash,
@@ -125,6 +126,8 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 
 		for (const patch of [
 			{ path: "Other" },
+			{ mailboxAddress: null },
+			{ mailboxAddress: "wrong@example.test" },
 			{ version: 2 },
 			{ actorId: randomUUID() },
 			{ state: "unknown" as const, preflight },
@@ -141,6 +144,7 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 				kind: "retire",
 				version: 1,
 				actorId,
+				mailboxAddress: `${mailboxId}@example.test`,
 				path: "Drafts",
 				targetCopy: copy,
 			}),
@@ -161,6 +165,8 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 			{ actorId: randomUUID() },
 			{ version: 2 },
 			{ path: "Other" },
+			{ mailboxAddress: null },
+			{ mailboxAddress: "wrong@example.test" },
 			{ targetCopy: copy },
 		]) {
 			await assert.rejects(
@@ -278,6 +284,7 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 			kind: "retire",
 			version: 1,
 			actorId,
+			mailboxAddress: `${mailboxId}@example.test`,
 			path: "Drafts",
 			targetCopy: copy,
 		});
@@ -313,6 +320,7 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 				kind: "retire",
 				version: 1,
 				actorId,
+				mailboxAddress: `${mailboxId}@example.test`,
 				path: "Drafts",
 				targetCopy: copy,
 			}),
@@ -324,7 +332,7 @@ test("draft ledger preserves immutable attempts across concurrent queueing, tomb
 			.replace('"uidValidity":8', '"uidValidity":8.0');
 		await assert.rejects(
 			db.execute(
-				sql`INSERT INTO app.draft_mirror_attempts(id,organization_id,mailbox_id,draft_id,kind,version,actor_id,path,target_copy) VALUES (${randomUUID()},${organizationId},${mailboxId},${draftId},'retire',1,${actorId},'Drafts',${decimalCopy}::jsonb)`,
+				sql`INSERT INTO app.draft_mirror_attempts(id,organization_id,mailbox_id,draft_id,kind,version,actor_id,mailbox_address,path,target_copy) VALUES (${randomUUID()},${organizationId},${mailboxId},${draftId},'retire',1,${actorId},${`${mailboxId}@example.test`},'Drafts',${decimalCopy}::jsonb)`,
 			),
 			(error) => {
 				const cause = (error as { cause?: { code?: string } }).cause;
