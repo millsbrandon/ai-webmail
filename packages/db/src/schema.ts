@@ -2204,6 +2204,8 @@ export const factProposalRevisions = app.table(
 		reason: text("reason").notNull(),
 		state: text("state", { enum: ["pending_review", "withdrawn"] }).notNull(),
 		terminal: boolean("terminal").notNull().default(false),
+		extractionRunId: uuid("extraction_run_id"),
+		extractionFingerprint: text("extraction_fingerprint"),
 		content: jsonb("content").$type<unknown>(),
 		contentDigest: text("content_digest"),
 		quoteText: text("quote_text"),
@@ -2240,6 +2242,10 @@ export const factProposalRevisions = app.table(
 		check(
 			"fact_proposal_identity",
 			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and (not ${t.terminal} or ${t.state}='withdrawn')`,
+		),
+		check(
+			"fact_proposal_extraction_marker",
+			sql`(${t.extractionRunId} is null and ${t.extractionFingerprint} is null) or (${t.extractionRunId} is not null and ${t.extractionFingerprint} is not null and ${t.extractionFingerprint} ~ '^[a-f0-9]{64}$')`,
 		),
 		check(
 			"fact_proposal_content",
@@ -2697,6 +2703,46 @@ export const extractionHintDismissals = app.table(
 		check(
 			"extraction_dismissal_valid",
 			sql`${t.fingerprint} ~ '^[a-f0-9]{64}$' and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000`,
+		),
+	],
+);
+
+/** Retained provenance is independent of cascading proposal source history. */
+export const extractionProposalOrigins = app.table(
+	"extraction_proposal_origins",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		proposalId: uuid("proposal_id").notNull(),
+		runId: uuid("run_id").notNull(),
+		fingerprint: text("fingerprint").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		candidateRevisionId: uuid("candidate_revision_id").notNull(),
+		firstRevisionId: uuid("first_revision_id").notNull(),
+		latestRevisionId: uuid("latest_revision_id").notNull(),
+		latestVersion: integer("latest_version").notNull(),
+		latestState: text("latest_state", {
+			enum: ["pending_review", "withdrawn"],
+		}).notNull(),
+		reviewedBy: uuid("reviewed_by")
+			.notNull()
+			.references(() => users.id),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.organizationId, t.mailboxId, t.proposalId] }),
+		foreignKey({
+			name: "extraction_origin_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"extraction_origin_head",
+			sql`${t.latestVersion}>0 and ${t.latestState} in ('pending_review','withdrawn') and (${t.latestVersion}>1 or ${t.latestRevisionId}=${t.firstRevisionId})`,
+		),
+		check(
+			"extraction_origin_fingerprint",
+			sql`${t.fingerprint} ~ '^[a-f0-9]{64}$'`,
 		),
 	],
 );

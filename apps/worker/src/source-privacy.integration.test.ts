@@ -1030,7 +1030,9 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			200,
 		);
 		assert.equal(
-			(await readFactProposal(db, ownerActor, box, proposalId)).quoteText,
+			await readFactProposal(db, ownerActor, box, proposalId).then((r) =>
+				r.status === 200 ? r.quoteText : undefined,
+			),
 			fragmentB,
 		);
 		assert.equal(
@@ -1038,7 +1040,9 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			200,
 		);
 		assert.equal(
-			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			await readFactProposal(db, ownerActor, box, proposalId).then((r) =>
+				r.status === 200 ? r.version : undefined,
+			),
 			2,
 			"old receipt cannot restore an older proposal",
 		);
@@ -1055,14 +1059,18 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		);
 		assert.deepEqual(concurrentUpdates.map((r) => r.status).sort(), [200, 409]);
 		assert.equal(
-			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			await readFactProposal(db, ownerActor, box, proposalId).then((r) =>
+				r.status === 200 ? r.version : undefined,
+			),
 			3,
 		);
 		await db
 			.delete(reviewedCandidateRevisions)
 			.where(eq(reviewedCandidateRevisions.id, candidateA.revisionId ?? ""));
 		assert.equal(
-			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			await readFactProposal(db, ownerActor, box, proposalId).then((r) =>
+				r.status === 200 ? r.version : undefined,
+			),
 			3,
 			"deleting older candidate A preserves current B proposal",
 		);

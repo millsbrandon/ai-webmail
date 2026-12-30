@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
+	extractionProposalOrigins,
 	factProposalRevisions,
 	mailboxes,
 	organizationMemberships,
 } from "@ai-webmail/db/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
+import {
+	findExtractionOrigin,
+	matchesHintQuote,
+	parseExtractionLink,
+	validateExtractionLink,
+} from "./extraction-origin";
 import { parseFactProposal, prepareFactProposal } from "./fact-proposal";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
 import { readReviewedCandidate } from "./reviewed-capture";
@@ -37,7 +44,13 @@ export function parseFactProposalCommand(input: unknown) {
 		expectedVersion: Number(v.expectedVersion),
 		reason: v.reason,
 	};
-	if (v.action === "withdraw") return { ...base, action: "withdraw" as const };
+	if (v.action === "withdraw")
+		return v.extraction === undefined
+			? { ...base, action: "withdraw" as const }
+			: null;
+	const extraction =
+		v.extraction === undefined ? undefined : parseExtractionLink(v.extraction);
+	if (extraction === null) return null;
 	const content = parseFactProposal(v.content);
 	if (
 		v.action !== "propose" ||
@@ -52,6 +65,7 @@ export function parseFactProposalCommand(input: unknown) {
 		intentId: v.intentId.toLowerCase(),
 		candidateRevisionId: v.candidateRevisionId.toLowerCase(),
 		content,
+		...(extraction ? { extraction } : {}),
 	};
 }
 async function ownerLock(
@@ -93,7 +107,18 @@ async function latest(
 ) {
 	return (
 		await tx
-			.select()
+			.select({
+				id: factProposalRevisions.id,
+				version: factProposalRevisions.version,
+				intentId: factProposalRevisions.intentId,
+				candidateRevisionId: factProposalRevisions.candidateRevisionId,
+				state: factProposalRevisions.state,
+				terminal: factProposalRevisions.terminal,
+				actorId: factProposalRevisions.actorId,
+				createdAt: factProposalRevisions.createdAt,
+				extractionRunId: factProposalRevisions.extractionRunId,
+				extractionFingerprint: factProposalRevisions.extractionFingerprint,
+			})
 			.from(factProposalRevisions)
 			.where(
 				and(
@@ -153,6 +178,47 @@ export async function changeFactProposal(
 						}
 					: { status: 409 };
 			const current = await latest(tx, actor, mailboxId, command.proposalId);
+			const origin = await findExtractionOrigin(
+				tx,
+				actor,
+				mailboxId,
+				command.proposalId,
+			);
+			if (
+				origin &&
+				(!current ||
+					current.id !== origin.latestRevisionId ||
+					current.version !== origin.latestVersion ||
+					current.state !== origin.latestState)
+			)
+				return { status: 409 };
+			if (
+				!origin &&
+				(current?.extractionRunId || current?.extractionFingerprint)
+			)
+				return { status: 409 };
+
+			if (command.action === "propose") {
+				if (
+					origin &&
+					(!current ||
+						current.extractionRunId !== origin.runId ||
+						current.extractionFingerprint !== origin.fingerprint ||
+						!command.extraction ||
+						command.extraction.runId !== origin.runId ||
+						command.extraction.hintFingerprint !== origin.fingerprint ||
+						command.intentId !== origin.intentId ||
+						command.candidateRevisionId !== origin.candidateRevisionId)
+				)
+					return { status: 409 };
+				if (
+					!origin &&
+					(current?.extractionRunId ||
+						current?.extractionFingerprint ||
+						(current && command.extraction))
+				)
+					return { status: 409 };
+			}
 			if (
 				(current?.version ?? 0) !== command.expectedVersion ||
 				current?.terminal
@@ -176,11 +242,14 @@ export async function changeFactProposal(
 				reason: command.reason,
 				terminal: atCapacity,
 			};
+			let expiryAfterWrite: number | null = null;
 			if (command.action === "withdraw" && current) {
 				const rows = await tx
 					.insert(factProposalRevisions)
 					.values({
 						...base,
+						extractionRunId: current.extractionRunId,
+						extractionFingerprint: current.extractionFingerprint,
 						intentId: current.intentId,
 						candidateRevisionId: current.candidateRevisionId,
 						state: "withdrawn",
@@ -192,6 +261,16 @@ export async function changeFactProposal(
 			} else if (command.action === "propose") {
 				if (current && current.intentId !== command.intentId)
 					return { status: 409 };
+				const linked = command.extraction
+					? await validateExtractionLink(
+							tx,
+							actor,
+							mailboxId,
+							command.extraction,
+							command.candidateRevisionId,
+						)
+					: null;
+				if (command.extraction && !linked) return { status: 409 };
 				const candidate = await readReviewedCandidate(
 					tx,
 					actor,
@@ -209,13 +288,46 @@ export async function changeFactProposal(
 					command.content,
 					candidate.fragment,
 				);
-				if (!prepared) return { status: 409 };
+				if (
+					!prepared ||
+					!matchesHintQuote(prepared.proposal, prepared.quoteText, linked)
+				)
+					return { status: 409 };
+				const expiresAt = Math.min(
+					candidate.expiresAt.getTime(),
+					linked?.expiresAt.getTime() ?? Infinity,
+				);
+				expiryAfterWrite = expiresAt;
+				if (expiresAt <= (await now(tx)).getTime()) return { status: 409 };
 				const encoded = JSON.stringify(prepared.proposal);
 				if (Buffer.byteLength(encoded) > 12000) return { status: 400 };
+				if (command.extraction && !origin) {
+					const retained = await tx.execute<{ n: number }>(
+						sql`select count(*)::int n from ${extractionProposalOrigins} where organization_id=${actor.organizationId} and mailbox_id=${mailboxId}`,
+					);
+					if (retained.rows[0].n >= 1000) return { status: 409 };
+					await tx.insert(extractionProposalOrigins).values({
+						organizationId: actor.organizationId,
+						mailboxId,
+						proposalId: command.proposalId,
+						runId: command.extraction.runId,
+						fingerprint: command.extraction.hintFingerprint,
+						intentId: command.intentId,
+						candidateRevisionId: command.candidateRevisionId,
+						firstRevisionId: command.operationId,
+						latestRevisionId: command.operationId,
+						latestVersion: 1,
+						latestState: "pending_review",
+						reviewedBy: actor.userId,
+						createdAt: await now(tx),
+					});
+				}
 				const rows = await tx
 					.insert(factProposalRevisions)
 					.values({
 						...base,
+						extractionRunId: command.extraction?.runId,
+						extractionFingerprint: command.extraction?.hintFingerprint,
 						intentId: command.intentId,
 						candidateRevisionId: command.candidateRevisionId,
 						state: "pending_review",
@@ -227,9 +339,35 @@ export async function changeFactProposal(
 					.onConflictDoNothing()
 					.returning({ id: factProposalRevisions.id });
 				if (!rows.length) throw new ProposalConflict();
-				if (candidate.expiresAt <= (await now(tx)))
+				if (expiresAt <= (await now(tx)).getTime())
 					throw new ProposalConflict();
 			} else throw new ProposalConflict();
+			if (origin) {
+				await tx
+					.update(extractionProposalOrigins)
+					.set({
+						latestRevisionId: command.operationId,
+						latestVersion: base.version,
+						latestState:
+							command.action === "withdraw" ? "withdrawn" : "pending_review",
+					})
+					.where(
+						and(
+							eq(
+								extractionProposalOrigins.organizationId,
+								actor.organizationId,
+							),
+							eq(extractionProposalOrigins.mailboxId, mailboxId),
+							eq(extractionProposalOrigins.proposalId, command.proposalId),
+						),
+					);
+				if (
+					command.action === "propose" &&
+					expiryAfterWrite !== null &&
+					expiryAfterWrite <= (await now(tx)).getTime()
+				)
+					throw new ProposalConflict();
+			}
 			return {
 				status: 200,
 				revisionId: command.operationId,
@@ -250,12 +388,41 @@ export async function readFactProposal(
 	mailboxId: string,
 	proposalId: string,
 ) {
-	if (!uuid(mailboxId) || !uuid(proposalId)) return { status: 400 };
+	if (!uuid(mailboxId) || !uuid(proposalId)) return { status: 400 as const };
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`set local statement_timeout='5s'`);
-		if (!(await ownerLock(tx, actor, mailboxId))) return { status: 404 };
+		if (!(await ownerLock(tx, actor, mailboxId)))
+			return { status: 404 as const };
 		const revision = await latest(tx, actor, mailboxId, proposalId);
-		if (revision?.state !== "pending_review") return { status: 404 };
+		if (revision?.state !== "pending_review") return { status: 404 as const };
+		const origin = await findExtractionOrigin(tx, actor, mailboxId, proposalId);
+		if (
+			origin &&
+			(revision.id !== origin.latestRevisionId ||
+				revision.version !== origin.latestVersion ||
+				revision.state !== origin.latestState ||
+				revision.extractionRunId !== origin.runId ||
+				revision.extractionFingerprint !== origin.fingerprint ||
+				revision.intentId !== origin.intentId ||
+				revision.candidateRevisionId !== origin.candidateRevisionId)
+		)
+			return { status: 404 as const };
+		if (!origin && (revision.extractionRunId || revision.extractionFingerprint))
+			return { status: 404 as const };
+		const linked = origin
+			? await validateExtractionLink(
+					tx,
+					actor,
+					mailboxId,
+					{
+						runId: origin.runId,
+						hintFingerprint: origin.fingerprint,
+						confirmInterpretation: true,
+					},
+					revision.candidateRevisionId,
+				)
+			: null;
+		if (origin && !linked) return { status: 404 as const };
 		const candidate = await readReviewedCandidate(
 			tx,
 			actor,
@@ -268,17 +435,41 @@ export async function readFactProposal(
 			!candidate.fragment ||
 			!candidate.expiresAt
 		)
-			return { status: 404 };
-		const prepared = prepareFactProposal(revision.content, candidate.fragment);
+			return { status: 404 as const };
+		const expiresAt = new Date(
+			Math.min(
+				candidate.expiresAt.getTime(),
+				linked?.expiresAt.getTime() ?? Infinity,
+			),
+		);
+		if (expiresAt <= (await now(tx))) return { status: 404 as const };
+		const [payload] = await tx
+			.select({
+				content: factProposalRevisions.content,
+				quoteText: factProposalRevisions.quoteText,
+				contentDigest: factProposalRevisions.contentDigest,
+			})
+			.from(factProposalRevisions)
+			.where(
+				and(
+					eq(factProposalRevisions.id, revision.id),
+					eq(factProposalRevisions.organizationId, actor.organizationId),
+					eq(factProposalRevisions.mailboxId, mailboxId),
+				),
+			)
+			.limit(1);
+		if (!payload) return { status: 404 as const };
+		const prepared = prepareFactProposal(payload.content, candidate.fragment);
 		if (
 			!prepared ||
-			prepared.quoteText !== revision.quoteText ||
-			digest(JSON.stringify(prepared.proposal)) !== revision.contentDigest ||
-			candidate.expiresAt <= (await now(tx))
+			!matchesHintQuote(prepared.proposal, prepared.quoteText, linked) ||
+			prepared.quoteText !== payload.quoteText ||
+			digest(JSON.stringify(prepared.proposal)) !== payload.contentDigest ||
+			expiresAt <= (await now(tx))
 		)
-			return { status: 404 };
+			return { status: 404 as const };
 		return {
-			status: 200,
+			status: 200 as const,
 			proposalId,
 			intentId: revision.intentId,
 			revisionId: revision.id,
@@ -294,7 +485,15 @@ export async function readFactProposal(
 			sourceAcceptedAt: candidate.sourceAcceptedAt,
 			proposedBy: revision.actorId,
 			proposedAt: revision.createdAt,
-			expiresAt: candidate.expiresAt,
+			expiresAt,
+			...(origin
+				? {
+						extraction: {
+							runId: origin.runId,
+							hintFingerprint: origin.fingerprint,
+						},
+					}
+				: {}),
 		};
 	});
 }

@@ -484,6 +484,13 @@
 			"when": 1798648034396,
 			"tag": "0068_lucky_shen",
 			"breakpoints": true
+		},
+		{
+			"idx": 69,
+			"version": "7",
+			"when": 1798649456629,
+			"tag": "0069_premium_jamie_braddock",
+			"breakpoints": true
 		}
 	]
 }
