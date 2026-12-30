@@ -89,7 +89,7 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
+| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels deployed; guarded move/recovery implementation tested, with live activation and provider flag qualification pending | A01,A02 |
 | W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
@@ -1477,3 +1477,54 @@ local history and avoiding repeated MOVE. This is still the sole active W18 task
 controls are not release acceptance and do not complete W18. Retain the compatible
 worker/schema on rollback while any unresolved intent exists. The deployed app
 remains the label release until recovery and activation checks pass.
+
+
+### W18 — Owner recovery and local reconciliation
+
+PR46 controls checkpoint `17f73e499a9951db9709ce2c259351e9c4eba561` passed local
+checks, but exact push CI `52665318139` found a test configuration mismatch:
+the session fixture used the isolated test DB while the HTTP handler used the
+runner's default DB. Fix `818ffb88158fe47a33c7858cdd3b76ff924a2755` explicitly
+binds/restores the fixture DB and passes with an intentionally different initial
+DATABASE_URL. This is a test isolation fix; no production authentication change.
+
+Continue W18 on `feat/W18-move-recovery`. New moves require fully synced original
+content and save its hash/size plus destination UIDVALIDITY/UIDNEXT before MOVE.
+Owner recovery requires explicit mailbox delete permission, repeated immediately
+before and after bounded read-only provider verification. It supports verifying
+an unchanged original with no matching new destination copy, or an explicitly
+owner-selected, byte-verified destination with the original absent. The latter
+is not reconstructed UIDPLUS proof. Both-copy ambiguity, epoch changes,
+missing evidence and exceeded limits remain blocked. No provider mutation is
+part of recovery, and no uncertain MOVE is repeated.
+
+Recovery requests are durable/idempotent, capped at 20/mailbox/hour, one pending
+per move, with content-free audit attribution. Restarting a read-only check is
+safe. Local reconciliation preserves the original UUID; it consolidates only an
+exact mapped identical-byte cache duplicate without independent internal history.
+A concurrent metadata writer is protected by row locks. Independent destination
+history is retained for explicit operator review, not discarded. Operational
+instructions and limitations are in `docs/MOVE_RECOVERY.md`.
+
+Validation: 66 unit, 53 integration and 28 Chromium tests pass (opt-in performance
+case skipped), plus lint/typecheck, web/worker builds and zero-vulnerability audit.
+New tests cover missing/changed evidence, source-plus-destination ambiguity,
+exact bytes, network failure, bounded ranges, owner isolation, revoked rights
+during verification, restarted checks, no repeated provider move, source history
+preservation, changed destination epoch, and a real concurrent row-lock/metadata
+race. Browser tests exercise owner review, selection cancellation, lost-response
+same-request confirmation, blocked status, role revocation, both-theme axe and
+280/320/360/375/390/414/430/768/1280px containment. Full selected-copy identity is
+shown outside the native selector so narrow-screen truncation cannot hide it.
+Screenshots: `docs/evidence/W18-move-recovery/`.
+
+Migrations 0022–0025 add original snapshots, scoped recovery requests, history
+index and audit actions. The generated composite foreign-key ordering was
+corrected before publication. Production remains the label release; this work
+is not yet deployed or live-provider qualified. W18 remains in progress, with
+live activation and wider provider flag/workflow acceptance still open.
+
+Fresh isolated migration check: all 26 migrations apply; scratch database removed.
+Independent recovery source, screenshot and runbook review reports no remaining
+blocking finding for this scope. Exceptional independent-history combination
+remains explicitly manual/unimplemented; activation is still pending.

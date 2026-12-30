@@ -4,6 +4,8 @@ import {
 	mailFolders,
 	mailMessages,
 	mailMoves,
+	moveRecoveries,
+	organizationMemberships,
 } from "@ai-webmail/db/schema";
 import {
 	getAccessibleMailbox,
@@ -35,11 +37,44 @@ export function moveOperation(
 			eq(mailMoves.organizationId, actor.organizationId),
 			eq(mailMoves.mailboxId, mailboxId),
 		);
-		if (operation.kind === "moves")
+		if (operation.kind === "moves") {
+			const [owner] = await tx
+				.select({ role: organizationMemberships.role })
+				.from(organizationMemberships)
+				.where(
+					and(
+						eq(organizationMemberships.organizationId, actor.organizationId),
+						eq(organizationMemberships.userId, actor.userId),
+						eq(organizationMemberships.role, "owner"),
+					),
+				);
+			const recoveries = await tx
+				.select({
+					id: moveRecoveries.id,
+					moveId: moveRecoveries.moveId,
+					state: moveRecoveries.state,
+					reason: moveRecoveries.reason,
+				})
+				.from(moveRecoveries)
+				.innerJoin(mailMoves, eq(moveRecoveries.moveId, mailMoves.id))
+				.where(
+					and(
+						scope,
+						eq(moveRecoveries.organizationId, actor.organizationId),
+						eq(moveRecoveries.mailboxId, mailboxId),
+						operation.messageId
+							? eq(mailMoves.messageId, operation.messageId)
+							: undefined,
+					),
+				)
+				.orderBy(desc(moveRecoveries.createdAt), desc(moveRecoveries.id))
+				.limit(50);
 			return {
 				status: 200,
 				data: {
 					canMove: box.capabilities.includes("delete"),
+					canRecover: !!owner && box.capabilities.includes("delete"),
+					recoveries,
 					moves: await tx
 						.select({
 							id: mailMoves.id,
@@ -64,6 +99,7 @@ export function moveOperation(
 						.limit(50),
 				},
 			};
+		}
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtextextended(${`move-queue:${mailboxId}`},0))`,
 		);
@@ -126,6 +162,8 @@ export function moveOperation(
 			.select({
 				id: mailMessages.id,
 				path: mailMessages.path,
+				contentHash: mailMessages.contentHash,
+				size: mailMessages.size,
 				uid: mailMessages.uid,
 				uidValidity: mailMessages.uidValidity,
 			})
@@ -153,6 +191,18 @@ export function moveOperation(
 				status: 422,
 				data: {
 					error: "Message or destination unavailable. Refresh before moving.",
+				},
+			};
+		if (
+			!message.contentHash ||
+			!/^[a-f0-9]{64}$/.test(message.contentHash) ||
+			message.size < 1 ||
+			message.size > 50 * 1024 * 1024
+		)
+			return {
+				status: 422,
+				data: {
+					error: "Message content must finish syncing before it can be moved.",
 				},
 			};
 		const [active] = await tx
@@ -197,6 +247,8 @@ export function moveOperation(
 			messageId: message.id,
 			source: message.path,
 			destination: folder.path,
+			sourceContentHash: message.contentHash,
+			sourceSize: message.size,
 			uid: message.uid,
 			uidValidity: message.uidValidity,
 		});

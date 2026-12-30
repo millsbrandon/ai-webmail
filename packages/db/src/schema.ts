@@ -335,6 +335,8 @@ export const auditEvents = app.table(
 				| "message.labels_changed"
 				| "message.move_requested"
 				| "message.moved"
+				| "message.move_recovery_requested"
+				| "message.move_recovered"
 			>()
 			.notNull(),
 		targetId: text("target_id").notNull(),
@@ -351,7 +353,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved', 'message.move_recovery_requested', 'message.move_recovered')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -795,6 +797,11 @@ export const mailMoves = app.table(
 			.notNull()
 			.default("queued"),
 		reason: text("reason"),
+		destinationStartUidNext: bigint("destination_start_uid_next", {
+			mode: "number",
+		}),
+		sourceContentHash: text("source_content_hash"),
+		sourceSize: integer("source_size"),
 		destinationUid: bigint("destination_uid", { mode: "number" }),
 		destinationUidValidity: bigint("destination_uid_validity", {
 			mode: "number",
@@ -811,6 +818,13 @@ export const mailMoves = app.table(
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
 		}).onDelete("cascade"),
+		unique("mail_move_scope_id").on(t.organizationId, t.mailboxId, t.id),
+		index("mail_move_message_history").on(
+			t.organizationId,
+			t.mailboxId,
+			t.messageId,
+			t.createdAt,
+		),
 		index("mail_moves_queue").on(
 			t.organizationId,
 			t.mailboxId,
@@ -824,6 +838,55 @@ export const mailMoves = app.table(
 		check(
 			"mail_moves_identity",
 			sql`${t.uid} between 1 and 4294967295 AND ${t.uidValidity} between 1 and 4294967295 AND ${t.source}<>${t.destination}`,
+		),
+	],
+);
+
+export const moveRecoveries = app.table(
+	"move_recoveries",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		moveId: uuid("move_id").notNull(),
+		actorId: uuid("actor_id").notNull(),
+		mode: text("mode").$type<"source" | "destination">().notNull(),
+		candidateId: uuid("candidate_id"),
+		candidateUid: bigint("candidate_uid", { mode: "number" }),
+		state: text("state")
+			.$type<"queued" | "checking" | "resolved" | "blocked">()
+			.notNull()
+			.default("queued"),
+		reason: text("reason"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.moveId],
+			foreignColumns: [
+				mailMoves.organizationId,
+				mailMoves.mailboxId,
+				mailMoves.id,
+			],
+		}).onDelete("cascade"),
+		index("move_recovery_queue").on(
+			t.organizationId,
+			t.mailboxId,
+			t.state,
+			t.createdAt,
+		),
+		check(
+			"move_recovery_state",
+			sql`${t.state} in ('queued','checking','resolved','blocked')`,
+		),
+		check(
+			"move_recovery_mode",
+			sql`(${t.mode}='source' AND ${t.candidateId} IS NULL AND ${t.candidateUid} IS NULL) OR (${t.mode}='destination' AND ${t.candidateId} IS NOT NULL AND ${t.candidateUid} IS NOT NULL AND ${t.candidateUid} BETWEEN 1 AND 4294967295)`,
 		),
 	],
 );

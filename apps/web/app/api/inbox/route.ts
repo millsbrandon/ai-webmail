@@ -13,6 +13,7 @@ import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
 import { internalActivity } from "../../../lib/mailboxes/internal-activity";
 import { labelOperation } from "../../../lib/mailboxes/labels";
+import { recoveryOperation } from "../../../lib/mailboxes/move-recovery";
 import { moveOperation } from "../../../lib/mailboxes/moves";
 import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
@@ -62,6 +63,36 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (kind === "move_candidates" || kind === "recover_move") {
+			const { moveId, mode, candidateId } = parsed.value;
+			if (!uuid(moveId)) return reply(400);
+			if (kind === "move_candidates") {
+				const result = await recoveryOperation(db, actor, mailboxId, {
+					kind,
+					moveId,
+				});
+				return reply(result.status, result.data);
+			}
+			if (
+				!uuid(id) ||
+				(mode !== "source" && mode !== "destination") ||
+				(candidateId !== undefined && !uuid(candidateId))
+			)
+				return reply(400);
+			if (process.env.MAIL_MOVES_ENABLED !== "true")
+				return reply(409, {
+					error: "Move recovery processing is not enabled yet.",
+				});
+			const result = await recoveryOperation(db, actor, mailboxId, {
+				kind,
+				id,
+				moveId,
+				mode,
+				candidateId: candidateId as string | undefined,
+			});
+			return reply(result.status, result.data);
+		}
+
 		if (kind === "moves" || kind === "queue_move" || kind === "cancel_move") {
 			const { messageId, destination } = parsed.value;
 			if (kind === "moves") {

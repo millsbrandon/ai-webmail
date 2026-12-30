@@ -1,15 +1,22 @@
 import type { createDatabase } from "@ai-webmail/db/client";
 import {
 	auditEvents,
+	drafts,
+	labelOperations,
 	mailboxConnections,
 	mailFolders,
 	mailMessages,
 	mailMoves,
+	messageActivity,
+	messageAssignments,
+	messageLabels,
+	readMarks,
 } from "@ai-webmail/db/schema";
 import { getAccessibleMailbox } from "@ai-webmail/domain/mailbox-access";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { PollAccount } from "./live-poll";
 import { type MoveClient, moveMessage } from "./move-message";
+import { recoverMove } from "./recover-move";
 import { withMailbox } from "./transport";
 
 type Database = ReturnType<typeof createDatabase>;
@@ -48,6 +55,64 @@ async function reconcileMove(
 				)
 				.for("share");
 			if (!folder) throw Error("Destination identity changed");
+			const [source] = await tx
+				.select({ id: mailMessages.id, hash: mailMessages.contentHash })
+				.from(mailMessages)
+				.where(
+					and(
+						eq(mailMessages.organizationId, intent.organizationId),
+						eq(mailMessages.mailboxId, intent.mailboxId),
+						eq(mailMessages.id, intent.messageId),
+						eq(mailMessages.path, intent.source),
+						eq(mailMessages.uid, intent.uid),
+						eq(mailMessages.uidValidity, intent.uidValidity),
+					),
+				)
+				.for("update");
+			if (!source) throw Error("Original local identity unavailable");
+			const [duplicate] = await tx
+				.select({ id: mailMessages.id, hash: mailMessages.contentHash })
+				.from(mailMessages)
+				.where(
+					and(
+						eq(mailMessages.organizationId, intent.organizationId),
+						eq(mailMessages.mailboxId, intent.mailboxId),
+						eq(mailMessages.path, intent.destination),
+						eq(mailMessages.uid, intent.destinationUid),
+						eq(mailMessages.uidValidity, intent.destinationUidValidity),
+					),
+				)
+				.for("update");
+			if (duplicate) {
+				if (!source.hash || source.hash !== duplicate.hash)
+					throw Error("Destination content differs or is incomplete");
+				const [metadata] = await tx
+					.select({
+						present: sql<boolean>`
+                    exists(select 1 from ${readMarks} where ${readMarks.messageId}=${duplicate.id}) OR
+                    exists(select 1 from ${messageLabels} where ${messageLabels.messageId}=${duplicate.id}) OR
+                    exists(select 1 from ${messageActivity} where ${messageActivity.messageId}=${duplicate.id}) OR
+                    exists(select 1 from ${messageAssignments} where ${messageAssignments.messageId}=${duplicate.id}) OR
+                    exists(select 1 from ${drafts} where ${drafts.organizationId}=${intent.organizationId} and ${drafts.mailboxId}=${intent.mailboxId} and ${drafts.content}->>'replyToMessageId'=${duplicate.id}) OR
+                    exists(select 1 from ${labelOperations} where ${labelOperations.organizationId}=${intent.organizationId} and ${labelOperations.mailboxId}=${intent.mailboxId} and ${labelOperations.payload}->>'messageId'=${duplicate.id}) OR
+                    exists(select 1 from ${mailMoves} where ${mailMoves.organizationId}=${intent.organizationId} and ${mailMoves.mailboxId}=${intent.mailboxId} and ${mailMoves.messageId}=${duplicate.id})
+                `,
+					})
+					.from(mailMoves)
+					.where(eq(mailMoves.id, intent.id));
+				if (metadata.present)
+					throw Error("Destination has independent local history");
+				// Exact confirmed UID mapping plus identical bytes; remove only an untouched cache duplicate.
+				await tx
+					.delete(mailMessages)
+					.where(
+						and(
+							eq(mailMessages.id, duplicate.id),
+							eq(mailMessages.organizationId, intent.organizationId),
+							eq(mailMessages.mailboxId, intent.mailboxId),
+						),
+					);
+			}
 			const moved = await tx
 				.update(mailMessages)
 				.set({
@@ -153,6 +218,7 @@ export async function moveNext(
 			})
 			.where(and(scope, eq(mailMoves.state, "submitting")));
 
+		await recoverMove(database, account);
 		const [confirmed] = await database.db
 			.select()
 			.from(mailMoves)
@@ -183,7 +249,7 @@ export async function moveNext(
 						uid: intent.uid,
 						uidValidity: intent.uidValidity,
 					},
-					async (destinationValidity) =>
+					async (destinationValidity, destinationStartUidNext) =>
 						database.db.transaction(async (tx) => {
 							const grant = await getAccessibleMailbox(
 								tx,
@@ -225,7 +291,12 @@ export async function moveNext(
 							if (!source || !destination) return false;
 							const claimed = await tx
 								.update(mailMoves)
-								.set({ state: "submitting", updatedAt: new Date() })
+								.set({
+									state: "submitting",
+									destinationUidValidity: destinationValidity,
+									destinationStartUidNext,
+									updatedAt: new Date(),
+								})
 								.where(
 									and(
 										scope,
