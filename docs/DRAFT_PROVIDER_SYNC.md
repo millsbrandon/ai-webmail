@@ -340,3 +340,47 @@ sessions/principals/scripts are removed; private receipts and synthetic mail rem
 Owner settings now support normal folder selection/pause and recovery. W19 still
 requires edit leases and conflict comparison; provider activation is not complete
 project acceptance. Keep all existing AI/notification gates unchanged.
+
+## Shared editing reservations and comparison
+
+The collaboration increment adds a 90-second editing reservation on the saved app
+row. The composer renews while visible and online, and releases when explicitly
+closed (best-effort release on unmount; expiry handles crashes or lost cleanup).
+Each tab uses an in-memory random token; only its hash and actor are stored.
+Acquisition, renewal, save, send and discard recheck mailbox capability and lock
+the scoped draft row. Database time is sampled after that lock. An expired or
+released generation cannot be reacquired with its old token, so delayed release
+or save requests cannot affect a new reservation. Versions remain authoritative. A separate acquisition revision rotates for each
+new reservation; acquiring an expired/released row must match the revision observed
+in an authorized read. This prevents an old acquisition replay after intervening
+reservations even when no content changed.
+
+Existing never-leased rows retain compatibility with older clients until first
+acquisition. Once a row participates, tokenless writes are rejected even after
+expiry/release; the current composer participates for every new and existing
+draft. Unknown send responses still resolve through the existing idempotent
+outbox receipt before lease checks. This is an editing reservation, not permission
+to send or authority to change provider copies.
+
+When access expires or another saved version appears, the composer retains local
+text and attachments. The comparison dialog shows both versions, recipient groups,
+subject, message, reply linkage and attachment metadata/content-change indicators.
+Choosing the saved version or explicitly replacing it with the local version
+requires the compared version still be current and an editing reservation be
+available. A third save forces refresh/review; no automatic merge or send occurs.
+Private draft content and tokens are not persisted in browser storage. A tab that
+crashes immediately after acquisition may block another tab until expiry.
+
+Local release-candidate evidence: 82 unit, 64 integration and 32 browser tests
+passed (one opt-in performance skip), lint/types and web/worker builds passed,
+and all 38 migrations applied to a fresh database with no schema drift. Source
+and four screenshots received independent review. Keep the current compatible
+web release when recovering reservations; older code has optimistic version
+checks but does not enforce these reservations. Do not drop the additive schema
+or restore a pre-release database over newer drafts as a routine rollback.
+
+Input blur uses the same guarded save path as the 750ms debounce. Pointer intent
+is captured before blur so focus behavior cannot consume a Send/Close/Discard
+click. Tests pause browser timers to prove immediate blur persistence and exercise
+a single reviewed send after a null-target blur. Content-changing buttons retain
+their normal debounce; no intermediate blur save disables their click.

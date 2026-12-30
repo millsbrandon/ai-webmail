@@ -425,6 +425,10 @@ export const drafts = app.table(
 		editorId: uuid("editor_id")
 			.notNull()
 			.references(() => users.id),
+		leaseRevision: uuid("lease_revision").notNull().defaultRandom(),
+		leaseActorId: uuid("lease_actor_id").references(() => users.id),
+		leaseTokenHash: text("lease_token_hash"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
 		version: integer("version").notNull().default(1),
 		content: jsonb("content").notNull(),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -436,6 +440,10 @@ export const drafts = app.table(
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
 		}).onDelete("cascade"),
+		check(
+			"drafts_complete_lease",
+			sql`(${t.leaseActorId} IS NULL AND ${t.leaseTokenHash} IS NULL AND ${t.leaseExpiresAt} IS NULL) OR (${t.leaseActorId} IS NOT NULL AND ${t.leaseTokenHash} IS NOT NULL AND ${t.leaseTokenHash} ~ '^[a-f0-9]{64}$' AND ${t.leaseExpiresAt} IS NOT NULL)`,
+		),
 		check("drafts_positive_version", sql`${t.version} > 0`),
 		index("drafts_mailbox_updated").on(
 			t.organizationId,

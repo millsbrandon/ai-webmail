@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { requestCsrfToken } from "../lib/auth/csrf-client";
 import type { DraftSyncStatus } from "../lib/mailboxes/draft-sync-status";
 import type { MailDraft } from "../lib/mailboxes/drafts";
+import { DraftComparison } from "./draft-comparison";
 
 class DraftRequestError extends Error {
 	constructor(
@@ -79,6 +80,16 @@ export function LiveComposer({
 	const [mirrorUnavailable, setMirrorUnavailable] = useState(false);
 	const [mirrorStale, setMirrorStale] = useState(false);
 	const [mirrorRefresh, setMirrorRefresh] = useState(0);
+	const leaseToken = useRef("");
+	const leaseBusy = useRef(false);
+	const actionPointer = useRef(false);
+	const [leaseHeld, setLeaseHeld] = useState(!existing);
+	const [comparison, setComparison] = useState<{
+		version: number;
+		leaseRevision: string;
+		content: MailDraft;
+	} | null>(null);
+	const [comparing, setComparing] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [sending, setSending] = useState(false);
 	const [closing, setClosing] = useState(false);
@@ -92,12 +103,37 @@ export function LiveComposer({
 		inFlight = useRef(false),
 		fileSelection = useRef(0);
 	const alive = useRef(true);
+	const loadGeneration = useRef(0);
 	const dirty = content !== saved;
+	useEffect(() => {
+		let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+		const clear = () => {
+			actionPointer.current = false;
+		};
+		// Pointer-up precedes click. Keep the intent through click dispatch, including
+		// browsers that never move keyboard focus to pointer-clicked buttons.
+		const release = () => {
+			clearTimeout(releaseTimer);
+			releaseTimer = setTimeout(clear, 0);
+		};
+		window.addEventListener("pointerup", release, true);
+		window.addEventListener("pointercancel", clear, true);
+		window.addEventListener("blur", clear);
+		return () => {
+			clearTimeout(releaseTimer);
+			clear();
+			window.removeEventListener("pointerup", release, true);
+			window.removeEventListener("pointercancel", clear, true);
+			window.removeEventListener("blur", clear);
+		};
+	}, []);
+
 	const call = useCallback(
-		async (payload: object, signal?: AbortSignal) => {
+		async (payload: object, signal?: AbortSignal, keepalive = false) => {
 			try {
 				const response = await fetch("/api/inbox", {
 					method: "POST",
+					keepalive,
 					signal: signal
 						? AbortSignal.any([signal, AbortSignal.timeout(15000)])
 						: AbortSignal.timeout(15000),
@@ -106,7 +142,13 @@ export function LiveComposer({
 						"Content-Type": "application/json",
 						"X-CSRF-Token": await requestCsrfToken(),
 					},
-					body: JSON.stringify({ organizationId, mailboxId, id, ...payload }),
+					body: JSON.stringify({
+						organizationId,
+						mailboxId,
+						id,
+						leaseToken: leaseToken.current || undefined,
+						...payload,
+					}),
 				});
 				if (!response.ok) {
 					const detail = await response.json().catch(() => null);
@@ -115,7 +157,7 @@ export function LiveComposer({
 						typeof detail?.error === "string"
 							? detail.error.slice(0, 500)
 							: response.status === 409
-								? "Conflict: another editor changed this draft. Your edits are still here. Reload the saved version to continue."
+								? "Conflict: another editor changed this draft. Your edits are still here. Compare the saved version to continue."
 								: "Unable to save or submit. Check your connection and mailbox access, then retry.",
 					);
 				}
@@ -130,34 +172,80 @@ export function LiveComposer({
 		},
 		[organizationId, mailboxId, id],
 	);
-	const reload = useCallback(async () => {
-		try {
-			const data = await call({ kind: "draft" });
-			if (!alive.current) return;
-			version.current = data.version;
-			setMirror(null);
-			setMirrorStale(false);
-			setMirrorUnavailable(false);
-			setContent(data.content);
-			setSaved(data.content);
-			setLoaded(true);
-			setHalted(false);
-			setStatus(`Saved · v${data.version}`);
-		} catch (error) {
-			if (alive.current) {
-				setHalted(true);
-				setStatus(error instanceof Error ? error.message : "Draft unavailable");
+	const acquire = useCallback(
+		async (
+			expectedVersion: number,
+			token = crypto.randomUUID(),
+			generation?: number,
+			expectedRevision?: string,
+		) => {
+			// Each acquisition has a fresh generation. Delayed requests from an expired
+			// reservation cannot regain access after another acquisition.
+			await call({
+				kind: "acquire_draft",
+				leaseRevision: expectedRevision,
+				version: expectedVersion,
+				leaseToken: token,
+			});
+			if (generation !== undefined && generation !== loadGeneration.current)
+				return;
+			leaseToken.current = token;
+			if (alive.current) setLeaseHeld(true);
+		},
+		[call],
+	);
+	const reload = useCallback(
+		async (generation: number) => {
+			try {
+				const data = await call({ kind: "draft" });
+				if (!alive.current || generation !== loadGeneration.current) return;
+				version.current = data.version;
+				setMirror(null);
+				setMirrorStale(false);
+				setMirrorUnavailable(false);
+				setContent(data.content);
+				setSaved(data.content);
+				setLoaded(true);
+				setHalted(false);
+				setStatus(`Saved · v${data.version}`);
+				await acquire(
+					data.version,
+					leaseToken.current,
+					generation,
+					data.leaseRevision,
+				);
+			} catch (error) {
+				if (alive.current && generation === loadGeneration.current) {
+					setHalted(true);
+					setStatus(
+						error instanceof Error ? error.message : "Draft unavailable",
+					);
+				}
 			}
-		}
-	}, [call]);
+		},
+		[call, acquire],
+	);
 	useEffect(() => {
 		alive.current = true;
-		if (existing) void reload();
+		if (!leaseToken.current) leaseToken.current = crypto.randomUUID();
+		const generation = ++loadGeneration.current;
+		if (existing) void reload(generation);
 		return () => {
 			alive.current = false;
+			loadGeneration.current++;
 			fileSelection.current++;
+			if (version.current > 0 && leaseToken.current)
+				void call(
+					{
+						kind: "release_draft",
+						version: version.current,
+						leaseToken: leaseToken.current,
+					},
+					undefined,
+					true,
+				).catch(() => undefined);
 		};
-	}, [existing, reload]);
+	}, [existing, reload, call]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Successful saves and explicit refreshes must restart the status check.
 	useEffect(() => {
 		if (!loaded || sent || version.current === 0) return;
@@ -214,8 +302,118 @@ export function LiveComposer({
 		};
 	}, [call, loaded, sent, saved, mirrorRefresh]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: First successful save starts renewal for newly created drafts.
+	useEffect(() => {
+		if (!loaded || sent || version.current === 0 || !leaseHeld) return;
+		let disposed = false;
+		const renew = async () => {
+			if (
+				disposed ||
+				leaseBusy.current ||
+				inFlight.current ||
+				document.visibilityState !== "visible" ||
+				!navigator.onLine
+			)
+				return;
+			leaseBusy.current = true;
+			try {
+				await call({ kind: "renew_draft", version: version.current });
+			} catch (error) {
+				if (!disposed) {
+					setLeaseHeld(false);
+					setHalted(true);
+					setStatus(
+						error instanceof Error
+							? error.message
+							: "Editing reservation unavailable. Your edits are preserved.",
+					);
+				}
+			} finally {
+				leaseBusy.current = false;
+			}
+		};
+		const timer = setInterval(() => void renew(), 30000);
+		window.addEventListener("focus", renew);
+		window.addEventListener("online", renew);
+		document.addEventListener("visibilitychange", renew);
+		return () => {
+			disposed = true;
+			clearInterval(timer);
+			window.removeEventListener("focus", renew);
+			window.removeEventListener("online", renew);
+			document.removeEventListener("visibilitychange", renew);
+		};
+	}, [call, loaded, sent, leaseHeld, saved]);
+	const compare = async () => {
+		if (inFlight.current || comparing || !filesReady) return;
+		setComparing(true);
+		setHalted(true);
+		try {
+			const data = await call({ kind: "draft" });
+			if (alive.current) setComparison(data);
+		} catch (error) {
+			setStatus(
+				error instanceof Error ? error.message : "Saved draft unavailable",
+			);
+		} finally {
+			setComparing(false);
+		}
+	};
+	const resolveComparison = async (keepMine: boolean) => {
+		if (!comparison || inFlight.current) return;
+		inFlight.current = true;
+		setComparing(true);
+		try {
+			// Keep our existing active reservation if it is still valid. Otherwise a
+			// fresh acquisition is fenced to exactly the version the user compared.
+			try {
+				await call({ kind: "renew_draft", version: comparison.version });
+			} catch {
+				await acquire(
+					comparison.version,
+					undefined,
+					undefined,
+					comparison.leaseRevision,
+				);
+			}
+			const chosen = keepMine ? content : comparison.content;
+			const data = keepMine
+				? await call({
+						kind: "save_draft",
+						version: comparison.version,
+						content: chosen,
+					})
+				: comparison;
+			version.current = data.version;
+			setContent(chosen);
+			setSaved(chosen);
+			setLeaseHeld(true);
+			setHalted(false);
+			setMirrorStale(false);
+			setMirror(null);
+			setComparison(null);
+			setStatus(`Saved · v${data.version}`);
+		} catch (error) {
+			setStatus(
+				error instanceof Error
+					? error.message
+					: "Could not resolve draft. Refresh the comparison.",
+			);
+		} finally {
+			inFlight.current = false;
+			setComparing(false);
+		}
+	};
 	const save = useCallback(async () => {
-		if (inFlight.current || !loaded || !filesReady || sent) return false;
+		if (
+			inFlight.current ||
+			!loaded ||
+			!filesReady ||
+			sent ||
+			!leaseHeld ||
+			comparison
+		)
+			return false;
 		if (!dirty && version.current > 0) return true;
 		inFlight.current = true;
 		setSaving(true);
@@ -246,7 +444,7 @@ export function LiveComposer({
 			inFlight.current = false;
 			if (alive.current) setSaving(false);
 		}
-	}, [call, content, dirty, filesReady, loaded, sent]);
+	}, [call, content, dirty, filesReady, loaded, sent, leaseHeld, comparison]);
 	useEffect(() => {
 		if (
 			!loaded ||
@@ -323,11 +521,35 @@ export function LiveComposer({
 			<header className="mail-reader-toolbar">
 				<h2 tabIndex={-1}>{existing ? "Saved draft" : "New message"}</h2>
 			</header>
-			<form onSubmit={submit}>
+			{comparison && (
+				<DraftComparison
+					local={content}
+					remote={comparison.content}
+					version={comparison.version}
+					busy={comparing}
+					status={status}
+					onCancel={() => setComparison(null)}
+					onRefresh={() => void compare()}
+					onChoose={(keepMine) => void resolveComparison(keepMine)}
+				/>
+			)}
+			<form
+				onSubmit={submit}
+				onPointerDownCapture={(event) => {
+					actionPointer.current =
+						event.target instanceof Element && !!event.target.closest("button");
+				}}
+			>
 				<p>
 					From {address} · Drafts are saved in AI Webmail. Sending starts after
 					a 10-second undo window. Track delivery in Outgoing.
 				</p>
+				{!leaseHeld && loaded && (
+					<p role="status">
+						Editing is paused. Another tab may be editing, or your reservation
+						expired. Your local text stays here.
+					</p>
+				)}
 				{initialNotice && !existing && <p>{initialNotice}</p>}
 				{content.replyToMessageId && (
 					<p>
@@ -346,8 +568,32 @@ export function LiveComposer({
 					</p>
 				)}
 				<fieldset
+					onBlur={(event) => {
+						// Explicit actions own their save/send/discard sequence; a blur must not
+						// start a competing request before the button's click handler runs.
+						if (
+							actionPointer.current ||
+							halted ||
+							mirrorStale ||
+							sending ||
+							closing ||
+							discarding ||
+							uncertain ||
+							(event.relatedTarget instanceof Element &&
+								event.relatedTarget.closest("button"))
+						)
+							return;
+						void save();
+					}}
 					disabled={
-						!loaded || sending || sent || uncertain || closing || discarding
+						!loaded ||
+						!leaseHeld ||
+						sending ||
+						sent ||
+						uncertain ||
+						closing ||
+						discarding ||
+						comparison !== null
 					}
 				>
 					<label>
@@ -536,10 +782,10 @@ export function LiveComposer({
 					{(halted || mirrorStale) && (
 						<button
 							type="button"
-							disabled={saving || sending}
-							onClick={() => void reload()}
+							disabled={saving || sending || comparing || !filesReady}
+							onClick={() => void compare()}
 						>
-							Reload saved version
+							Compare saved version
 						</button>
 					)}
 					<button
@@ -548,13 +794,15 @@ export function LiveComposer({
 						onClick={async () => {
 							setClosing(true);
 							try {
-								if (
-									sent ||
-									uncertain ||
-									(!dirty && version.current === 0) ||
-									(await save())
-								)
+								if (sent || uncertain || !dirty || (await save())) {
+									if (version.current > 0 && !sent && !uncertain && leaseHeld) {
+										await call({
+											kind: "release_draft",
+											version: version.current,
+										}).catch(() => undefined);
+									}
 									onClose();
+								}
 							} finally {
 								setClosing(false);
 							}
@@ -565,7 +813,13 @@ export function LiveComposer({
 					<button
 						type="button"
 						disabled={
-							!loaded || saving || sending || sent || uncertain || discarding
+							!loaded ||
+							!leaseHeld ||
+							saving ||
+							sending ||
+							sent ||
+							uncertain ||
+							discarding
 						}
 						onClick={async () => {
 							if (
@@ -595,7 +849,7 @@ export function LiveComposer({
 						<div className="draft-sync-status">
 							<p className="draft-sync-message" role="status">
 								{mirrorStale
-									? "Another editor changed this draft. Your edits are still here. Reload the saved version before sending."
+									? "Another editor changed this draft. Your edits are still here. Compare the saved version before sending."
 									: mirrorUnavailable
 										? "Provider status is unavailable. Your saved draft remains in AI Webmail."
 										: dirty && mirror?.state !== "local"

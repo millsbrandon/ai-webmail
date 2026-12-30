@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
 	draftMirrorAttempts,
@@ -19,18 +20,48 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { draftSyncStatus } from "./draft-sync-status";
 import { validSend } from "./send";
 
-type Operation =
+type Operation = (
 	| { kind: "drafts" }
 	| { kind: "draft"; id: string }
 	| { kind: "draft_sync"; id: string }
 	| { kind: "save_draft"; id: string; version: number; content: MailDraft }
-	| { kind: "discard_draft" | "send_draft"; id: string; version: number };
+	| { kind: "discard_draft" | "send_draft"; id: string; version: number }
+	| {
+			kind: "acquire_draft" | "renew_draft" | "release_draft";
+			id: string;
+			version: number;
+	  }
+) & { leaseToken?: string; leaseRevision?: string };
 export async function draftOperation(
 	db: WebmailDatabase,
 	actor: MailboxActor,
 	mailboxId: string,
 	operation: Operation,
 ) {
+	const leaseAction = [
+		"acquire_draft",
+		"renew_draft",
+		"release_draft",
+	].includes(operation.kind);
+	if (
+		(leaseAction || operation.leaseToken !== undefined) &&
+		(typeof operation.leaseToken !== "string" ||
+			!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+				operation.leaseToken,
+			))
+	)
+		return { status: 400, data: {} };
+	if (
+		operation.kind === "acquire_draft" &&
+		(typeof operation.leaseRevision !== "string" ||
+			!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+				operation.leaseRevision,
+			))
+	)
+		return { status: 400, data: {} };
+	const tokenHash = operation.leaseToken
+		? createHash("sha256").update(operation.leaseToken).digest("hex")
+		: null;
 	if (operation.kind === "save_draft" && !validMailDraft(operation.content))
 		return { status: 400, data: {} };
 	if (
@@ -100,7 +131,12 @@ export async function draftOperation(
 			return row && validMailDraft(row.content)
 				? {
 						status: 200,
-						data: { id: row.id, version: row.version, content: row.content },
+						data: {
+							id: row.id,
+							version: row.version,
+							content: row.content,
+							leaseRevision: row.leaseRevision,
+						},
 					}
 				: { status: 404, data: {} };
 		if (operation.kind === "send_draft") {
@@ -117,6 +153,78 @@ export async function draftOperation(
 				);
 			if (sent) return { status: 200, data: sent };
 		}
+
+		// Database time is sampled after obtaining the draft lock. A waiting request
+		// must not extend a lease using its earlier transaction start time.
+		const time = await tx.execute<{ now: Date }>(
+			sql`select clock_timestamp() as now`,
+		);
+		const now = new Date(time.rows[0].now);
+		const active = !!row?.leaseExpiresAt && row.leaseExpiresAt > now;
+		const owns =
+			!!row &&
+			row.leaseActorId === actor.userId &&
+			row.leaseTokenHash === tokenHash &&
+			!!tokenHash;
+		const leaseFields = {
+			leaseActorId: actor.userId,
+			leaseTokenHash: tokenHash,
+			leaseExpiresAt: new Date(now.getTime() + 90000),
+		};
+		const leaseConflict = {
+			status: 409,
+			data: {
+				error:
+					"This editing reservation is unavailable or expired. Your edits are preserved. Compare the saved version, then try editing again.",
+				leaseConflict: true,
+			},
+		};
+		if (leaseAction) {
+			if (!row || !validMailDraft(row.content))
+				return { status: 404, data: {} };
+			if (operation.kind === "release_draft") {
+				if (!owns) return leaseConflict;
+				await tx.update(drafts).set({ leaseExpiresAt: now }).where(key);
+				return { status: 200, data: { released: true } };
+			}
+			if (!("version" in operation) || row.version !== operation.version)
+				return { status: 409, data: { versionConflict: true } };
+			if (
+				(operation.kind === "renew_draft" && (!owns || !active)) ||
+				(active && !owns) ||
+				(operation.kind === "acquire_draft" &&
+					!active &&
+					(row.leaseTokenHash === tokenHash ||
+						row.leaseRevision !== operation.leaseRevision))
+			)
+				return leaseConflict;
+			const leaseRevision =
+				operation.kind === "acquire_draft" && !active
+					? randomUUID()
+					: row.leaseRevision;
+			await tx
+				.update(drafts)
+				.set({ ...leaseFields, leaseRevision })
+				.where(key);
+			return {
+				status: 200,
+				data: {
+					expiresAt: leaseFields.leaseExpiresAt.toISOString(),
+					leaseRevision,
+					version: row.version,
+				},
+			};
+		}
+		if (
+			operation.kind === "acquire_draft" ||
+			operation.kind === "renew_draft" ||
+			operation.kind === "release_draft"
+		)
+			return { status: 400, data: {} };
+		// Legacy unleased rows remain compatible with old clients. Once a row has
+		// entered the lease protocol, even an expired/released lease requires explicit
+		// acquisition; missing tokens never bypass a reservation.
+		if (row?.leaseTokenHash && (!owns || !active)) return leaseConflict;
 		// All mirror services use grants -> draft -> head -> attempt lock order.
 		// These hooks remain active even if provider processing is paused.
 		const mirrorKey = and(
@@ -140,7 +248,7 @@ export async function draftOperation(
 			(row?.version ?? 0) !== operation.version ||
 			(row && !validMailDraft(row.content))
 		)
-			return { status: 409, data: {} };
+			return { status: 409, data: { versionConflict: true } };
 		const attemptScope = and(
 			eq(draftMirrorAttempts.organizationId, actor.organizationId),
 			eq(draftMirrorAttempts.mailboxId, mailboxId),
@@ -264,6 +372,7 @@ export async function draftOperation(
 						.update(drafts)
 						.set({
 							content: operation.content,
+							...(tokenHash ? leaseFields : {}),
 							version: row.version + 1,
 							editorId: actor.userId,
 							updatedAt: new Date(),
@@ -279,6 +388,7 @@ export async function draftOperation(
 							authorId: actor.userId,
 							editorId: actor.userId,
 							content: operation.content,
+							...(tokenHash ? leaseFields : {}),
 						})
 						.onConflictDoNothing()
 						.returning({ version: drafts.version });

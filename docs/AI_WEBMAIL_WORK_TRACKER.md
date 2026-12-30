@@ -2045,3 +2045,60 @@ those written controls. Continue W19 with lease acquisition/renewal/expiry,
 competing editors/revocation/reconnect and an accessible comparison retaining local
 edits. Keep version validation authoritative. W15 broader-provider/large-mailbox,
 W33 physical-device and W24 actual owner review remain separate open acceptance.
+
+### W19 — Shared editing reservations and conflict comparison (in validation)
+
+Branch `feat/W19-draft-collaboration` builds the remaining written collaboration
+controls on PR63's activated provider release. Migrations 0036–0037 add complete,
+actor-bound hashed reservations; server-side scope/grant locks, database expiry,
+fresh-generation reacquisition and existing optimistic versions fence writes.
+The composer uses per-tab memory-only tokens, visible/online renewal, explicit
+close release and a responsive comparison dialog retaining local inputs.
+
+Independent review identified and resolved two races before publication: reusing
+an expired token allowed delayed old requests to affect a new reservation; and
+StrictMode duplicate initial reads could replace newly typed content. Fresh-token
+reacquisition and initialization generation fencing address these. Reviewer
+rechecked the changes and found no further source blocker; browser/source final
+review and full regression results remain pending. The focused database lease
+integration passes competing tabs, expiry, delayed write/release, stale versions,
+revocation, scope isolation, lease constraints and idempotent reviewed send.
+Initial browser failures exposed fixture ordering and navigation assumptions;
+those fixtures now wait for the actual blocked state and close before navigating.
+Do not interpret this in-validation entry as deployment or W19 completion.
+
+A further reviewed ABA case now has a separate acquisition revision: an old
+acquisition cannot reactivate after an intervening reservation was acquired and
+released without a content edit. Database regression verifies this exact sequence.
+The browser fixture also holds the obsolete initial read until after typing.
+Long attachment filenames exposed background composer overflow at 280 px; wrapping
+and constrained removal controls are included in this increment. Final runs pending.
+
+Final collaboration validation passed: `npm run lint`, `npm run typecheck`,
+`npm run test:unit` (82), `npm run test:integration` (64), full Chromium suite
+(32 passed; one opt-in performance test skipped), `npm run build` and
+`npm run worker:build`. The isolated scratch database applied all 38 migrations;
+`npm run db:generate` reports no drift. No dependency change. Initial typecheck
+raced Next's generated-type startup; final sequential run passed. Browser fixture
+updates wait for completed close/release and computed theme color before audits;
+the former duplicated editor fixture now lives in the dedicated collaboration test.
+
+Independent reviewer inspected source and four actual light/dark screenshots in
+`docs/evidence/W19-draft-collaboration/`; no remaining source/UI blocker. Coverage
+includes delayed initial response preservation, outage recovery, competing tabs,
+stale comparison rejection, exact attachment preservation, 280–1440px reflow,
+320x430 keyboard decision reachability and zero axe violations in both themes.
+Tracked unrelated regenerated screenshots were restored. Source/staged secret scans
+precede publication. Production remains PR62 with 36 migrations until exact CI and
+deployment. W19 remains the sole active task pending that live qualification.
+
+Final scope review also identified the playbook's save-on-blur requirement.
+It is now implemented through the existing guarded save path. Explicit button
+intent is captured before pointer blur, including browsers with a null focus
+transfer target; button actions retain their own save/discard sequence. Global
+pointer-up/cancel and window-blur cleanup prevent a stuck intent. Browser tests
+pause all timers and verify blur persists text before debounce can run, then
+simulate a null-target blur followed by one Send click and verify exact queued
+text. The final full browser suite again passed 32 with one opt-in skip; lint,
+types and both builds passed after this change. AI approval-hash invalidation
+remains explicitly gated under AI tasks; manual sends review the saved version.

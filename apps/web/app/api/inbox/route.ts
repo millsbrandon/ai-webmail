@@ -233,6 +233,9 @@ async function handle(request: NextRequest) {
 			return reply(result.status, result.data);
 		}
 		if (
+			kind === "acquire_draft" ||
+			kind === "renew_draft" ||
+			kind === "release_draft" ||
 			kind === "drafts" ||
 			kind === "draft_sync" ||
 			kind === "draft" ||
@@ -240,7 +243,12 @@ async function handle(request: NextRequest) {
 			kind === "discard_draft" ||
 			kind === "send_draft"
 		) {
-			const { version, content } = parsed.value;
+			const { version, content, leaseToken, leaseRevision } = parsed.value;
+			if (
+				(leaseToken !== undefined && typeof leaseToken !== "string") ||
+				(leaseRevision !== undefined && typeof leaseRevision !== "string")
+			)
+				return reply(400);
 			if (kind !== "drafts" && !uuid(id)) return reply(400);
 			if (
 				kind !== "drafts" &&
@@ -271,7 +279,11 @@ async function handle(request: NextRequest) {
 									id: id as string,
 									version: version as number,
 								} as const);
-			const result = await draftOperation(db, actor, mailboxId, operation);
+			const result = await draftOperation(db, actor, mailboxId, {
+				...operation,
+				leaseToken: leaseToken as string | undefined,
+				leaseRevision: leaseRevision as string | undefined,
+			});
 			return reply(result.status, result.data);
 		}
 		if (kind === "outgoing" || (kind === "cancel" && uuid(id))) {
