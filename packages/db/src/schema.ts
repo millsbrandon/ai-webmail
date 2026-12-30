@@ -2372,6 +2372,10 @@ export const policyApprovalHeads = app.table(
 		organizationId: uuid("organization_id").notNull(),
 		mailboxId: uuid("mailbox_id").notNull(),
 		scopeDigest: text("scope_digest").notNull(),
+		condition: jsonb("condition")
+			.$type<unknown>()
+			.notNull()
+			.default({ kind: "default" }),
 		scope: jsonb("scope").$type<unknown>().notNull(),
 		version: integer("version").notNull(),
 		declaredCount: integer("declared_count").notNull(),
@@ -2395,7 +2399,7 @@ export const policyApprovalHeads = app.table(
 		}).onDelete("cascade"),
 		check(
 			"policy_approval_head_valid",
-			sql`${t.version}>0 and ${t.declaredCount}>0 and ${t.declaredCount}<=100 and ${t.scopeDigest} ~ '^[a-f0-9]{64}$' and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096`,
+			sql`${t.version}>0 and ${t.declaredCount}>0 and ${t.declaredCount}<=100 and ${t.scopeDigest} ~ '^[a-f0-9]{64}$' and jsonb_typeof(${t.condition})='object' and ${t.condition}->>'kind' is not null and ${t.condition}->>'kind' in ('default','event','override') and octet_length(${t.condition}::text)<=1024 and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096`,
 		),
 	],
 );
@@ -2455,6 +2459,7 @@ export const policyApprovalValues = app.table(
 		timezone: text("timezone").notNull(),
 		cutoffMinute: integer("cutoff_minute").notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		calendarRevisionId: uuid("calendar_revision_id"),
 		confirmation: text("confirmation").notNull(),
 	},
 	(t) => [
@@ -2469,7 +2474,7 @@ export const policyApprovalValues = app.table(
 		}).onDelete("cascade"),
 		check(
 			"policy_approval_value_valid",
-			sql`${t.valueMinor} between 0 and 1000000000000 and ${t.confidence} between 0.95 and 1 and ${t.cutoffMinute} between 0 and 1439 and octet_length(${t.timezone}) between 1 and 100 and ${t.confirmation}='reviewed_default_policy_v1'`,
+			sql`${t.valueMinor} between 0 and 1000000000000 and ${t.confidence} between 0.95 and 1 and ${t.cutoffMinute} between 0 and 1439 and octet_length(${t.timezone}) between 1 and 100 and ((${t.confirmation}='reviewed_default_policy_v1' and ${t.calendarRevisionId} is null) or (${t.confirmation}='reviewed_conditional_policy_v1' and ${t.calendarRevisionId} is not null))`,
 		),
 	],
 );

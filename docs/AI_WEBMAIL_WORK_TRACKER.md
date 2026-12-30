@@ -3629,3 +3629,29 @@ History secret scan passed across 133 commits and the staged scan passed.
 Independent review is clear. Next: add the exact condition and
 calendar revision fields with shared conditional approval/read/revoke checks,
 then test current-proof loss and full-window expiry without runtime activation.
+
+### W25 recorded conditional approval — 2026-12-30
+
+Default boundary PR107 `f277ab5cf4691002f76f67d4c998bf146158ffb1` passed
+exact push [CI 52778058937](https://github.com/millsbrandon/ai-webmail/actions/runs/52778058937).
+The shared approval ledger now stores exact conditional history and calendar
+revision identity, with explicit calendar confirmation and all current scoped
+source/consent/decision proofs. Default receipt serialization remains compatible;
+all shared paths enforce their mode. Proof-first reads, immutable ancestry,
+reserved revocation capacity and final post-storage clock checks are preserved.
+See [recorded conditional approval](CONDITIONAL_APPROVAL.md) for boundaries and
+synthetic scenarios. Event-aware selection is not implemented by this checkpoint.
+
+Migration 0065 adds condition/calendar fields. Independent review identified the
+SQL nullable-kind CHECK gap after local application; additive 0066 closes it and
+direct DB regressions reject missing/null kinds. No applied migration was rewritten.
+Local schema is 67; live remains W23/48. Targeted synthetic integration and all
+173 unit / 97 integration tests passed. Chromium passed 39 with one existing skip.
+Lint, full typecheck, web build and worker build passed. A fresh isolated database
+applied all 67 migrations successfully. Independent review of the source, fixtures
+and final real expiry wait is clear. Historical browser artifacts were restored
+because no UI changed. W25 remains sole in-progress task, 15/40 complete; no
+deployment or live/provider/model call. Next is event-aware selection over complete
+conditional histories with post-wait reconciliation; owner review/storage alone
+does not establish runtime eligibility.
+History secret scan passed across 134 commits; staged secret scan passed.

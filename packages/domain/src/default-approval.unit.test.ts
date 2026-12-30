@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
 	defaultApprovalProposal,
+	parseConditionalApprovalCommand,
 	parseDefaultApprovalCommand,
 } from "./default-approval";
 
@@ -185,5 +186,53 @@ test("default receipt serialization stays compatible with stored decisions", () 
 			parseDefaultApprovalCommand({ ...base, action: "revoke", factId: id }),
 		),
 		'{"operationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","scopeDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedVersion":3,"reason":"Preserve exact reason ","action":"revoke","factId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}',
+	);
+});
+
+test("conditional approval explicitly binds the reviewed calendar; revocation does not need lost proofs", () => {
+	const c = {
+		operationId: randomUUID(),
+		scopeDigest: "a".repeat(64),
+		expectedVersion: 0,
+		reason: "Synthetic conditional review",
+		action: "approve",
+		proposalId: randomUUID(),
+		proposalRevisionId: randomUUID(),
+		consentId: randomUUID(),
+		authorityId: randomUUID(),
+		expiresAt: "2027-01-01T00:00:00.000Z",
+		confirmInterpretation: true,
+		confirmScope: true,
+		confirmValidity: true,
+		confirmSourceAuthority: true,
+		confirmCalendar: true,
+		calendarRevisionId: randomUUID(),
+	};
+	const parsed = parseConditionalApprovalCommand(c);
+	assert(parsed?.action === "approve");
+	assert.equal(parsed.confirmation, "reviewed_conditional_policy_v1");
+	assert.equal(parsed.calendarRevisionId, c.calendarRevisionId);
+	for (const patch of [
+		{ confirmCalendar: false },
+		{ confirmCalendar: undefined },
+		{ calendarRevisionId: undefined },
+		{ calendarRevisionId: "not-an-id" },
+		{ confirmValidity: false },
+	])
+		assert.equal(parseConditionalApprovalCommand({ ...c, ...patch }), null);
+	const revoked = parseConditionalApprovalCommand({
+		operationId: randomUUID(),
+		scopeDigest: c.scopeDigest,
+		expectedVersion: 1,
+		reason: "Withdraw after calendar loss",
+		action: "revoke",
+		factId: randomUUID(),
+	});
+	assert(revoked);
+	assert.equal(revoked.mode, "conditional");
+	assert.notEqual(
+		JSON.stringify(revoked),
+		JSON.stringify(parseDefaultApprovalCommand(revoked)),
+		"cross-mode receipts cannot collide",
 	);
 });

@@ -29,6 +29,7 @@ import {
 } from "@ai-webmail/domain/source-consent";
 import { and, eq } from "drizzle-orm";
 import type { Pool } from "pg";
+import { exerciseConditionalApproval } from "./conditional-approval.integration-fixture";
 import {
 	exerciseNoEventFutureTransition,
 	exerciseNoEventSelection,
@@ -274,6 +275,19 @@ export async function exerciseDefaultApproval(
 		(await read()).status,
 		200,
 		"rolled-back adversarial fixtures preserve original approval",
+	);
+	assert(consent.assessmentId);
+	await exerciseConditionalApproval(
+		db,
+		pool,
+		owner,
+		sender,
+		box,
+		intentId,
+		scope,
+		candidateRevisionId,
+		content,
+		consent.assessmentId,
 	);
 	await exerciseNoEventSelection(db, pool, owner, sender, box, scope, factId);
 	const metadata = await readDefaultApprovalHistory(
