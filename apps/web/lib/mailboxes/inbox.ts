@@ -146,7 +146,16 @@ export function queryInbox(
 						path: messages.path,
 						body: messages.body,
 						truncated: messages.truncated,
-						attachments: messages.attachments,
+						attachments: sql<
+							Array<{ name: string; size: number; type: string }>
+						>`coalesce((select jsonb_agg(item - 'data') from jsonb_array_elements(${messages.attachments}) item),'[]'::jsonb)`,
+						recipients: sql<{
+							from: string[];
+							to: string[];
+							cc: string[];
+							replyTo: string[];
+							complete: boolean;
+						}>`jsonb_build_object('from',coalesce(${messages.replyHeaders}->'from','[]'::jsonb),'to',coalesce(${messages.replyHeaders}->'to','[]'::jsonb),'cc',coalesce(${messages.replyHeaders}->'cc','[]'::jsonb),'replyTo',coalesce(${messages.replyHeaders}->'replyTo','[]'::jsonb),'complete',coalesce((${messages.replyHeaders}->>'addressesComplete')::boolean,false))`,
 					})
 					.from(messages)
 					.leftJoin(readMarks, personal)
@@ -155,9 +164,7 @@ export function queryInbox(
 					? {
 							message: {
 								...message,
-								attachments: message.attachments.map(
-									({ data, ...metadata }) => metadata,
-								),
+								attachments: message.attachments,
 							},
 						}
 					: { message: null };

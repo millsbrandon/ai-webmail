@@ -9,6 +9,7 @@ import {
 import { readBoundedJsonBody } from "../../../lib/auth/request-body";
 import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
+import { readConversation } from "../../../lib/mailboxes/conversations";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
 import { internalActivity } from "../../../lib/mailboxes/internal-activity";
@@ -210,6 +211,29 @@ async function handle(request: NextRequest) {
 			});
 			return reply(result.status, result.data);
 		}
+		if (kind === "conversation") {
+			const { conversationId, offset = 0, revision } = parsed.value;
+			if (
+				(id !== undefined && !uuid(id)) ||
+				(conversationId !== undefined && !uuid(conversationId)) ||
+				Boolean(id) === Boolean(conversationId) ||
+				typeof offset !== "number" ||
+				!Number.isSafeInteger(offset) ||
+				offset < 0 ||
+				offset > 10000 ||
+				(revision !== undefined &&
+					(typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)))
+			)
+				return reply(400);
+			const result = await readConversation(db, actor, mailboxId, {
+				sourceId: id as string | undefined,
+				conversationId: conversationId as string | undefined,
+				offset,
+				revision: revision as string | undefined,
+			});
+			return reply(result.status, result.data);
+		}
+
 		if (kind === "related" && uuid(id)) {
 			const result = await relatedMessages(db, actor, mailboxId, id);
 			return reply(result.status, result.data);

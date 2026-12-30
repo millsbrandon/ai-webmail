@@ -1,0 +1,6 @@
+{
+  "fixture": "Synthetic local development server; first thread open and one external reply refresh; single observations",
+  "openMs": 319,
+  "refreshMs": 138,
+  "responseBytes": 1356
+}

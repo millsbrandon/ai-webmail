@@ -98,6 +98,7 @@ export function reconcileConversations(
 					revision,
 					status,
 					inputDigest,
+					folderRevisions: [...expected],
 					checkedAt: new Date(),
 				})
 				.onConflictDoUpdate({
@@ -105,7 +106,13 @@ export function reconcileConversations(
 						conversationState.organizationId,
 						conversationState.mailboxId,
 					],
-					set: { revision, status, inputDigest, checkedAt: new Date() },
+					set: {
+						revision,
+						status,
+						inputDigest,
+						folderRevisions: [...expected],
+						checkedAt: new Date(),
+					},
 				});
 			return { status, revision };
 		};
@@ -120,7 +127,7 @@ export function reconcileConversations(
 			.where(scoped(mailMessages));
 		if (
 			activeSize.count > limit ||
-			BigInt(activeSize.bytes) > 8n * 1024n * 1024n
+			BigInt(activeSize.bytes) > BigInt(8 * 1024 * 1024)
 		)
 			return finish("limited", previous?.inputDigest ?? "");
 

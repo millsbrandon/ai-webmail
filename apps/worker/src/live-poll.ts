@@ -1,5 +1,6 @@
 import type { createDatabase } from "@ai-webmail/db/client";
 import { mailboxConnections, mailboxes } from "@ai-webmail/db/schema";
+import { reconcileConversations } from "@ai-webmail/domain/conversation-store";
 import { openCredential } from "@ai-webmail/domain/credentials";
 import { and, eq, lte } from "drizzle-orm";
 import { syncFolders } from "./sync-folders";
@@ -56,9 +57,24 @@ export async function livePoll(
 			)
 			.returning({ id: mailboxConnections.mailboxId });
 		if (!due) return;
-		await withMailbox(account, (client) =>
+		const revisions = await withMailbox(account, (client) =>
 			syncFolders(database.db, account, account.user, client),
 		);
+		if (process.env.MAIL_CONVERSATIONS_ENABLED === "true") {
+			try {
+				await reconcileConversations(
+					database.db,
+					account,
+					account.user,
+					revisions,
+				);
+			} catch {
+				// Conversation readiness is separate from successful provider sync.
+				// The reader detects stale folder revisions and shows pending state.
+				console.warn("Conversation reconciliation deferred");
+			}
+		}
+
 		await database.db
 			.update(mailboxConnections)
 			.set({

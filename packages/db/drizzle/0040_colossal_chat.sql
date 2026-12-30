@@ -1,0 +1,1 @@
+ALTER TABLE "app"."conversation_state" ADD COLUMN "folder_revisions" jsonb DEFAULT '[]'::jsonb NOT NULL;
