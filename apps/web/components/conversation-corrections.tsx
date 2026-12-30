@@ -12,6 +12,7 @@ export function ConversationCorrections({
 	disabled,
 	onChanged,
 	onDenied,
+	onEditing,
 }: {
 	view: ConversationView;
 	organizationId: string;
@@ -20,6 +21,7 @@ export function ConversationCorrections({
 	disabled: boolean;
 	onChanged: () => void;
 	onDenied: () => void;
+	onEditing: (value: boolean) => void;
 }) {
 	const [mode, setMode] = useState<"split" | "merge">("split");
 	const [selection, setSelection] = useState("");
@@ -30,6 +32,10 @@ export function ConversationCorrections({
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [attempt, setAttempt] = useState<object>();
+	useEffect(() => {
+		onEditing(!!attempt);
+		return () => onEditing(false);
+	}, [attempt, onEditing]);
 	const controller = useRef<AbortController | null>(null);
 	const reviewed = useRef({ id: view.conversationId, revision: view.revision });
 	useEffect(() => {

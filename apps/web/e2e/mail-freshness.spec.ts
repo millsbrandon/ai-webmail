@@ -372,6 +372,13 @@ test("warm detail navigation revalidates, ignores late responses, reconciles pro
 		);
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 		await expect(
+			page.getByRole("heading", { name: "Mailbox unavailable", exact: true }),
+		).toBeVisible();
+		await expect(page.locator(".mail-message-body")).toHaveCount(0);
+		await page
+			.getByRole("button", { name: "Open an available mailbox", exact: true })
+			.click();
+		await expect(
 			page.getByRole("combobox", { name: "Mailbox", exact: true }),
 		).toHaveValue(separateMailboxId);
 		await expect(page.getByText("No matching messages.")).toBeVisible();

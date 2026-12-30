@@ -28,6 +28,8 @@ type Props = {
 	request: Request;
 	disabled: boolean;
 	onDenied: () => void;
+	correcting: boolean;
+	onCorrecting: (value: boolean) => void;
 	onSelect: (messageId: string) => void;
 	previewId: string;
 	onPreviewChange: (id: string) => void;
@@ -158,7 +160,7 @@ function ThreadMessage({
 						<button
 							key={copy.id}
 							type="button"
-							disabled={props.disabled}
+							disabled={props.disabled || props.correcting}
 							onClick={() => props.onSelect(copy.id)}
 							aria-label={`Select ${row.subject || "message"} in ${copy.path} for message actions`}
 						>
@@ -175,7 +177,7 @@ function ThreadMessage({
 				)}
 				<button
 					type="button"
-					disabled={props.disabled}
+					disabled={props.disabled || props.correcting}
 					onClick={() => props.onSelect(row.messageId)}
 				>
 					Select message for reply and other actions
@@ -330,7 +332,11 @@ export function ConversationTimeline(props: Props) {
 												<button
 													key={copy.id}
 													type="button"
-													disabled={props.disabled || copy.id === sourceId}
+													disabled={
+														props.disabled ||
+														props.correcting ||
+														copy.id === sourceId
+													}
 													onClick={() => props.onSelect(copy.id)}
 													aria-label={`Select current message in ${copy.path}`}
 												>
@@ -386,6 +392,7 @@ export function ConversationTimeline(props: Props) {
 					request={request}
 					disabled={props.disabled || busy}
 					onDenied={onDenied}
+					onEditing={props.onCorrecting}
 					onChanged={() => setRetry((value) => value + 1)}
 				/>
 			)}

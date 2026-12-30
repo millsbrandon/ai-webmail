@@ -10,11 +10,17 @@ import { LiveComposer } from "../../components/live-composer";
 import { MessageLabels } from "../../components/message-labels";
 import { MessageMoves, moveStatus } from "../../components/message-moves";
 import {
+	isNavigationLocked,
+	navigationBlockedEvent,
+} from "../../components/navigation-guard";
+import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
 } from "../../lib/auth/csrf-client";
+import { emptyInboxRoute, type InboxRoute } from "../../lib/inbox-route";
 import { useMailRefresh } from "../../lib/mail-refresh";
 import type { MailDraft } from "../../lib/mailboxes/drafts";
+import { type InboxNavigate, useInboxRoute } from "../../lib/use-inbox-route";
 
 type Box = {
 	organizationId: string;
@@ -83,8 +89,10 @@ async function api<T>(signal: AbortSignal, payload?: object): Promise<T> {
 }
 export function StoredInbox() {
 	const [boxes, setBoxes] = useState<Box[]>();
-	const [selected, setSelected] = useState("");
 	const [editing, setEditing] = useState(false);
+	const navigation = useInboxRoute(editing);
+	const { route, navigate } = navigation;
+	const selected = route.mailboxId;
 	const [failed, setFailed] = useState(false);
 	const [catalogNotice, setCatalogNotice] = useState("");
 	const [viewSession, setViewSession] = useState("");
@@ -117,11 +125,6 @@ export function StoredInbox() {
 					setValidatedRevision(catalogRevision);
 					setCatalogNotice("");
 					setBoxes(mailboxes);
-					setSelected((current) =>
-						mailboxes.some((mailbox) => mailbox.id === current)
-							? current
-							: (mailboxes[0]?.id ?? ""),
-					);
 				}
 			})
 			.catch((error) => {
@@ -136,6 +139,10 @@ export function StoredInbox() {
 			});
 		return () => task.abort();
 	}, [catalogRevision]);
+	useEffect(() => {
+		if (navigation.ready && !navigation.invalid && boxes?.length && !selected)
+			navigate({ mailboxId: boxes[0].id }, "replace");
+	}, [navigation.ready, navigation.invalid, boxes, selected, navigate]);
 	const box = boxes?.find((b) => b.id === selected);
 	return (
 		<main className="stored-inbox" id="webmail">
@@ -151,6 +158,13 @@ export function StoredInbox() {
 					className="webmail-icon-link"
 					href="/settings/owner"
 					aria-label="Owner settings"
+					aria-disabled={editing}
+					onClick={(event) => {
+						if (editing || isNavigationLocked()) {
+							event.preventDefault();
+							window.dispatchEvent(new Event(navigationBlockedEvent));
+						}
+					}}
 					title="Owner settings"
 				>
 					<AppIcon name="Settings2" />
@@ -159,6 +173,13 @@ export function StoredInbox() {
 					className="webmail-icon-link"
 					href="/login"
 					aria-label="Account"
+					aria-disabled={editing}
+					onClick={(event) => {
+						if (editing || isNavigationLocked()) {
+							event.preventDefault();
+							window.dispatchEvent(new Event(navigationBlockedEvent));
+						}
+					}}
 					title="Account"
 				>
 					<AppIcon name="UserRoundCheck" />
@@ -168,7 +189,9 @@ export function StoredInbox() {
 						aria-label="Mailbox"
 						disabled={editing}
 						value={selected}
-						onChange={(e) => setSelected(e.target.value)}
+						onChange={(e) =>
+							navigate({ ...emptyInboxRoute, mailboxId: e.target.value })
+						}
 					>
 						{boxes?.map((b) => (
 							<option key={b.id} value={b.id}>
@@ -177,13 +200,29 @@ export function StoredInbox() {
 						))}
 					</select>
 				)}
+				{navigation.notice && (
+					<p className="inbox-navigation-notice" role="status">
+						{navigation.notice}
+					</p>
+				)}
 			</header>
-			{failed ? (
+			{navigation.invalid ? (
+				<section className="mail-reader-empty">
+					<h1>Invalid inbox link</h1>
+					<p>This link contains an unsupported folder or filter value.</p>
+					<button
+						type="button"
+						onClick={() => navigate(emptyInboxRoute, "replace")}
+					>
+						Open inbox
+					</button>
+				</section>
+			) : failed ? (
 				<section className="mail-reader-empty">
 					<h1>Inbox unavailable</h1>
 					<a href="/login">Sign in again</a>
 				</section>
-			) : !boxes ? (
+			) : !boxes || !navigation.ready ? (
 				<p role="status">{catalogNotice || "Opening inbox…"}</p>
 			) : box ? (
 				<Mailbox
@@ -192,11 +231,29 @@ export function StoredInbox() {
 					validatedRevision={validatedRevision}
 					unavailable={unavailable}
 					onEditing={setEditing}
+					route={route}
+					navigate={navigate}
 				/>
 			) : (
 				<section className="mail-reader-empty">
-					<h1>No mailboxes assigned</h1>
-					<p>Ask the owner for mailbox access.</p>
+					<h1>
+						{boxes.length ? "Mailbox unavailable" : "No mailboxes assigned"}
+					</h1>
+					<p>
+						{boxes.length
+							? "This mailbox is not available to your current account."
+							: "Ask the owner for mailbox access."}
+					</p>
+					{boxes[0] && (
+						<button
+							type="button"
+							onClick={() =>
+								navigate({ ...emptyInboxRoute, mailboxId: boxes[0].id })
+							}
+						>
+							Open an available mailbox
+						</button>
+					)}
 				</section>
 			)}
 		</main>
@@ -207,7 +264,11 @@ function Mailbox({
 	validatedRevision,
 	unavailable,
 	onEditing,
+	route,
+	navigate,
 }: {
+	route: InboxRoute;
+	navigate: InboxNavigate;
 	box: Box;
 	validatedRevision: number;
 	unavailable: () => void;
@@ -215,6 +276,7 @@ function Mailbox({
 }) {
 	const [compose, setCompose] = useState(false);
 	const [noteEditing, setInternalEditing] = useState(false);
+	const [correcting, setCorrecting] = useState(false);
 	const [labelEditing, setLabelEditing] = useState(false);
 	const [moveEditing, setMoveEditing] = useState(false);
 	const internalEditing = noteEditing || labelEditing || moveEditing;
@@ -240,16 +302,26 @@ function Mailbox({
 		},
 		[unavailable],
 	);
-	useEffect(
-		() => onEditing(compose || preparing || internalEditing),
-		[compose, preparing, internalEditing, onEditing],
-	);
+	useEffect(() => {
+		onEditing(compose || preparing || internalEditing || correcting);
+		return () => onEditing(false);
+	}, [compose, preparing, internalEditing, correcting, onEditing]);
 	useEffect(() => () => replyAction.current?.abort(), []);
-	const [path, setPath] = useState("INBOX");
+	const path = route.folder;
+	const setPath = (folder: string) => navigate({ folder });
 	const [folders, setFolders] = useState<Array<{ path: string }>>([]);
 	const [draftId, setDraftId] = useState("");
 	const [existingDraft, setExistingDraft] = useState(false);
-	const [showDrafts, setShowDrafts] = useState(false);
+	const showDrafts = route.view === "drafts";
+	const setShowDrafts = (show: boolean) =>
+		navigate((current) => ({
+			...current,
+			view: show
+				? "drafts"
+				: current.view === "drafts"
+					? "inbox"
+					: current.view,
+		}));
 	const [drafts, setDrafts] = useState<
 		Array<{ id: string; subject: string; recipient: string }>
 	>([]);
@@ -266,23 +338,66 @@ function Mailbox({
 			} | null;
 		}>
 	>([]);
-	const [showOutgoing, setShowOutgoing] = useState(false);
+	const showOutgoing = route.view === "outgoing";
+	const setShowOutgoing = (show: boolean) =>
+		navigate((current) => ({
+			...current,
+			view: show
+				? "outgoing"
+				: current.view === "outgoing"
+					? "inbox"
+					: current.view,
+		}));
 	const [localRefresh, setRefresh] = useState(0);
 	const refresh = `${validatedRevision}:${localRefresh}`;
-	const [query, setQuery] = useState("");
-	const [unreadOnly, setUnreadOnly] = useState(false);
-	const [assignedToMe, setAssignedToMe] = useState(false);
-	const [starredOnly, setStarredOnly] = useState(false);
-	const [labelId, setLabelId] = useState("");
+	const query = route.query;
+	const setQuery = (value: string) => navigate({ query: value }, "replace");
+	const unreadOnly = route.unread;
+	const setUnreadOnly = (value: boolean) => navigate({ unread: value });
+	const assignedToMe = route.assigned;
+	const setAssignedToMe = (value: boolean) => navigate({ assigned: value });
+	const starredOnly = route.starred;
+	const setStarredOnly = (value: boolean) => navigate({ starred: value });
+	const labelId = route.labelId;
+	const setLabelId = (value: string) => navigate({ labelId: value });
 	const [labels, setLabels] = useState<Array<{ id: string; name: string }>>([]);
-	const [page, setPage] = useState({ offset: 0 });
-	const { offset } = page;
+	const offset = route.offset;
+	const [pageRevision, setPageRevision] = useState(0);
+	function setPage(
+		value:
+			| { offset: number }
+			| ((current: { offset: number }) => { offset: number }),
+	) {
+		const next = typeof value === "function" ? value({ offset }) : value;
+		if (next.offset === offset) setPageRevision((revision) => revision + 1);
+		else navigate({ offset: next.offset });
+	}
 	const tooManyTerms = query.trim().split(/\s+/).length > 20;
-	const [list, setList] = useState<List>();
-	const [id, setId] = useState("");
+	const listKey = JSON.stringify([
+		path,
+		query,
+		unreadOnly,
+		assignedToMe,
+		starredOnly,
+		labelId,
+		offset,
+	]);
+	const [listState, setListState] = useState<{ key: string; value: List }>();
+	const list = listState?.key === listKey ? listState.value : undefined;
+	const setList = useCallback(
+		(value: List | undefined) =>
+			setListState(value ? { key: listKey, value } : undefined),
+		[listKey],
+	);
+	const id = route.messageId;
+	const setId = useCallback(
+		(messageId: string) => navigate({ messageId }),
+		[navigate],
+	);
 	const [preview, setPreview] = useState({ sourceId: "", logicalId: "" });
 	const previewId = preview.sourceId === id ? preview.logicalId : "";
-	const [detail, setDetail] = useState<Detail>();
+	const [detailState, setDetail] = useState<Detail>();
+	const detail = detailState?.id === id ? detailState : undefined;
 
 	// This cache belongs only to this mounted, authorized mailbox/session view.
 	// Never persist private mail or share it between requests or users.
@@ -383,6 +498,7 @@ function Mailbox({
 	}, [organizationId, mailboxId, refresh, reportError]);
 	useEffect(() => {
 		const task = new AbortController();
+		void pageRevision;
 		if (tooManyTerms) return;
 		const timer = setTimeout(
 			() => {
@@ -394,7 +510,7 @@ function Mailbox({
 					assignedToMe,
 					starredOnly,
 					labelId: labelId || undefined,
-					offset: page.offset,
+					offset,
 					kind: "list",
 					path,
 					refresh,
@@ -423,11 +539,13 @@ function Mailbox({
 		assignedToMe,
 		starredOnly,
 		labelId,
-		page,
+		pageRevision,
+		offset,
 		refresh,
 		tooManyTerms,
 		path,
 		reportError,
+		setList,
 	]);
 	useEffect(() => {
 		if (!id) return;
@@ -457,7 +575,7 @@ function Mailbox({
 						}
 						setId("");
 						setDetail(undefined);
-						setPage((current) => ({ ...current }));
+						setPageRevision((revision) => revision + 1);
 						setNotice("This message is no longer available in this mailbox.");
 						return;
 					}
@@ -479,7 +597,7 @@ function Mailbox({
 						}
 						setId("");
 						setDetail(undefined);
-						setPage((current) => ({ ...current }));
+						setPageRevision((revision) => revision + 1);
 						setNotice("This message is no longer available in this mailbox.");
 						return;
 					}
@@ -498,6 +616,7 @@ function Mailbox({
 		reportError,
 		remember,
 		internalEditing,
+		setId,
 	]);
 	useEffect(() => {
 		if (compose || showDrafts || showOutgoing) {
@@ -633,7 +752,7 @@ function Mailbox({
 					current?.id === message.id ? { ...current, unread } : current,
 				);
 				setRefresh((revision) => revision + 1);
-				setPage((current) => ({ ...current }));
+				setPageRevision((revision) => revision + 1);
 			}
 		} catch (error) {
 			if (!task.signal.aborted) {
@@ -660,7 +779,7 @@ function Mailbox({
 					<h2>{path === "INBOX" ? "Inbox" : path}</h2>
 					<select
 						aria-label="Folder"
-						disabled={compose || preparing || internalEditing}
+						disabled={compose || preparing || internalEditing || correcting}
 						value={path}
 						onChange={(event) => {
 							changeFilter();
@@ -682,7 +801,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action compose-primary"
-								disabled={compose || preparing || internalEditing}
+								disabled={compose || preparing || internalEditing || correcting}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(true);
@@ -699,7 +818,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose || preparing || internalEditing}
+								disabled={compose || preparing || internalEditing || correcting}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -713,7 +832,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="mail-nav-action"
-								disabled={compose || preparing || internalEditing}
+								disabled={compose || preparing || internalEditing || correcting}
 								onClick={(event) => {
 									previous.current = event.currentTarget;
 									setCompose(false);
@@ -740,7 +859,7 @@ function Mailbox({
 						<input
 							type="search"
 							aria-label="Search inbox"
-							disabled={internalEditing}
+							disabled={compose || preparing || internalEditing || correcting}
 							placeholder="Search mail…"
 							name="mail-search"
 							autoComplete="off"
@@ -758,7 +877,7 @@ function Mailbox({
 							unreadOnly ? "button button-primary" : "button button-secondary"
 						}
 						aria-pressed={unreadOnly}
-						disabled={internalEditing}
+						disabled={compose || preparing || internalEditing || correcting}
 						onClick={() => {
 							changeFilter();
 							setUnreadOnly(!unreadOnly);
@@ -772,7 +891,7 @@ function Mailbox({
 							assignedToMe ? "button button-primary" : "button button-secondary"
 						}
 						aria-pressed={assignedToMe}
-						disabled={internalEditing}
+						disabled={compose || preparing || internalEditing || correcting}
 						onClick={() => {
 							changeFilter();
 							setAssignedToMe(!assignedToMe);
@@ -786,7 +905,7 @@ function Mailbox({
 							starredOnly ? "button button-primary" : "button button-secondary"
 						}
 						aria-pressed={starredOnly}
-						disabled={internalEditing}
+						disabled={compose || preparing || internalEditing || correcting}
 						onClick={() => {
 							changeFilter();
 							setStarredOnly(!starredOnly);
@@ -799,7 +918,7 @@ function Mailbox({
 						Label in this folder
 						<select
 							aria-label="Filter by label"
-							disabled={internalEditing}
+							disabled={compose || preparing || internalEditing || correcting}
 							value={labelId}
 							onChange={(event) => {
 								changeFilter();
@@ -841,7 +960,9 @@ function Mailbox({
 							<li key={row.id}>
 								<button
 									type="button"
-									disabled={compose || preparing || internalEditing}
+									disabled={
+										compose || preparing || internalEditing || correcting
+									}
 									className={`mail-thread-link${row.id === id ? " is-selected" : ""}`}
 									onClick={(event) => {
 										previous.current = event.currentTarget;
@@ -912,7 +1033,7 @@ function Mailbox({
 					)}
 					<button
 						type="button"
-						onClick={() => setPage((current) => ({ ...current }))}
+						onClick={() => setPageRevision((revision) => revision + 1)}
 					>
 						Refresh
 					</button>
@@ -1043,7 +1164,7 @@ function Mailbox({
 					<header className="mail-reader-toolbar">
 						<button
 							ref={back}
-							disabled={internalEditing}
+							disabled={compose || preparing || internalEditing || correcting}
 							type="button"
 							className="button button-secondary"
 							onClick={() => {
@@ -1068,21 +1189,27 @@ function Mailbox({
 							<>
 								<button
 									type="button"
-									disabled={preparing || internalEditing || !!previewId}
+									disabled={
+										preparing || internalEditing || correcting || !!previewId
+									}
 									onClick={() => void prepareReply("reply")}
 								>
 									Reply
 								</button>
 								<button
 									type="button"
-									disabled={preparing || internalEditing || !!previewId}
+									disabled={
+										preparing || internalEditing || correcting || !!previewId
+									}
 									onClick={() => void prepareReply("reply_all")}
 								>
 									Reply all
 								</button>
 								<button
 									type="button"
-									disabled={preparing || internalEditing || !!previewId}
+									disabled={
+										preparing || internalEditing || correcting || !!previewId
+									}
 									onClick={() => void prepareReply("forward")}
 								>
 									Forward
@@ -1092,7 +1219,12 @@ function Mailbox({
 										<input
 											type="checkbox"
 											checked={forwardAttachments}
-											disabled={preparing || internalEditing || !!previewId}
+											disabled={
+												preparing ||
+												internalEditing ||
+												correcting ||
+												!!previewId
+											}
 											onChange={(event) =>
 												setForwardAttachments(event.target.checked)
 											}
@@ -1131,7 +1263,7 @@ function Mailbox({
 
 						<fieldset
 							className="selected-message-actions"
-							disabled={!!previewId}
+							disabled={!!previewId || correcting}
 						>
 							<legend className="visually-hidden">
 								Selected message actions
@@ -1210,6 +1342,8 @@ function Mailbox({
 							organizationId={organizationId}
 							mailboxId={mailboxId}
 							sourceId={id}
+							correcting={correcting}
+							onCorrecting={setCorrecting}
 							previewId={previewId}
 							onPreviewChange={(logicalId) =>
 								setPreview({ sourceId: id, logicalId })

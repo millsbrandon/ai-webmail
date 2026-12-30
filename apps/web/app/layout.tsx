@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { NavigationGuard } from "../components/navigation-guard";
 
 export const viewport: Viewport = {
 	width: "device-width",
@@ -22,7 +23,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
 	return (
 		<html lang="en">
-			<body>{children}</body>
+			<body>
+				<NavigationGuard />
+				{children}
+			</body>
 		</html>
 	);
 }
