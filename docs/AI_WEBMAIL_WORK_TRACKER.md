@@ -11,11 +11,11 @@ and byte-exact attachment download passed after the sender-domain SPF correction
 See the dated evidence below; older gate descriptions are historical and do not
 override the explicitly authorized test deployment.
 
-**10 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
-W14 and W17. Partial implementations are not full task completion. Physical
+**11 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
+W14, W17 and W19. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization is in review; W19 durable composer and provider Drafts mirroring is the sole active implementation task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 search, labels, folder moves and provider flags is in review.
+feasibility gates. W15 folder synchronization is in review; W19 manual composer/provider mirroring is complete under its recorded scope; W16 complete conversation presentation is the sole active implementation task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 search, labels, folder moves and provider flags is in review.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -70,27 +70,27 @@ were disconnected foundation reviews. Later owner authorization and the dated
 W39 deployment evidence supersede their no-provider restriction only for the
 owned test mailbox. Encrypted credentials, folder inventory, bounded history
 import, subsequent sync, SMTP/Sent reconciliation and attachment round trips
-are live. Provider Drafts mirroring, complete threading and broader mailbox
-qualification remain open. Customer-mail access is not implied.
+are live. Owned provider Drafts mirroring is qualified; complete threading and
+broader mailbox qualification remain open. Customer-mail access is not implied.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W13 | Build mailbox connection wizard and folder mapping | review | Owner connection controls, encrypted credential storage and owned-provider verification deployed; broader W04 configuration and physical-device qualification remain open | A05 |
 | W14 | Implement durable queue/scheduler and leases | done | 120 empty cycles, restarts, retries and no AI requests; synthetic-only independent work under D017 | A04 |
 | W15 | Implement incremental import and reconciliation | review | Bounded folder/body/metadata import and live owned-mailbox round trips pass; synthetic UID/reset/history checks recorded below. Full move and large-mailbox qualification remain open | A05,A15 |
-| W16 | Implement MIME/thread/attachment storage | review | Durable scoped message/attachment storage and byte-exact live downloads deployed; threading helpers exist but complete live conversation presentation remains open | A01,A05 |
+| W16 | Implement MIME/thread/attachment storage | in_progress | Durable scoped message/attachment storage and byte-exact live downloads deployed; threading helpers exist but complete live conversation presentation remains open | A01,A05 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
 ## G4 — Responsive webmail and drafts
 Entry: G3 data fixtures pass.
-Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accepted under D021. Later mobile, freshness and recipient evidence extends the live preview; physical-device qualification, provider draft mirroring and remaining collaboration workflows are still open.
+Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accepted under D021. Later mobile, freshness and recipient evidence extends the live preview; physical-device qualification and remaining search/activity workflows are still open. W19 manual draft collaboration and provider mirroring are qualified.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels and guarded move/recovery deployed and owned-mailbox qualified; provider stars and owned-fixture freshness qualified; remaining route/workflow acceptance tracked below | A01,A02 |
-| W19 | Build composer and draft version/sync | in_progress | Versioned shared drafts, sending, attachments, recipient groups and provider mirroring/recovery deployed and owned-mailbox qualified. Edit leases and explicit conflict comparison remain open | A07,A15 |
+| W19 | Build composer and draft version/sync | done | Versioned shared drafts, recipient groups/attachments, provider mirroring/recovery, editing reservations, comparison and blur saving deployed; owned public qualification and independent review recorded below. Gated AI approvals remain under W21/W27 | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -2119,3 +2119,47 @@ focused owner/comparison browser checks (2), lint/types and both builds passed;
 the expanded three-operation result-envelope check also passed. PR64's full
 32-browser/82-unit evidence remains applicable to unchanged behavior; exact
 follow-up CI must pass before deployment. No schema/dependency change in this fix.
+
+### W39/W19 — Shared composer release deployed; manual W19 acceptance complete
+
+PR64 `faefedf8e93ecd0e7361d27b116c3c1b17b0c457` passed exact push CI
+`52692303237`. Follow-up PR65 `d57ba528a5c32b20500215af34bd463036b2c18a`
+passed exact push CI `52692966491` and is the deployed release. The source archive
+SHA-256 `a5f0af34334efbc2f905e7f04b5536f36b627ffdbffc03a8ef2ecf8865f32a8d`
+matched on the server. Pre-build and pre-switch database backups passed archive
+listing; Linux web/worker builds passed. Additive migrations 0036–0037 brought
+production to 38 migrations. Existing provider draft and move gates were preserved.
+Both services and public/loopback health pass. Observed service memory after
+qualification was about 55.9 MiB web and 48.3 MiB worker; pre-build disk free was
+23 GiB. Normal mail polling resumed after the bounded build pause.
+
+An independently reviewed owned HTTPS smoke used two temporary sessions of the
+existing explicitly granted owner and one synthetic app draft. Every version
+retained an unfinished address, preventing provider snapshot preparation. Public
+checks verified competing reservation/write rejection, release and new acquisition,
+old acquisition replay rejection after an intervening reservation, exact reviewed
+version saving and discard. No outbox intent or provider attempt was created;
+SMTP sends and provider writes were both zero. Both temporary sessions were
+revoked and the remote test script removed; a private metadata-only receipt remains.
+No temporary SSH key was used. Refresh the browser to load the new controls.
+
+Independent scope review reconciled the historical W19 gaps: persisted discovery,
+attachments, exact versioned manual sends, provider mirroring/recovery, editing
+reservations, comparison and blur saving now have implementation, regression,
+review, pushed checkpoints and owned live evidence. W19 is done for this manual
+composer scope. AI approval-hash invalidation remains explicitly gated under
+W21/W27; W24 actual owner review and W33 physical-device evidence remain open.
+Completion count is now 11/40, not complete project acceptance.
+
+### Next sequence — W16 complete conversations
+
+W16 becomes the sole active implementation task. It is the earlier unresolved
+mail-storage dependency before W18's unified/bookmarkable view architecture.
+Implement actual mailbox-scoped conversation identity, aggregation/presentation
+and explicit audited split/merge controls, preserving per-message recipients,
+attachments, source folders, personal read state and unknown external authors.
+The existing bounded Related messages links are useful navigation, not completed
+conversation aggregation. Test missing/duplicate IDs, out-of-order history,
+ambiguous references, cycles, cross-mailbox/tenant isolation, revocation and
+revalidation. Settle the conversation model before making unified list/counts
+claim thread semantics. Keep all AI/notification and live-customer gates unchanged.
