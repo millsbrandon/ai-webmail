@@ -11,6 +11,7 @@ import {
 	wireMessageId,
 	wireReferences,
 } from "./mail-reply";
+import { threadHeaderEvidence } from "./thread-header-evidence";
 
 const mebibyte = 1024 * 1024;
 
@@ -256,6 +257,7 @@ export async function parseMimeMessage(
 			ok: true,
 			message: {
 				replyHeaders: {
+					threadEvidence: threadHeaderEvidence(parsed.headers),
 					addressesComplete: completeReplyAddresses(
 						flattenAddresses(
 							parsed.from ? [parsed.from] : undefined,

@@ -55,3 +55,25 @@ identified the persistence constraints above. Synthetic tests cover out-of-order
 history, absent-parent siblings, copies/collisions, case, cycles, separators,
 scope, incomplete evidence and aggregate limits. This is not full conversation
 acceptance or a production deployment.
+
+## Header evidence increment
+
+New MIME imports now store optional `replyHeaders.threadEvidence`, derived from
+PostalMime's unfolded but unprocessed top-level header list, retaining duplicate
+field evidence. It separately records wire Message-ID, In-Reply-To and References,
+with `source: mime`, `complete`, `invalid` and `truncated`. A missing evidence
+object on old/envelope-only rows means unknown, never complete. Unsupported forms
+(comments, quoted IDs and domain literals) conservatively remain incomplete;
+the supported identifier grammar is ASCII dot-atom on each side of one `@`.
+No normalization merges case or repairs malformed identifiers.
+
+Limits are 10,000 top-level fields, 64 KiB of selected identifier header values,
+one Message-ID, one direct parent and 50 reference tokens. Duplicate selected
+fields are invalid even if their values match. Actual absent fields are distinct
+from present-empty or unparseable fields. Existing manual reply metadata remains
+unchanged. This adds JSON metadata only; there is no DDL migration.
+
+Legacy address backfill still reads envelopes under its existing shared budget,
+but preserves any prior full References and thread evidence. It never claims
+that an envelope proves full header completeness. Historical full-header backfill,
+transactional grouping and UI integration remain subsequent W16 work.

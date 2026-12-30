@@ -479,7 +479,18 @@ export const mailFolders = app.table(
 	],
 );
 
+export type ThreadHeaderEvidence = {
+	source: "mime";
+	complete: boolean;
+	invalid: boolean;
+	truncated: boolean;
+	messageId: string | null;
+	inReplyTo: string | null;
+	references: string[];
+};
+
 export type MessageReplyHeaders = {
+	threadEvidence?: ThreadHeaderEvidence;
 	addressesComplete?: boolean;
 	from?: string[];
 	messageId: string | null;

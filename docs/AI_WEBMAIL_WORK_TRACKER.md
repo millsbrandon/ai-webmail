@@ -2181,3 +2181,25 @@ returned `status: ok`. Independent review found no blocker in the isolated
 planner and required persistence coverage for canonical reuse across blocked
 components and substantiated header/inventory completeness. W16 remains the sole
 active task, 11/40 done; deployment remains the previously qualified W19 release.
+
+### W16 — Explicit header evidence checkpoint
+
+The planner is pushed as `b4472c36dc0bcf5f647c55f8c77aef121e25a7bd` in
+[PR #67](https://github.com/millsbrandon/ai-webmail/pull/67); its exact push CI is
+[run 52697531383](https://github.com/millsbrandon/ai-webmail/actions/runs/52697531383)
+(pending at this entry). Continue on `feat/W16-thread-header-evidence`.
+
+New MIME imports preserve explicit wire parent independently of References,
+including source/completeness/invalidity/truncation evidence. Duplicate fields,
+unsupported syntax and exhausted bounds cannot assert complete evidence. Legacy
+address backfill now preserves existing full references and thread evidence
+instead of replacing them with an envelope's partial parent. Existing manual
+reply fields and transport behavior remain unchanged. Historical full-header
+backfill and actual conversation persistence/presentation remain open.
+
+Final local checks: 94 unit and 65 integration tests pass, including MIME folded
+headers/duplicates/malformed IDs and a no-body-download backfill preservation
+fixture. Typecheck, lint, worker build and schema generation pass (no DDL change).
+Independent review found an overly permissive identifier grammar; ASCII dot-atom
+validation and malformed/unsupported-form tests resolved it, with no remaining
+blocker on re-review. No deployment or complete W16 acceptance is claimed.
