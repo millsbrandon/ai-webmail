@@ -33,6 +33,7 @@
 		"./reviewed-capture": "./src/reviewed-capture.ts",
 		"./fact-proposal": "./src/fact-proposal.ts",
 		"./fact-proposal-store": "./src/fact-proposal-store.ts",
+		"./source-consent": "./src/source-consent.ts",
 		"./decision-authority": "./src/decision-authority.ts"
 	},
 	"scripts": {

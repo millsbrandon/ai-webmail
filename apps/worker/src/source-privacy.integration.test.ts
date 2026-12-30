@@ -15,18 +15,22 @@ import {
 	mailboxMemberships,
 	mailFolders,
 	mailMessages,
+	manualReviewProofs,
 	organizationMemberships,
 	organizations,
 	outbox,
 	reviewedCandidateRevisions,
 	reviewedCaptureReceipts,
 	reviewedLearningEvents,
+	sourceConsentHeads,
+	sourceConsentRevisions,
 	sourcePrivacyAssessments,
 	submissionAcknowledgements,
 	users,
 } from "@ai-webmail/db/schema";
 import { changeContextCategory } from "@ai-webmail/domain/context-category";
 import { readContextEvidence } from "@ai-webmail/domain/context-evidence";
+import { decisionScopeDigest } from "@ai-webmail/domain/decision-authority";
 import {
 	changeFactProposal,
 	readFactProposal,
@@ -40,6 +44,11 @@ import {
 	captureReviewedCandidate,
 	readReviewedCandidate,
 } from "@ai-webmail/domain/reviewed-capture";
+import {
+	changeSourceConsent,
+	loadSourceConsent,
+	parseSourceConsentCommand,
+} from "@ai-webmail/domain/source-consent";
 import {
 	changeSourcePrivacy,
 	readSharedSourceFragment,
@@ -348,6 +357,497 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		assert(!JSON.stringify(visible).includes("hidden@example.test"));
 		assert(!("payloadDigest" in visible));
 		assert(!("selectionStart" in visible));
+
+		const consentScope = {
+			venueId: "synthetic_venue",
+			audience: "general_public",
+			subject: "synthetic_admission",
+			unit: "person",
+			currency: "USD",
+			currencyMinorDigits: 2,
+			tax: "included" as const,
+			minimumQuantity: 1,
+			conditionKind: "default" as const,
+		};
+		const consentCommand = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			expectedVersion: 0,
+			reason: "Explicit synthetic derived structured policy consent",
+			action: "grant",
+			permitDerivedStructuredPolicy: true,
+			scope: consentScope,
+			assessmentId: shared.assessment.id,
+			assessmentVersion: shared.assessment.version,
+			fragmentDigest: hash(selected),
+			expiresAt: new Date(Date.now() + 1800000).toISOString(),
+		};
+		assert.equal(
+			parseSourceConsentCommand({
+				...consentCommand,
+				permitDerivedStructuredPolicy: undefined,
+			}),
+			null,
+		);
+		assert.equal(
+			(await loadSourceConsent(db, ownerActor, box, source.id, consentScope))
+				.status,
+			404,
+			"owner sharing does not imply consent",
+		);
+		assert.equal(
+			(await changeSourceConsent(db, ownerActor, box, consentCommand)).status,
+			404,
+			"owner cannot consent for sender",
+		);
+		const consentResults = await Promise.all([
+			changeSourceConsent(db, actor, box, consentCommand),
+			changeSourceConsent(db, actor, box, consentCommand),
+		]);
+		assert(consentResults.every((r) => r.status === 200));
+		assert.equal(consentResults.filter((r) => !r.replayed).length, 1);
+		const consentMetadata = await loadSourceConsent(
+			db,
+			ownerActor,
+			box,
+			source.id,
+			consentScope,
+		);
+		assert.equal(consentMetadata.status, 200);
+		assert(!JSON.stringify(consentMetadata).includes(selected));
+		assert(!("fragment" in consentMetadata));
+		assert.equal(
+			(await loadSourceConsent(db, actor, box, source.id, consentScope)).status,
+			404,
+			"sender is not owner review audience",
+		);
+		for (const altered of [
+			{ audience: "members" },
+			{ venueId: "different" },
+			{ tax: "excluded" },
+			{ minimumQuantity: 2 },
+			{ conditionKind: "event" },
+		])
+			assert.equal(
+				(
+					await loadSourceConsent(db, ownerActor, box, source.id, {
+						...consentScope,
+						...altered,
+					})
+				).status,
+				404,
+			);
+
+		assert.equal(
+			parseSourceConsentCommand({
+				...consentCommand,
+				scope: { ...consentScope, tradingDate: "2026-01-01" },
+			}),
+			null,
+			"unknown narrowing conditions cannot be silently dropped",
+		);
+		assert.equal(
+			(
+				await loadSourceConsent(db, ownerActor, box, source.id, {
+					...consentScope,
+					tradingDate: "2026-01-01",
+				})
+			).status,
+			400,
+		);
+		const consentProofRollback = new Error("rollback synthetic proof loss");
+		for (const damage of ["body", "ack"]) {
+			await assert.rejects(
+				db.transaction(async (tx) => {
+					if (damage === "body")
+						await tx
+							.update(outbox)
+							.set({ body: "Changed after review" })
+							.where(eq(outbox.id, source.id));
+					else
+						await tx
+							.update(submissionAcknowledgements)
+							.set({
+								state: "partial",
+								accepted: [fp.envelope[0]],
+								rejected: fp.envelope.slice(1),
+							})
+							.where(
+								eq(submissionAcknowledgements.attemptId, source.attempt.id),
+							);
+					assert.equal(
+						(
+							await changeSourceConsent(tx, actor, box, {
+								...consentCommand,
+								operationId: randomUUID(),
+								expectedVersion: 1,
+							})
+						).status,
+						404,
+						"grant requires complete unchanged accepted source",
+					);
+					throw consentProofRollback;
+				}),
+				(e) => e === consentProofRollback,
+			);
+		}
+		const consentWithdraw = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			expectedVersion: 1,
+			reason: "Withdraw derived use",
+			action: "withdraw",
+			scopeDigest: decisionScopeDigest(consentScope),
+		};
+		assert.equal(
+			(await changeSourceConsent(db, actor, box, consentWithdraw)).status,
+			200,
+		);
+		assert.equal(
+			(await changeSourceConsent(db, actor, box, consentCommand)).status,
+			200,
+			"receipt is historical only",
+		);
+		assert.equal(
+			(await loadSourceConsent(db, ownerActor, box, source.id, consentScope))
+				.status,
+			404,
+		);
+		await db
+			.delete(sourceConsentRevisions)
+			.where(eq(sourceConsentRevisions.id, consentWithdraw.operationId));
+		assert.equal(
+			(await loadSourceConsent(db, ownerActor, box, source.id, consentScope))
+				.status,
+			404,
+			"partial retention cannot revive old grant",
+		);
+		const consentRenew = {
+			...consentCommand,
+			operationId: randomUUID(),
+			expectedVersion: 2,
+		};
+		assert.equal(
+			(await changeSourceConsent(db, actor, box, consentRenew)).status,
+			200,
+		);
+		const rollbackMarker = new Error(
+			"rollback synthetic consent source replacement",
+		);
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx.insert(sourcePrivacyAssessments).values({
+					...shared.assessment,
+					id: randomUUID(),
+					version: version + 1,
+				});
+				assert.equal(
+					(
+						await loadSourceConsent(
+							tx,
+							ownerActor,
+							box,
+							source.id,
+							consentScope,
+						)
+					).status,
+					404,
+					"identical text in a new assessment cannot inherit consent",
+				);
+				throw rollbackMarker;
+			}),
+			(e) => e === rollbackMarker,
+		);
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx
+					.delete(sourcePrivacyAssessments)
+					.where(eq(sourcePrivacyAssessments.id, shared.assessment.id));
+				assert.equal(
+					(
+						await loadSourceConsent(
+							tx,
+							ownerActor,
+							box,
+							source.id,
+							consentScope,
+						)
+					).status,
+					404,
+				);
+				assert.equal(
+					(
+						await changeSourceConsent(tx, actor, box, {
+							...consentWithdraw,
+							operationId: randomUUID(),
+							expectedVersion: 3,
+						})
+					).status,
+					200,
+					"withdraw after assessment retention",
+				);
+				throw rollbackMarker;
+			}),
+			(e) => e === rollbackMarker,
+		);
+
+		// A real storage lock crosses expiry after source eligibility was checked.
+		const [consentHead] = await db
+			.select()
+			.from(sourceConsentHeads)
+			.where(eq(sourceConsentHeads.intentId, source.id));
+		const blockerConsent = await pool.connect();
+		let pendingConsent: ReturnType<typeof changeSourceConsent> | undefined;
+		const expiringConsent = {
+			...consentCommand,
+			operationId: randomUUID(),
+			expectedVersion: 3,
+			expiresAt: new Date(Date.now() + 1400).toISOString(),
+		};
+		try {
+			await blockerConsent.query("begin");
+			await blockerConsent.query(
+				"select id from app.source_consent_heads where id=$1 for update",
+				[consentHead.id],
+			);
+			const {
+				rows: [{ pid }],
+			} = await blockerConsent.query("select pg_backend_pid() pid");
+			pendingConsent = changeSourceConsent(db, actor, box, expiringConsent);
+			let waiting = false;
+			const deadline = Date.now() + 1000;
+			while (Date.now() < deadline) {
+				await blockerConsent.query("select pg_stat_clear_snapshot()");
+				const {
+					rows: [r],
+				} = await blockerConsent.query(
+					"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid)) and query ilike 'update%source_consent_heads%') waiting",
+					[pid],
+				);
+				if (r.waiting) {
+					waiting = true;
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert(
+				waiting,
+				"consent actually waits at storage update after proof checks",
+			);
+			await new Promise((resolve) =>
+				setTimeout(
+					resolve,
+					Math.max(0, Date.parse(expiringConsent.expiresAt) - Date.now() + 100),
+				),
+			);
+			await blockerConsent.query("commit");
+			assert.equal((await pendingConsent).status, 409);
+		} finally {
+			await blockerConsent.query("rollback");
+			await pendingConsent;
+			blockerConsent.release();
+		}
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(sourceConsentHeads)
+					.where(eq(sourceConsentHeads.id, consentHead.id))
+			)[0].version,
+			3,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(sourceConsentRevisions)
+					.where(eq(sourceConsentRevisions.id, expiringConsent.operationId))
+			).length,
+			0,
+		);
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx
+					.delete(manualReviewProofs)
+					.where(eq(manualReviewProofs.intentId, source.id));
+				assert.equal(
+					(
+						await changeSourceConsent(tx, actor, box, {
+							...consentWithdraw,
+							operationId: randomUUID(),
+							expectedVersion: 3,
+						})
+					).status,
+					200,
+					"withdraw after proof and assessment deletion",
+				);
+				throw rollbackMarker;
+			}),
+			(e) => e === rollbackMarker,
+		);
+		for (const mailboxCapacity of [false, true])
+			await assert.rejects(
+				db.transaction(async (tx) => {
+					if (mailboxCapacity) {
+						const [sample] = await tx
+							.select()
+							.from(sourceConsentRevisions)
+							.where(eq(sourceConsentRevisions.id, consentRenew.operationId));
+						await tx.insert(sourceConsentRevisions).values(
+							Array.from({ length: 998 }, (_, i) => ({
+								...sample,
+								id: randomUUID(),
+								version: 10 + i,
+							})),
+						);
+					} else
+						await tx
+							.update(sourceConsentHeads)
+							.set({ version: 100 })
+							.where(eq(sourceConsentHeads.id, consentHead.id));
+					const expectedVersion = mailboxCapacity ? 3 : 100;
+					assert.equal(
+						(
+							await changeSourceConsent(tx, actor, box, {
+								...consentCommand,
+								operationId: randomUUID(),
+								expectedVersion,
+							})
+						).status,
+						409,
+					);
+					assert.equal(
+						(
+							await changeSourceConsent(tx, actor, box, {
+								...consentWithdraw,
+								operationId: randomUUID(),
+								expectedVersion,
+							})
+						).status,
+						200,
+						"reserved terminal withdrawal at capacity",
+					);
+					assert.equal(
+						(
+							await changeSourceConsent(tx, actor, box, {
+								...consentCommand,
+								operationId: randomUUID(),
+								expectedVersion: expectedVersion + 1,
+							})
+						).status,
+						409,
+					);
+					assert.equal(
+						(await changeSourceConsent(tx, actor, box, consentCommand)).status,
+						200,
+					);
+					assert.equal(
+						(
+							await loadSourceConsent(
+								tx,
+								ownerActor,
+								box,
+								source.id,
+								consentScope,
+							)
+						).status,
+						404,
+						"old receipt cannot revive terminal consent",
+					);
+					throw rollbackMarker;
+				}),
+				(e) => e === rollbackMarker,
+			);
+		const competitors = await Promise.all([
+			changeSourceConsent(db, actor, box, {
+				...consentCommand,
+				operationId: randomUUID(),
+				expectedVersion: 3,
+			}),
+			changeSourceConsent(db, actor, box, {
+				...consentCommand,
+				operationId: randomUUID(),
+				expectedVersion: 3,
+			}),
+		]);
+		assert.deepEqual(competitors.map((r) => r.status).sort(), [200, 409]);
+
+		for (const receiptRetry of [false, true]) {
+			const blocker = await pool.connect();
+			let pending: ReturnType<typeof changeSourceConsent> | undefined;
+			try {
+				await blocker.query("begin");
+				await blocker.query(
+					"select id from app.mailboxes where id=$1 for update",
+					[box],
+				);
+				const {
+					rows: [{ pid }],
+				} = await blocker.query("select pg_backend_pid() pid");
+				pending = changeSourceConsent(
+					db,
+					actor,
+					box,
+					receiptRetry
+						? consentCommand
+						: {
+								...consentCommand,
+								operationId: randomUUID(),
+								expectedVersion: 4,
+							},
+				);
+				let waiting = false;
+				const deadline = Date.now() + 1500;
+				while (Date.now() < deadline) {
+					const {
+						rows: [r],
+					} = await blocker.query(
+						"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+						[pid],
+					);
+					if (r.waiting) {
+						waiting = true;
+						break;
+					}
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				assert(
+					waiting,
+					"grant/receipt actually waits for mailbox before source permission revocation",
+				);
+				await blocker.query(
+					"update app.mailbox_memberships set role='viewer' where mailbox_id=$1 and user_id=$2",
+					[box, sender],
+				);
+				await blocker.query("commit");
+				assert.equal((await pending).status, 404);
+				assert.equal(
+					(
+						await loadSourceConsent(
+							db,
+							ownerActor,
+							box,
+							source.id,
+							consentScope,
+						)
+					).status,
+					404,
+				);
+			} finally {
+				await blocker.query("rollback");
+				await pending;
+				blocker.release();
+			}
+			await db
+				.update(mailboxMemberships)
+				.set({ role: "responder" })
+				.where(
+					and(
+						eq(mailboxMemberships.mailboxId, box),
+						eq(mailboxMemberships.userId, sender),
+					),
+				);
+		}
 		const captureA = {
 			operationId: randomUUID(),
 			intentId: source.id,
@@ -463,6 +963,12 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
 			404,
 			"new sharing cannot authorize old fragment",
+		);
+		assert.equal(
+			(await loadSourceConsent(db, ownerActor, box, source.id, consentScope))
+				.status,
+			404,
+			"new assessment does not inherit prior consent",
 		);
 		const captureB = {
 			operationId: randomUUID(),
@@ -1154,6 +1660,17 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			"outbox cleanup preserves explicit candidate history",
 		);
 
+		assert.equal(
+			(
+				await changeSourceConsent(db, actor, box, {
+					...consentWithdraw,
+					operationId: randomUUID(),
+					expectedVersion: 4,
+				})
+			).status,
+			200,
+			"withdraw after outbox cleanup and learning expiry",
+		);
 		const withdraw = {
 			operationId: randomUUID(),
 			intentId: source.id,

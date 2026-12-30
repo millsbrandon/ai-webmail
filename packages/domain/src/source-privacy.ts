@@ -382,11 +382,29 @@ export async function changeSourcePrivacy(
 	}
 }
 /** Explicitly shared selected text only. Never reads or returns another sender's private outbox. */
-export async function readSharedSourceFragment(
+export function readSharedSourceFragment(
 	db: WebmailDatabase,
 	actor: MailboxActor,
 	mailboxId: string,
 	intentId: string,
+) {
+	return readCurrentFragment(db, actor, mailboxId, intentId, false);
+}
+/** Internal sender-only proof for explicit consent; never exposes another sender's outbox. */
+export function readSenderSourceFragment(
+	db: WebmailDatabase,
+	actor: MailboxActor,
+	mailboxId: string,
+	intentId: string,
+) {
+	return readCurrentFragment(db, actor, mailboxId, intentId, true);
+}
+async function readCurrentFragment(
+	db: WebmailDatabase,
+	actor: MailboxActor,
+	mailboxId: string,
+	intentId: string,
+	senderOnly: boolean,
 ) {
 	if (!uuid(mailboxId) || !uuid(intentId)) return { status: 400 };
 	return db.transaction(async (tx) => {
@@ -416,10 +434,11 @@ export async function readSharedSourceFragment(
 				),
 			)
 			.for("share");
-		if (!owner) return { status: 404 };
+		if (!senderOnly && !owner) return { status: 404 };
 		const assessment = await latest(tx, actor, mailboxId, intentId);
 		if (
 			assessment?.privacy !== "potential_shared_policy" ||
+			(senderOnly && assessment.actorId !== actor.userId) ||
 			!assessment.shareWithOwners ||
 			!assessment.selectedText ||
 			!assessment.selectedDigest
@@ -476,6 +495,37 @@ export async function readSharedSourceFragment(
 			digest(assessment.selectedText) !== assessment.selectedDigest
 		)
 			return { status: 404 };
+		if (senderOnly) {
+			if (!policy.rules || !review) return { status: 404 };
+			const allowed = learningRecipientRules(
+				{ organizationId: actor.organizationId, mailboxId },
+				policy.rules,
+				now.getTime(),
+				review.envelope,
+			);
+			if (
+				allowed.status !== "allowed" ||
+				allowed.matches.some(
+					(group) => !group.some((r) => r.reviewerIds.includes(actor.userId)),
+				)
+			)
+				return { status: 404 };
+			const source = await loadConfirmedReply(
+				tx,
+				actor,
+				mailboxId,
+				intentId,
+				box.address,
+				review,
+			);
+			if (
+				!source ||
+				source.attempt.id !== assessment.attemptId ||
+				digest(source.row.body) !== assessment.bodyDigest ||
+				source.ack.observedAt > now
+			)
+				return { status: 404 };
+		}
 		return {
 			status: 200,
 			fragment: assessment.selectedText,
