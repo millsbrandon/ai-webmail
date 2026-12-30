@@ -24,6 +24,7 @@ import {
 	reviewedLearningEvents,
 	sourceConsentHeads,
 	sourceConsentRevisions,
+	sourceLearningBlocks,
 	sourcePrivacyAssessments,
 	submissionAcknowledgements,
 	users,
@@ -53,6 +54,7 @@ import {
 	changeSourcePrivacy,
 	readSharedSourceFragment,
 } from "@ai-webmail/domain/source-privacy";
+import { blockSourceLearning } from "@ai-webmail/domain/source-retention";
 import { and, eq, sql } from "drizzle-orm";
 import { exerciseDefaultApproval } from "./default-approval.integration-fixture";
 import { exerciseExtractionPreview } from "./extraction-preview.integration-fixture";
@@ -879,6 +881,202 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		assert(!JSON.stringify(candidateA).includes("Private"));
 		assert(!JSON.stringify(candidateA).includes("hidden@example.test"));
 		assert(candidateA.revisionId && candidateA.assessmentId);
+		const learningBlock = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			confirmPermanentBlock: true,
+		};
+		assert.equal(
+			(await blockSourceLearning(db, ownerActor, box, learningBlock)).status,
+			404,
+		);
+		assert.equal(
+			(
+				await blockSourceLearning(db, actor, box, {
+					...learningBlock,
+					intentId: randomUUID(),
+				})
+			).status,
+			404,
+		);
+		for (const removeProof of [false, true]) {
+			await assert.rejects(
+				db.transaction(async (tx) => {
+					if (removeProof)
+						await tx
+							.delete(manualReviewProofs)
+							.where(eq(manualReviewProofs.intentId, source.id));
+					const blocked = await blockSourceLearning(
+						tx,
+						actor,
+						box,
+						learningBlock,
+					);
+					assert.equal(blocked.status, 200);
+					assert.equal(blocked.erased, false);
+					if (removeProof)
+						await tx
+							.delete(sourceConsentHeads)
+							.where(eq(sourceConsentHeads.intentId, source.id));
+					assert.equal(
+						(await blockSourceLearning(tx, actor, box, learningBlock)).replayed,
+						true,
+					);
+					assert.equal(
+						(
+							await blockSourceLearning(tx, actor, box, {
+								...learningBlock,
+								operationId: randomUUID(),
+							})
+						).status,
+						409,
+					);
+					assert.equal(
+						(await blockSourceLearning(tx, ownerActor, box, learningBlock))
+							.status,
+						404,
+					);
+					assert.equal(
+						(await changeSourcePrivacy(tx, actor, box, share)).status,
+						404,
+						"old assessment receipt cannot return retained text",
+					);
+					assert.equal(
+						(await captureReviewedCandidate(tx, actor, box, captureA)).status,
+						404,
+					);
+					assert.equal(
+						(await readSharedSourceFragment(tx, ownerActor, box, source.id))
+							.status,
+						404,
+					);
+					assert.equal(
+						(await readReviewedCandidate(tx, ownerActor, box, source.id))
+							.status,
+						404,
+					);
+					assert.equal(
+						(
+							await loadSourceConsent(
+								tx,
+								ownerActor,
+								box,
+								source.id,
+								consentScope,
+							)
+						).status,
+						404,
+					);
+					assert.equal(
+						(await changeSourceConsent(tx, actor, box, consentCommand)).status,
+						404,
+					);
+					throw rollbackMarker;
+				}),
+				(e) => e === rollbackMarker,
+			);
+		}
+
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx
+					.update(sourceConsentHeads)
+					.set({ senderId: owner })
+					.where(eq(sourceConsentHeads.intentId, source.id));
+				assert.equal(
+					(await blockSourceLearning(tx, actor, box, learningBlock)).status,
+					404,
+					"conflicting retained sender evidence",
+				);
+				throw rollbackMarker;
+			}),
+			(e) => e === rollbackMarker,
+		);
+		{
+			const blocker = await pool.connect();
+			let pending: ReturnType<typeof blockSourceLearning> | undefined;
+			let removed = false;
+			try {
+				await blocker.query("begin");
+				await blocker.query(
+					"select id from app.mailboxes where id=$1 for update",
+					[box],
+				);
+				const {
+					rows: [{ pid }],
+				} = await blocker.query("select pg_backend_pid() pid");
+				pending = blockSourceLearning(db, actor, box, learningBlock);
+				let waiting = false;
+				const deadline = Date.now() + 1500;
+				while (Date.now() < deadline) {
+					await blocker.query("select pg_stat_clear_snapshot()");
+					const {
+						rows: [r],
+					} = await blocker.query(
+						"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+						[pid],
+					);
+					if (r.waiting) {
+						waiting = true;
+						break;
+					}
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				assert(waiting, "source block actually waits for mailbox lock");
+				await blocker.query(
+					"delete from app.mailbox_memberships where mailbox_id=$1 and user_id=$2",
+					[box, sender],
+				);
+				await blocker.query("commit");
+				removed = true;
+				assert.equal((await pending).status, 404);
+				assert.equal(
+					(
+						await db
+							.select()
+							.from(sourceLearningBlocks)
+							.where(
+								eq(sourceLearningBlocks.operationId, learningBlock.operationId),
+							)
+					).length,
+					0,
+				);
+			} finally {
+				await blocker.query("rollback");
+				await pending;
+				blocker.release();
+				if (removed)
+					await db
+						.insert(mailboxMemberships)
+						.values({ ...scope, userId: sender, role: "responder" });
+			}
+		}
+
+		// Concurrent operations serialize under the mailbox lock. Synthetic teardown
+		// separates this terminal scenario from later independent fixtures.
+		try {
+			const raced = await Promise.all([
+				blockSourceLearning(db, actor, box, learningBlock),
+				blockSourceLearning(db, actor, box, learningBlock),
+				captureReviewedCandidate(db, actor, box, captureA),
+			]);
+			assert.equal(raced[0].status, 200);
+			assert.equal(raced[1].status, 200);
+			assert([200, 404].includes(raced[2].status));
+			assert.equal(
+				(await captureReviewedCandidate(db, actor, box, captureA)).status,
+				404,
+			);
+			assert.equal(
+				(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+				404,
+			);
+		} finally {
+			await db
+				.delete(sourceLearningBlocks)
+				.where(eq(sourceLearningBlocks.operationId, learningBlock.operationId));
+		}
+
 		await exerciseExtractionPreview(
 			db,
 			pool,

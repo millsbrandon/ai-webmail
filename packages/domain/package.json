@@ -40,7 +40,8 @@
 		"./decision-authority": "./src/decision-authority.ts",
 		"./conditional-policy": "./src/conditional-policy.ts",
 		"./extraction-preview": "./src/extraction-preview.ts",
-		"./extraction-records": "./src/extraction-records.ts"
+		"./extraction-records": "./src/extraction-records.ts",
+		"./source-retention": "./src/source-retention.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
