@@ -1832,3 +1832,37 @@ and `review-320-dark.png`; unrelated regenerated evidence restored. Live public
 health also returned status ok; no deployment occurred. Source/staged secret scans
 precede publication. W19 remains active: folder mapping/registration, scheduling,
 owner recovery and live owned-provider acceptance are still open.
+
+
+### W19 — Explicit owner configuration and bounded scheduling
+
+Continue on `feat/W19-draft-configuration`, based on PR58
+`6e5d5424a0e4b85827a68e8457b268d39c573473`. Its exact push CI `52677973078`
+failed only the new draft-status browser fixture: it used the main DATABASE_URL
+while Playwright's app used webmail_test. Both new fixtures now explicitly select
+webmail_test like the existing suite. A focused two-test rerun with DATABASE_URL
+pointing to the non-test database passes; lint and typecheck pass again. This
+corrects fixture isolation rather than weakening the UI assertion. The failed
+base SHA is not release-qualified; the new checkpoint needs its own exact CI.
+
+Migration 0032 adds default-off mailbox settings, selected folder, due cursor and
+preparation state. Recent authenticated owners also need explicit compose access.
+Configuration and processing share the mailbox lock. Existing unresolved mirrors
+freeze folder changes; pause preserves data. The main worker gates bounded
+preparation, reclamation and one-attempt processing on both global and mailbox
+settings. UUID pagination progresses beyond incomplete drafts. No global flag
+or production configuration has been enabled.
+
+Independent review found that paused work could still look active in the UI.
+Explicit paused/paused-review statuses now preserve the backend send block for
+uncertain submissions. Re-review, including both 320px owner screenshots, found
+no remaining blocker for this increment. Configuration, cursor fairness and
+paused-worker zero-provider-call regressions pass. Existing local validation:
+82 unit, 61 integration and 31 Chromium tests pass (one opt-in performance test
+skipped), both builds pass; all 33 migrations pass from scratch and schema has
+no drift. Screenshots cover owner configuration in both themes; browser checks
+cover 280–1280px containment and axe. Source/staged scans precede publication.
+
+Production remains PR49 with 26 migrations and provider drafts disabled. W19 is
+still the sole active task: owner conflict recovery and owned-provider acceptance
+remain before activation. This checkpoint does not complete the whole project.

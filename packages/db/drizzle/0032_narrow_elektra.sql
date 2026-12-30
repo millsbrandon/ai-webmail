@@ -1,0 +1,7 @@
+ALTER TABLE "app"."draft_mirror_heads" ADD COLUMN "prepare_state" text;--> statement-breakpoint
+ALTER TABLE "app"."mailbox_connections" ADD COLUMN "draft_mirror_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."mailbox_connections" ADD COLUMN "draft_mirror_path" text;--> statement-breakpoint
+ALTER TABLE "app"."mailbox_connections" ADD COLUMN "next_draft_mirror_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."mailbox_connections" ADD COLUMN "draft_mirror_cursor" uuid;--> statement-breakpoint
+ALTER TABLE "app"."draft_mirror_heads" ADD CONSTRAINT "draft_mirror_prepare_state" CHECK ("app"."draft_mirror_heads"."prepare_state" IS NULL OR "app"."draft_mirror_heads"."prepare_state" IN ('incomplete_recipients','capacity','unavailable'));--> statement-breakpoint
+ALTER TABLE "app"."mailbox_connections" ADD CONSTRAINT "mailbox_draft_mirror_path" CHECK (("app"."mailbox_connections"."draft_mirror_path" IS NULL AND NOT "app"."mailbox_connections"."draft_mirror_enabled") OR ("app"."mailbox_connections"."draft_mirror_path" IS NOT NULL AND length("app"."mailbox_connections"."draft_mirror_path") BETWEEN 1 AND 1024 AND "app"."mailbox_connections"."draft_mirror_path" !~ E'[\r\n]' AND upper("app"."mailbox_connections"."draft_mirror_path")<>'INBOX'));

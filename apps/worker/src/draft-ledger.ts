@@ -152,6 +152,16 @@ export async function prepareDraftMirror(
 					updatedAt: now,
 				})
 				.where(headKey(account, draftId));
+		async function paused(
+			state: "capacity" | "incomplete_recipients" | "unavailable",
+		) {
+			await tx
+				.update(heads)
+				.set({ prepareState: state, updatedAt: now })
+				.where(headKey(account, draftId));
+			return { state };
+		}
+
 		const [pending] = await tx
 			.select({ id: attempts.id })
 			.from(attempts)
@@ -201,7 +211,7 @@ export async function prepareDraftMirror(
 				),
 			);
 		if (recent.count >= draftMirrorLimits.appendsPerHour)
-			return { state: "capacity" };
+			return paused("capacity");
 		if (
 			recent.latest &&
 			new Date(recent.latest).getTime() >
@@ -221,7 +231,7 @@ export async function prepareDraftMirror(
 					),
 				)
 				.for("share");
-			if (!source?.headers) return { state: "unavailable" };
+			if (!source?.headers) return paused("unavailable");
 			replyHeaders = outgoingReply(source.headers);
 		}
 		const snapshot = await draftSnapshot({
@@ -233,14 +243,14 @@ export async function prepareDraftMirror(
 			replySourceId: draft.content.replyToMessageId,
 			replyHeaders,
 		});
-		if (snapshot.state !== "ready") return snapshot;
+		if (snapshot.state !== "ready") return paused(snapshot.state);
 		if (
 			Number(budget.total) + snapshot.raw.length >
 				draftMirrorLimits.totalBytes ||
 			Number(budget.mailbox) + snapshot.raw.length >
 				draftMirrorLimits.mailboxBytes
 		)
-			return { state: "capacity" };
+			return paused("capacity");
 		const [previous] = await tx
 			.select({ copy: attempts.acknowledged, address: attempts.mailboxAddress })
 			.from(attempts)
@@ -256,6 +266,10 @@ export async function prepareDraftMirror(
 			.limit(1);
 		if (previous && previous.address !== account.user)
 			return { state: "unavailable" };
+		await tx
+			.update(heads)
+			.set({ prepareState: null })
+			.where(headKey(account, draftId));
 		const id = randomUUID();
 		await tx.insert(attempts).values({
 			id,

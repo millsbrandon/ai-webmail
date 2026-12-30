@@ -17,6 +17,15 @@ class DraftRequestError extends Error {
 	}
 }
 const syncLabels: Record<DraftSyncStatus["state"], string> = {
+	paused:
+		"Provider draft syncing is paused. Owner setup is needed to resume it.",
+	paused_review:
+		"Provider draft syncing is paused with unfinished work. The owner must resume or review it before sending.",
+	capacity:
+		"Provider copy paused at a storage or rate limit. Your app draft is saved.",
+	incomplete_recipients:
+		"Finish the recipient addresses to sync the provider copy. You can keep editing.",
+	unavailable: "Provider copy is unavailable. Your app draft is saved.",
 	local: "Saved in AI Webmail only.",
 	waiting: "Provider copy is waiting to sync.",
 	syncing:

@@ -6,6 +6,7 @@ import {
 	draftMirrorAttempts as attempts,
 	drafts,
 	draftMirrorHeads as heads,
+	mailboxConnections,
 	mailboxes,
 	mailboxMemberships,
 	organizationMemberships,
@@ -102,6 +103,8 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 		assert.ok(row);
 		return row;
 	}
+	const previousDraftFlag = process.env.MAIL_DRAFTS_ENABLED;
+	process.env.MAIL_DRAFTS_ENABLED = "true";
 	try {
 		await db
 			.insert(organizations)
@@ -135,6 +138,13 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 			{ ...otherActor, mailboxId, role: "responder" },
 			{ organizationId, userId: viewer, mailboxId, role: "viewer" },
 		]);
+		await db.insert(mailboxConnections).values({
+			organizationId,
+			mailboxId,
+			credential: "synthetic-unused",
+			draftMirrorEnabled: true,
+			draftMirrorPath: "Drafts",
+		});
 		const id = await seed(),
 			first = await append(id);
 
@@ -145,6 +155,20 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 				data: { version: 1, sync: { state: "waiting", blockSend: false } },
 			},
 		);
+		await db
+			.update(mailboxConnections)
+			.set({ draftMirrorEnabled: false })
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+		assert.deepEqual(
+			(await draftOperation(db, actor, mailboxId, { kind: "draft_sync", id }))
+				.data,
+			{ version: 1, sync: { state: "paused", blockSend: false } },
+		);
+		await db
+			.update(mailboxConnections)
+			.set({ draftMirrorEnabled: true })
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+
 		for (const userId of [viewer, owner])
 			assert.equal(
 				(
@@ -218,6 +242,14 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 				.data,
 			{ version: 2, sync: { state: "syncing", blockSend: true } },
 		);
+		process.env.MAIL_DRAFTS_ENABLED = "false";
+		assert.deepEqual(
+			(await draftOperation(db, actor, mailboxId, { kind: "draft_sync", id }))
+				.data,
+			{ version: 2, sync: { state: "paused_review", blockSend: true } },
+		);
+		process.env.MAIL_DRAFTS_ENABLED = "true";
+
 		await db
 			.update(attempts)
 			.set({ state: "unknown" })
@@ -404,6 +436,8 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 		assert.equal(raceHead.desiredVersion, saved.status === 200 ? 2 : 1);
 		assert.equal(raceOutbox.length, submitted.status === 200 ? 1 : 0);
 	} finally {
+		if (previousDraftFlag === undefined) delete process.env.MAIL_DRAFTS_ENABLED;
+		else process.env.MAIL_DRAFTS_ENABLED = previousDraftFlag;
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
 		await db
 			.delete(users)

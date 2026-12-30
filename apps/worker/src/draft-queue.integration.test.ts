@@ -6,6 +6,7 @@ import {
 	draftMirrorAttempts as attempts,
 	drafts,
 	draftMirrorHeads as heads,
+	mailboxConnections,
 	mailboxes,
 	mailboxMemberships,
 	mailFolders,
@@ -168,7 +169,26 @@ test("draft worker serializes submissions, observes lost acknowledgements withou
 			uidNext: 10,
 			revision: 1,
 		});
+		await db.insert(mailboxConnections).values({
+			organizationId,
+			mailboxId,
+			credential: "synthetic-unused",
+			draftMirrorEnabled: true,
+			draftMirrorPath: "Drafts",
+		});
 		const first = await seed(0);
+		await db
+			.update(mailboxConnections)
+			.set({ draftMirrorEnabled: false })
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+		await draftMirrorNext(database, account, connect, at(0));
+		assert.equal(connections, 0);
+		assert.equal((await job(first.id)).state, "queued");
+		await db
+			.update(mailboxConnections)
+			.set({ draftMirrorEnabled: true })
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+
 		await Promise.all([
 			draftMirrorNext(database, account, connect, at(0)),
 			draftMirrorNext(database, account, connect, at(0)),

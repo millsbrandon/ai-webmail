@@ -7,7 +7,7 @@ remaining integration and acceptance work.
 
 ## Implemented append-only protocol seam
 
-`apps/worker/src/append-draft.ts` is disconnected from the worker and HTTP routes.
+`apps/worker/src/append-draft.ts` is composed through the gated worker queue.
 It accepts a reviewed immutable MIME snapshot and an explicitly selected folder.
 It requires UIDPLUS, an exact selectable folder, valid folder epoch/UIDNEXT,
 and at most 40 MiB per new or previously tracked copy. Preflight and verification
@@ -34,7 +34,7 @@ were reviewed. APPEND may return UIDPLUS identity or fail without usable mapping
 The library's deletion path can fall back to mailbox-wide EXPUNGE without
 UIDPLUS; no such path is exposed by this adapter.
 
-## Remaining integration and acceptance
+## Integration acceptance checklist (implementation evidence below)
 
 - Durable revision snapshots and operation states must survive send/discard,
   edits during sync, restarts, lost responses, and revoked permissions. Persist
@@ -181,8 +181,8 @@ acceptance remain open.
 
 ## Bounded attempt processing
 
-`draft-queue.ts` now composes the protocol and ledger services, but remains
-unwired from the main loop. It handles at most one already-registered attempt
+`draft-queue.ts` composes the protocol and ledger services through the main loop
+only when the global and explicit mailbox settings enable processing. It handles at most one already-registered attempt
 under the shared mailbox advisory lock, with a durable 60-second retry/observation
 interval before connecting. Empty or not-yet-due queues make no provider calls.
 A surviving submitting attempt becomes unknown after restart. APPEND uncertainty
@@ -198,8 +198,8 @@ concurrent app cancellation. Tests combine a real database and synthetic provide
 concurrent consumers submit once, 120 idle cycles make zero provider connections,
 lost append and deletion responses are not replayed, known mappings recover by
 observation, restarts preserve uncertainty, and revoked actors cannot submit.
-Registration/folder mapping, retention scheduling, owner recovery controls and
-live activation are still separate unfinished work.
+Registration/folder mapping and retention scheduling are implemented below.
+Owner recovery controls and live activation remain unfinished work.
 
 ## Composer status
 
@@ -218,3 +218,28 @@ device clears the status, preserves current edits and requires an explicit reloa
 before sending. Delayed replies for a pre-save version cannot restore an old
 confirmation. This status UI does not enable provider processing or implement
 owner conflict resolution.
+
+## Explicit owner configuration and scheduling
+
+Migration 0032 adds disabled-by-default per-mailbox settings, an exact selected
+folder, durable due time/cursor and visible preparation state. The worker requires
+`MAIL_DRAFTS_ENABLED=true` plus the mailbox setting; both gates remain off in
+production. An owner with recent authentication and explicit compose access can
+select an existing inventoried folder and enable/pause mirroring. INBOX is rejected;
+no folder is guessed or created. The shared mailbox lock prevents configuration
+changes during processing. Folder changes are blocked while existing heads or
+unresolved copies need the old mapping. Pausing preserves saved app drafts.
+
+Each due 60-second preparation pass visits at most ten IDs, advancing past denied
+or incomplete drafts so they cannot starve later work. Reclamation is bounded to
+100 eligible old snapshots. The queue processes one due attempt under the mailbox
+lock and checks enabled state before any provider connection. The composer shows
+paused, capacity, incomplete-recipient and unavailable-source states. Paused
+unresolved submissions still block sending; pausing never erases uncertainty.
+
+Configuration, scheduling, permission, folder-freeze, paused-worker/no-provider-call
+and responsive owner UI regressions pass. Owner screenshots are in
+`docs/evidence/W19-draft-status/owner-320-{light,dark}.png`. This is not live-provider
+qualification: owner conflict recovery and owned-mailbox interoperability remain
+required before enabling the global gate. Schema rollback must retain the ledger
+and configuration columns while these web/worker versions run.
