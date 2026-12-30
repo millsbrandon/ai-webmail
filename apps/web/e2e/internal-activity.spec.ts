@@ -241,7 +241,7 @@ test("internal activity preserves unsaved input, confirms retries and stays sepa
 		await assignedFilter.click();
 		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
 		await expect(
-			page.getByText("1 results · 0 unread", { exact: true }),
+			page.getByText("1 message · 0 unread", { exact: true }),
 		).toBeVisible();
 
 		const filterEvidence = resolve("../../docs/evidence/W20-assigned");

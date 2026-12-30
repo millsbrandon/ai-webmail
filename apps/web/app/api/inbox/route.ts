@@ -13,6 +13,7 @@ import {
 	conversationTargets,
 	correctConversation,
 } from "../../../lib/mailboxes/conversation-corrections";
+import { queryConversationList } from "../../../lib/mailboxes/conversation-list";
 import { readConversation } from "../../../lib/mailboxes/conversations";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
@@ -66,6 +67,14 @@ async function handle(request: NextRequest) {
 			offset = 0,
 			unreadOnly = false,
 		} = parsed.value;
+		if (kind === "conversation_list") {
+			const result = await queryConversationList(
+				db,
+				session.userId,
+				parsed.value,
+			);
+			return reply(result.status, result.data);
+		}
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
 		if (kind === "move_candidates" || kind === "recover_move") {

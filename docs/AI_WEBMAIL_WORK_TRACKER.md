@@ -2518,3 +2518,56 @@ These two navigation checkpoints are not yet deployed. No provider/customer-data
 external-send or paid integration gates changed.
 Independent final source/screenshot review found no remaining blocker for this
 increment; the reviewer did not rerun tests.
+
+### W39/W18 — Navigation release live
+
+PR77 `9c2bf9b334be520e312242ffc33caba21d6a1481`, including PR76, passed exact
+push CI 52717893272. The committed archive was transferred with matching SHA-256
+`7dc6d6eaaa4de0f254ec598a6c90b5bf262bd385543c1d96f35893c0b300d5ae`.
+A verified database dump and unit-file rollback copies preceded the Linux build;
+the old web service stayed available while the worker paused for build memory.
+The current release is active for web and worker; public HTTPS health passed.
+No migration or provider gate changed; exactly the owned test mailbox remains
+configured. No temporary SSH key was used.
+
+The first public qualification observed pending grouping after the worker pause;
+its temporary session was revoked and that run is not acceptance. After the
+ordinary poll refreshed, aggregate folder/grouping timestamps were recent.
+The repeat authenticated HTTPS check passed three inbox/canonical/alias page
+responses, exact owned three-message grouping, manager picker, canonical alias,
+non-selected body and attachment-byte equality. The known conflicting identifier
+evidence remains correctly ambiguous. Provider writes and SMTP sends were zero;
+the temporary session was revoked and the remote verification script removed.
+This verifies public routing/API behavior; interactive history was tested by the
+synthetic browser suite, not claimed as a live physical-device check.
+
+### W18 — Unified conversation views checkpoint
+
+The mailbox picker adds All mailboxes; each folder offers Conversations. Unified
+and scoped conversation views support Inbox/all synced folders, bounded search,
+unread, stars, assignments, optional scoped label filters and URL-backed pages.
+A shared authorization helper retains active account, active mailbox,
+organization membership and explicit read-grant checks. Owner status supplies no
+content grant. One repeatable-read query applies matching-copy filters before
+both grouping and counts, deduplicates logical identities and preserves mailbox
+boundaries. Ungrouped messages remain visible with an explicit pending count.
+Rows contain metadata only; bodies/attachments remain separately authorized.
+
+Client state is keyed by session, current grants and query, with aborted stale
+requests and no persistent mail cache. Grouped rows open stable conversation
+entry; ungrouped rows open the selected message. Folder counts now explicitly say
+messages. All-folder scope includes Sent, Drafts and Trash. The 10,050-result
+browse cap is explicit; totals remain accurate and prompt narrower search.
+Offset pages are successive live snapshots, not revision-fenced pagination;
+concurrent mail can shift boundaries. Counts describe matching logical messages
+and copies, not complete historical thread membership.
+
+Validation: 105 unit and 81 integration tests passed, including two-organization
+scope/owner/revocation coverage and a 10,051-result boundary fixture (70 ms local
+first-page sample, not a production performance claim). Full browser suite passed
+34 with one existing opt-in skip; three affected count-label regressions passed
+after final wording changes. Typecheck, lint and web/worker builds passed.
+Independent source/screenshot review found no blocker. Evidence and limits are in
+`docs/evidence/W18-unified-inbox/`. No schema/dependency change or live unified-view
+activation yet. W18 remains active, 12/40 complete; sign-in return navigation and
+final unified release qualification follow.

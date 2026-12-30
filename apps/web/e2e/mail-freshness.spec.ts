@@ -203,7 +203,7 @@ test("warm detail navigation revalidates, ignores late responses, reconciles pro
 			page.getByRole("button", { name: "Mark unread", exact: true }),
 		).toBeVisible();
 		await expect(
-			page.getByText("6 results · 2 unread", { exact: true }),
+			page.getByText("6 messages · 2 unread", { exact: true }),
 		).toBeVisible();
 
 		await page.context().setOffline(true);
@@ -281,7 +281,7 @@ test("warm detail navigation revalidates, ignores late responses, reconciles pro
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 		await expect(page.locator(".mail-message-body")).toHaveCount(0);
 		await expect(
-			page.getByText("5 results · 2 unread", { exact: true }),
+			page.getByText("5 messages · 2 unread", { exact: true }),
 		).toBeVisible();
 		await expect(
 			page.getByRole("heading", { name: "Inbox unavailable" }),

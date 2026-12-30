@@ -82,6 +82,7 @@ export function ConversationEntry({
 	]);
 	return (
 		<section
+			id="mail-content"
 			className="conversation-entry"
 			aria-labelledby="conversation-entry-title"
 			aria-busy={busy}
