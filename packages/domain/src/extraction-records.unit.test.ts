@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
 	parseExtractionCapture,
+	parseExtractionDismissal,
 	parseExtractionWithdrawal,
 } from "./extraction-records";
 
@@ -43,4 +44,31 @@ test("withdrawal requires exact bounded reason and normalized scoped operation i
 		{ action: "restore" },
 	])
 		assert.equal(parseExtractionWithdrawal({ ...c, ...patch }), null);
+});
+
+test("hint dismissal is a strict terminal command with bounded reason and exact fingerprint", () => {
+	const c = {
+		runId: randomUUID(),
+		operationId: randomUUID(),
+		reason: "Synthetic review dismissal",
+		fingerprint: "a".repeat(64),
+	};
+	assert.deepEqual(parseExtractionDismissal(c), c);
+	assert.equal(
+		parseExtractionDismissal({ ...c, runId: c.runId.toUpperCase() })?.runId,
+		c.runId,
+	);
+	for (const patch of [
+		{ fingerprint: "A".repeat(64) },
+		{ fingerprint: "a".repeat(63) },
+		{ fingerprint: null },
+		{ reason: " " },
+		{ reason: "😀".repeat(251) },
+		{ reason: "\ud800" },
+		{ reason: "x\0" },
+		{ operationId: null },
+		{ action: "restore" },
+		{ payload: {} },
+	])
+		assert.equal(parseExtractionDismissal({ ...c, ...patch }), null);
 });

@@ -2608,6 +2608,7 @@ export const extractionRuns = app.table(
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 		state: text("state").notNull().default("pending_review"),
 		hintCount: integer("hint_count").notNull(),
+		dismissalCount: integer("dismissal_count").notNull().default(0),
 		scanComplete: boolean("scan_complete").notNull(),
 		withdrawalOperationId: uuid("withdrawal_operation_id"),
 		withdrawalHash: text("withdrawal_hash"),
@@ -2632,7 +2633,7 @@ export const extractionRuns = app.table(
 		}).onDelete("cascade"),
 		check(
 			"extraction_run_valid",
-			sql`${t.candidateVersion}>0 and ${t.hintCount} between 0 and 8 and ${t.algorithm} ~ '^[a-z][a-z0-9_]{0,63}$' and ${t.previewDigest} ~ '^[a-f0-9]{64}$' and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.outputDigest} ~ '^[a-f0-9]{64}$' and ${t.expiresAt}>${t.createdAt} and ((${t.state}='pending_review' and ${t.withdrawalOperationId} is null and ${t.withdrawalHash} is null and ${t.withdrawnBy} is null and ${t.withdrawnAt} is null and ${t.withdrawalReason} is null) or (${t.state}='withdrawn' and ${t.withdrawalOperationId} is not null and ${t.withdrawalHash} is not null and ${t.withdrawnBy} is not null and ${t.withdrawnAt} is not null and ${t.withdrawalReason} is not null and ${t.withdrawalHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.withdrawalReason}) between 1 and 1000))`,
+			sql`${t.dismissalCount} between 0 and ${t.hintCount} and ${t.candidateVersion}>0 and ${t.hintCount} between 0 and 8 and ${t.algorithm} ~ '^[a-z][a-z0-9_]{0,63}$' and ${t.previewDigest} ~ '^[a-f0-9]{64}$' and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.outputDigest} ~ '^[a-f0-9]{64}$' and ${t.expiresAt}>${t.createdAt} and ((${t.state}='pending_review' and ${t.withdrawalOperationId} is null and ${t.withdrawalHash} is null and ${t.withdrawnBy} is null and ${t.withdrawnAt} is null and ${t.withdrawalReason} is null) or (${t.state}='withdrawn' and ${t.withdrawalOperationId} is not null and ${t.withdrawalHash} is not null and ${t.withdrawnBy} is not null and ${t.withdrawnAt} is not null and ${t.withdrawalReason} is not null and ${t.withdrawalHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.withdrawalReason}) between 1 and 1000))`,
 		),
 	],
 );
@@ -2661,6 +2662,41 @@ export const extractionHints = app.table(
 		check(
 			"extraction_hint_valid",
 			sql`${t.position} between 0 and 7 and ${t.fingerprint} ~ '^[a-f0-9]{64}$' and jsonb_typeof(${t.payload})='object' and octet_length(${t.payload}::text)<=8192`,
+		),
+	],
+);
+
+/** Terminal review decisions survive source/hint/run retention; mailbox destruction remains scoped. */
+export const extractionHintDismissals = app.table(
+	"extraction_hint_dismissals",
+	{
+		operationId: uuid("operation_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		runId: uuid("run_id").notNull(),
+		fingerprint: text("fingerprint").notNull(),
+		requestHash: text("request_hash").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		reason: text("reason").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		unique("extraction_dismissal_identity").on(
+			t.organizationId,
+			t.mailboxId,
+			t.runId,
+			t.fingerprint,
+		),
+		foreignKey({
+			name: "extraction_dismissal_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"extraction_dismissal_valid",
+			sql`${t.fingerprint} ~ '^[a-f0-9]{64}$' and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000`,
 		),
 	],
 );
