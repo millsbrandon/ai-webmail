@@ -10,7 +10,7 @@ export type LearningPayload = {
 	subject: string;
 	body: string;
 	reply: {
-		sourceLogicalId: string;
+		sourceLogicalId: string | null;
 		inReplyTo: string;
 		references: string[];
 	} | null;
@@ -183,7 +183,8 @@ export function learningFingerprint(value: LearningPayload) {
 	if (
 		value.reply !== null &&
 		(!value.reply ||
-			!id(value.reply.sourceLogicalId) ||
+			(value.reply.sourceLogicalId !== null &&
+				!id(value.reply.sourceLogicalId)) ||
 			!header(value.reply.inReplyTo, 998) ||
 			!Array.isArray(value.reply.references) ||
 			value.reply.references.length > 100 ||
