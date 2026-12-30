@@ -25,6 +25,12 @@ test("MIME preserves explicit parent independently of References and reconciliat
 		complete: true,
 		invalid: false,
 		truncated: false,
+		observedIds: [
+			"Case@Example.test",
+			"Parent@Example.test",
+			"Root@Example.test",
+			"Older@Example.test",
+		],
 		messageId: "Case@Example.test",
 		inReplyTo: "Parent@Example.test",
 		references: ["Root@Example.test", "Older@Example.test"],
@@ -93,4 +99,18 @@ test("PostalMime duplicate header evidence is retained instead of trusting its s
 	assert(result.ok);
 	assert.equal(result.message.replyHeaders.threadEvidence?.complete, false);
 	assert.equal(result.message.replyHeaders.threadEvidence?.invalid, true);
+});
+
+test("positive identifiers survive duplicated and truncated fields without claiming completeness", () => {
+	const duplicated = threadHeaderEvidence([
+		header("message-id", "<first@x>"),
+		header("message-id", "<second@x>"),
+	]);
+	assert.equal(duplicated.complete, false);
+	assert.deepEqual(duplicated.observedIds, ["first@x", "second@x"]);
+	const truncated = threadHeaderEvidence([
+		header("references", `<known@x> ${" ".repeat(65536)}`),
+	]);
+	assert.equal(truncated.complete, false);
+	assert.deepEqual(truncated.observedIds, ["known@x"]);
 });

@@ -340,7 +340,7 @@ test("aggregate header metadata is bounded before materialization and limited in
 	}
 });
 
-test("deleted unknown evidence retains identity and boundaries until an exact complete copy is restored", async () => {
+test("unlinked deleted unknown evidence is quarantined while identity and boundaries survive reimport", async () => {
 	const f = await fixture();
 	try {
 		const id = await f.add("unknown", [], { evidence: null });
@@ -351,7 +351,7 @@ test("deleted unknown evidence retains identity and boundaries until an exact co
 			.set({ sealed: true })
 			.where(eq(conversations.id, before.conversationId));
 		await f.db.delete(mailMessages).where(eq(mailMessages.id, id));
-		assert.equal((await f.run()).status, "pending");
+		assert.equal((await f.run()).status, "complete");
 		assert.equal((await f.identities())[0].id, before.id);
 		await f.add("unknown");
 		assert.equal((await f.run()).status, "complete");
@@ -363,6 +363,114 @@ test("deleted unknown evidence retains identity and boundaries until an exact co
 			.from(conversations)
 			.where(eq(conversations.id, after.conversationId));
 		assert.equal(group.sealed, true);
+	} finally {
+		await f.cleanup();
+	}
+});
+
+test("historical bridges and incomplete matching owners are included before any merge", async () => {
+	const f = await fixture();
+	try {
+		const bridge = await f.add("old-bridge", [
+			"left@example.test",
+			"right@example.test",
+		]);
+		await f.run();
+		const [old] = await f.identities();
+		await f.db.delete(mailMessages).where(eq(mailMessages.id, bridge));
+		await f.add("left");
+		await f.add("right");
+		assert.equal((await f.run()).status, "complete");
+		assert.equal(
+			new Set((await f.identities()).map((row) => row.conversationId)).size,
+			1,
+		);
+		const unknown = await f.add("unknown", [], { evidence: null });
+		await f.run();
+		await f.db.delete(mailMessages).where(eq(mailMessages.id, unknown));
+		assert.equal((await f.run()).status, "complete");
+		await f.add("new-reply", ["unknown@example.test"]);
+		assert.equal((await f.run()).status, "pending");
+		assert((await f.identities()).some((row) => row.id === old.id));
+	} finally {
+		await f.cleanup();
+	}
+});
+
+test("full existing membership retains an inactive unknown member and its sealed policy", async () => {
+	const f = await fixture();
+	try {
+		await f.add("active");
+		const unknown = await f.add("unknown", [], { evidence: null });
+		await f.run();
+		const identities = await f.identities();
+		const active = identities.find((row) => row.headerEvidence?.complete);
+		const inactive = identities.find((row) => !row.headerEvidence);
+		assert(active && inactive);
+		await f.db
+			.update(conversationMessages)
+			.set({ conversationId: active.conversationId })
+			.where(eq(conversationMessages.id, inactive.id));
+		await f.db
+			.update(conversations)
+			.set({ sealed: true })
+			.where(eq(conversations.id, active.conversationId));
+		await f.db.delete(mailMessages).where(eq(mailMessages.id, unknown));
+		assert.equal((await f.run()).status, "pending");
+		assert.equal(
+			(await f.identities()).find((row) => row.id === inactive.id)
+				?.conversationId,
+			active.conversationId,
+		);
+	} finally {
+		await f.cleanup();
+	}
+});
+
+test("unrelated lifetime history does not consume closure capacity; a linked oversized union remains limited", async () => {
+	const f = await fixture();
+	try {
+		const archivedGroup = randomUUID();
+		await f.db
+			.insert(conversations)
+			.values({ ...f.scope, id: archivedGroup, sealed: true });
+		for (let offset = 0; offset < 10001; offset += 500) {
+			await f.db.insert(conversationMessages).values(
+				Array.from({ length: Math.min(500, 10001 - offset) }, (_, i) => {
+					const name = `archived-${offset + i}`;
+					return {
+						...f.scope,
+						conversationId: archivedGroup,
+						contentHash: createHash("sha256").update(name).digest("hex"),
+						size: 100,
+						headerEvidence: f.evidence(name),
+						linkKeys: [`${name}@example.test`],
+					};
+				}),
+			);
+		}
+		await f.add("current");
+		assert.equal((await f.run()).status, "complete");
+		const [before] = await f.db
+			.select()
+			.from(conversationMessages)
+			.where(
+				and(
+					eq(conversationMessages.mailboxId, f.scope.mailboxId),
+					eq(
+						conversationMessages.contentHash,
+						createHash("sha256").update("current").digest("hex"),
+					),
+				),
+			);
+		await f.add("bridge", ["current@example.test", "archived-0@example.test"]);
+		assert.equal((await f.run()).status, "limited");
+		const [after] = await f.db
+			.select()
+			.from(conversationMessages)
+			.where(eq(conversationMessages.id, before.id));
+		assert.equal(after.conversationId, before.conversationId);
+		assert.notEqual(after.conversationId, archivedGroup);
 	} finally {
 		await f.cleanup();
 	}

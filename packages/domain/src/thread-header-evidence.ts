@@ -6,6 +6,8 @@ import { wireMessageId } from "./mail-reply";
 const atom = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
 const dotAtom = `${atom}(?:\\.${atom})*`;
 const supportedId = new RegExp(`^${dotAtom}@${dotAtom}$`);
+export const supportedThreadIdentifier = (value: unknown): value is string =>
+	typeof value === "string" && value.length <= 998 && supportedId.test(value);
 
 /** Conservative supported syntax, not a general RFC parser. Unsupported syntax
  * remains available for manual mail use but cannot assert complete thread evidence.
@@ -17,6 +19,7 @@ export function threadHeaderEvidence(
 ): ThreadHeaderEvidence {
 	const result: ThreadHeaderEvidence = {
 		source: "mime",
+		observedIds: [],
 		complete: false,
 		invalid: false,
 		truncated: false,
@@ -29,10 +32,22 @@ export function threadHeaderEvidence(
 		return result;
 	}
 	const wanted = new Map<string, string>();
+	const observed = new Set<string>();
 	let bytes = 0;
 	for (const { key, value } of headers) {
 		const name = key.toLowerCase();
 		if (!["message-id", "in-reply-to", "references"].includes(name)) continue;
+		for (const token of value.slice(0, 64 * 1024).match(/<[^<>\s]{1,998}>/g) ??
+			[]) {
+			const id = wireMessageId(token);
+			if (!supportedThreadIdentifier(id) || observed.has(id)) continue;
+			if (observed.size >= 200) {
+				result.truncated = true;
+				break;
+			}
+			observed.add(id);
+		}
+		result.observedIds = [...observed];
 		bytes += Buffer.byteLength(value, "utf8");
 		if (bytes > 64 * 1024) {
 			result.truncated = true;
