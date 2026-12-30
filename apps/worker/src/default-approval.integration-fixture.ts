@@ -197,6 +197,84 @@ export async function exerciseDefaultApproval(
 		(await readDefaultApproval(db, sender, box, factId)).status,
 		404,
 	);
+	// Stored shape validation applies before replay and revocation, not just new approval.
+	const boundaryRollback = new Error("synthetic boundary rollback");
+	for (const patch of [
+		{ conditionKind: "event" },
+		{ conditionKind: "override" },
+		{ subject: "different_synthetic_subject" },
+		{ tradingDate: "2026-12-30" },
+		{ occurrenceId: "synthetic-event" },
+	])
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx
+					.update(policyApprovalHeads)
+					.set({ scope: { ...scope, ...patch } })
+					.where(eq(policyApprovalHeads.lastFactId, factId));
+				assert.equal(
+					(await changeDefaultApproval(tx, owner, box, command)).status,
+					409,
+					"no replay through an invalid or conditional head",
+				);
+				assert.equal(
+					(
+						await changeDefaultApproval(tx, owner, box, {
+							...command,
+							operationId: randomUUID(),
+							expectedVersion: 1,
+						})
+					).status,
+					409,
+					"no successor through an invalid head",
+				);
+				assert.equal(
+					(
+						await changeDefaultApproval(tx, owner, box, {
+							operationId: randomUUID(),
+							scopeDigest,
+							expectedVersion: 1,
+							reason: "Synthetic cross-boundary revocation",
+							action: "revoke",
+							factId,
+						})
+					).status,
+					409,
+					"default revocation cannot mutate another condition",
+				);
+				assert.equal(
+					(await readDefaultApprovalHistory(tx, owner, box, scopeDigest))
+						.status,
+					409,
+				);
+				assert.equal(
+					(await readDefaultApproval(tx, owner, box, factId)).status,
+					404,
+				);
+				const [node] = await tx
+					.select()
+					.from(policyApprovalNodes)
+					.where(eq(policyApprovalNodes.id, factId));
+				const decisions = await tx
+					.select()
+					.from(policyApprovalDecisions)
+					.where(eq(policyApprovalDecisions.factId, factId));
+				const [head] = await tx
+					.select()
+					.from(policyApprovalHeads)
+					.where(eq(policyApprovalHeads.lastFactId, factId));
+				assert.equal(node.revoked, false);
+				assert.equal(decisions.length, 1);
+				assert.equal(head.version, 1);
+				throw boundaryRollback;
+			}),
+			(e) => e === boundaryRollback,
+		);
+	assert.equal(
+		(await read()).status,
+		200,
+		"rolled-back adversarial fixtures preserve original approval",
+	);
 	await exerciseNoEventSelection(db, pool, owner, sender, box, scope, factId);
 	const metadata = await readDefaultApprovalHistory(
 		db,
