@@ -1757,3 +1757,30 @@ safe reclamation/no byte restoration. All 57 integration tests pass. No UI behav
 Source/staged secret scans precede publication. Production remains PR49 with 26
 migrations; W19 remains active. Next: targeted retirement/reconciliation protocols,
 worker scheduling, recovery/status UI and owned-provider interoperability.
+
+### W19 — Targeted retirement and absence reconciliation
+
+PR55 `aa21471163be6cf591d7034e943788176b998592` passed exact push CI
+`52675361259`. Continue on `feat/W19-draft-retirement`: exact-copy inspection and
+retirement now compose with durable current-rights/attempt checks, unknown-state
+completion and atomic cleanup continuation. A pre-existing absent UID checkpoints
+its no-write outcome so it can release the queue safely. Late completion can
+survive mailbox disable; revoked actors do not continually regenerate cancelled
+cleanup attempts.
+
+Independent review caught a possible mailbox-wide EXPUNGE fallback inside pinned
+ImapFlow when CAPABILITY changes during STORE. The app now uses an isolated,
+validated single-UID command bridge with no broad fallback. A real local TLS
+transcript test exercises normal cleanup and capability withdrawal, preserving an
+unrelated Deleted message. The pinned internal executor is a documented dependency
+upgrade risk requiring source review and wire regression. Review also caught the
+queued already-missing outcome; actual protocol/ledger composition now covers
+checkpoint, no deletion, unknown completion and idempotent continuation. Final
+re-review found no remaining blocker for this disconnected increment.
+
+Lint/typecheck, 82 unit and 58 integration tests, and both builds pass; the final
+absence fix has an additional focused six-test rerun. No migration or web UI
+change is included; browser tests were not repeated. Source/staged secret scans
+precede publication. Production remains PR49, provider drafts disabled. W19 stays
+active: next is bounded worker orchestration, recovery/status UI and owned-provider
+interoperability before any live activation.

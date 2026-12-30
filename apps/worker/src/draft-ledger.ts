@@ -6,6 +6,7 @@ import {
 	type DraftProviderPreflight,
 	drafts,
 	draftMirrorHeads as heads,
+	mailboxes,
 	mailFolders,
 	mailMessages,
 } from "@ai-webmail/db/schema";
@@ -446,12 +447,36 @@ export async function queueDraftRetirement(
 	draftId: string,
 ) {
 	return db.transaction(async (tx) => {
+		const [mailbox] = await tx
+			.select({ address: mailboxes.address })
+			.from(mailboxes)
+			.where(
+				and(
+					eq(mailboxes.organizationId, account.organizationId),
+					eq(mailboxes.id, account.mailboxId),
+					eq(mailboxes.status, "active"),
+				),
+			);
+		if (mailbox?.address !== account.user) return false;
+
 		const [head] = await tx
 			.select()
 			.from(heads)
 			.where(headKey(account, draftId))
 			.for("update");
 		if (!head) return false;
+		// Avoid generating cancelled cleanup attempts on every poll after revocation.
+		// This read only decides whether to queue; begin rechecks under grant locks.
+		if (
+			!(await getAccessibleMailbox(
+				tx,
+				{ organizationId: account.organizationId, userId: head.desiredActorId },
+				account.mailboxId,
+				"compose",
+			))
+		)
+			return false;
+
 		const [pending] = await tx
 			.select({ id: attempts.id })
 			.from(attempts)
@@ -529,5 +554,129 @@ export async function reclaimDraftSnapshots(
 				),
 			);
 		return eligible.length;
+	});
+}
+
+export async function beginDraftRetirement(
+	db: WebmailDatabase,
+	account: Account,
+	job: Attempt,
+	copy: DraftProviderCopy,
+) {
+	if (
+		job.organizationId !== account.organizationId ||
+		job.mailboxId !== account.mailboxId
+	)
+		return false;
+	return db.transaction(async (tx) => {
+		const box = await getAccessibleMailbox(
+			tx,
+			{ organizationId: account.organizationId, userId: job.actorId },
+			account.mailboxId,
+			"compose",
+			true,
+		);
+		const [head] = await tx
+			.select()
+			.from(heads)
+			.where(headKey(account, job.draftId))
+			.for("update");
+		const [live] = await tx
+			.select()
+			.from(attempts)
+			.where(and(scope(account), eq(attempts.id, job.id)))
+			.for("update");
+		if (
+			live?.state !== "queued" ||
+			live.kind !== "retire" ||
+			live.actorId !== job.actorId ||
+			live.draftId !== job.draftId ||
+			live.version !== job.version ||
+			live.path !== job.path ||
+			!live.targetCopy ||
+			!sameCopy(live.targetCopy, copy)
+		)
+			return false;
+		if (
+			!box ||
+			box.address !== account.user ||
+			live.mailboxAddress !== account.user ||
+			!head ||
+			head.path !== live.path
+		) {
+			await tx
+				.update(attempts)
+				.set({
+					state: "cancelled",
+					reason: "Mailbox permission or account changed before draft cleanup.",
+					updatedAt: new Date(),
+				})
+				.where(eq(attempts.id, live.id));
+			return false;
+		}
+		if (head.desiredState !== "removed") {
+			const [replacement] = await tx
+				.select({ id: attempts.id })
+				.from(attempts)
+				.where(
+					and(
+						scope(account),
+						eq(attempts.draftId, live.draftId),
+						eq(attempts.kind, "append"),
+						eq(attempts.state, "completed"),
+						eq(attempts.mailboxAddress, account.user),
+						sql`${attempts.version}>${live.version}`,
+					),
+				)
+				.limit(1);
+			if (!replacement) return false;
+		}
+		await tx
+			.update(attempts)
+			.set({ state: "submitting", updatedAt: new Date() })
+			.where(eq(attempts.id, live.id));
+		return true;
+	});
+}
+// Only after read-only confirmation that the exact UID is absent in its original
+// folder epoch. Unknown attempts are reconciled by observation, never re-deleted.
+export async function completeDraftRetirement(
+	db: WebmailDatabase,
+	account: Account,
+	id: string,
+	copy: DraftProviderCopy,
+) {
+	const [identity] = await db
+		.select({ draftId: attempts.draftId })
+		.from(attempts)
+		.where(and(scope(account), eq(attempts.id, id)));
+	if (!identity) return false;
+	return db.transaction(async (tx) => {
+		const [head] = await tx
+			.select()
+			.from(heads)
+			.where(headKey(account, identity.draftId))
+			.for("update");
+		const [job] = await tx
+			.select()
+			.from(attempts)
+			.where(and(scope(account), eq(attempts.id, id)))
+			.for("update");
+		if (
+			!head ||
+			job?.kind !== "retire" ||
+			job.mailboxAddress !== account.user ||
+			!job.targetCopy ||
+			!sameCopy(job.targetCopy, copy)
+		)
+			return false;
+		if (job.state === "completed") return true;
+		if (!["submitting", "unknown"].includes(job.state)) return false;
+		await tx
+			.update(attempts)
+			.set({ state: "completed", reason: null, updatedAt: new Date() })
+			.where(eq(attempts.id, id));
+		await queueDraftRetirement(tx, account, job.draftId);
+		return true;
 	});
 }

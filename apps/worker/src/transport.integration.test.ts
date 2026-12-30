@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,8 +13,10 @@ import {
 } from "node:tls";
 import { createDatabase } from "@ai-webmail/db/client";
 import { importInbox } from "@ai-webmail/domain/inbox-import";
+import { draftRetireClient } from "./draft-retire-client";
 import { syncTestInbox } from "./read-inbox";
-import { deliverMessage, verifyMailbox } from "./transport";
+import { retireDraftCopy } from "./retire-draft";
+import { deliverMessage, verifyMailbox, withMailbox } from "./transport";
 
 const dir = mkdtempSync(join(tmpdir(), "mail-fixture-"));
 const auth = { user: "fixture@example.test", pass: randomUUID() };
@@ -30,6 +32,10 @@ let seen = false;
 let partial = false;
 let downloads = 0;
 let submitted = "";
+let draftMode: "off" | "normal" | "capability_loss" = "off";
+let draftExists = true;
+let unrelatedDeletedExists = true;
+const draftCommands: string[] = [];
 const envelopeRecipients: string[] = [];
 const raw =
 	"From: Fictional <sender@example.test>\r\nTo: fixture@example.test\r\nSubject: Test update\r\nMessage-ID: <one@example.test>\r\n\r\nA fictional message.\r\n";
@@ -91,12 +97,55 @@ before(async () => {
 			lines(s, (line) => {
 				const [tag, verb] = line.split(" ");
 				commands.push(verb);
+				if (draftMode !== "off" && !["LOGIN", "AUTHENTICATE"].includes(verb))
+					draftCommands.push(line.slice(tag.length + 1));
+				if (draftMode !== "off" && verb === "UID" && line.includes(" STORE ")) {
+					assert.match(line, / UID STORE 1 /);
+					if (draftMode === "capability_loss")
+						s.write("* CAPABILITY IMAP4rev1\r\n");
+					s.write(`${tag} OK stored\r\n`);
+					return;
+				}
+				if (
+					draftMode !== "off" &&
+					verb === "UID" &&
+					line.includes(" EXPUNGE ")
+				) {
+					assert.match(line, / UID EXPUNGE 1$/);
+					draftExists = false;
+					s.write(`* 1 EXPUNGE\r\n${tag} OK expunged\r\n`);
+					return;
+				}
+				if (draftMode !== "off" && verb === "EXPUNGE") {
+					unrelatedDeletedExists = false;
+					s.write(`${tag} BAD broad expunge forbidden\r\n`);
+					return;
+				}
+				if (draftMode !== "off" && verb === "UID" && line.includes(" FETCH ")) {
+					assert.match(line, / UID FETCH 1 /);
+					if (draftExists)
+						s.write(
+							`* 1 FETCH (UID 1 FLAGS (\\Draft \\Seen) RFC822.SIZE ${raw.length} BODY[]<0> {${raw.length}}\r\n${raw})\r\n`,
+						);
+					s.write(`${tag} OK fetched\r\n`);
+					return;
+				}
+				if (draftMode !== "off" && ["SELECT", "EXAMINE"].includes(verb)) {
+					const read = verb === "EXAMINE" ? "READ-ONLY" : "READ-WRITE";
+					s.write(
+						`* FLAGS (\\Seen \\Draft \\Deleted)\r\n* ${draftExists ? 2 : 1} EXISTS\r\n* OK [PERMANENTFLAGS (\\Seen \\Draft \\Deleted)] flags\r\n* OK [UIDVALIDITY 42] valid\r\n* OK [UIDNEXT 3] next\r\n${tag} OK [${read}] open\r\n`,
+					);
+					return;
+				}
 				if (verb === "RCPT") envelopeRecipients.push(line);
 				if (verb === "APPEND") {
 					s.write(`${tag} NO fixture does not store Sent copies\r\n`);
 					return;
 				}
-				if (verb === "CAPABILITY") s.write("* CAPABILITY IMAP4rev1\r\n");
+				if (verb === "CAPABILITY")
+					s.write(
+						`* CAPABILITY IMAP4rev1${draftMode === "off" ? "" : " UIDPLUS"}\r\n`,
+					);
 				else if (verb === "LIST") {
 					if (line.endsWith('""')) s.write('* LIST (\\Noselect) "/" ""\r\n');
 					else
@@ -427,5 +476,42 @@ test("mixed SMTP acceptance reports exact partial result without retrying accept
 		assert.doesNotMatch(submitted, /Bcc:|rejected@/i);
 	} finally {
 		rejectRecipient = "";
+	}
+});
+
+test("draft retirement emits only exact UID EXPUNGE and stops when UIDPLUS disappears during STORE", async () => {
+	try {
+		for (const mode of ["normal", "capability_loss"] as const) {
+			draftMode = mode;
+			draftExists = true;
+			unrelatedDeletedExists = true;
+			draftCommands.length = 0;
+			const copy = {
+				path: "Drafts",
+				uid: 1,
+				uidValidity: 42,
+				size: Buffer.byteLength(raw),
+				contentHash: createHash("sha256").update(raw).digest("hex"),
+			};
+			const result = await withMailbox(
+				auth,
+				(client) =>
+					retireDraftCopy(draftRetireClient(client), copy, async () => true),
+				fixture,
+			);
+			assert.equal(result.state, mode === "normal" ? "retired" : "unknown");
+			assert.equal(unrelatedDeletedExists, true);
+			assert.equal(draftExists, mode !== "normal");
+			assert.equal(
+				draftCommands.filter((line) => line.startsWith("UID STORE ")).length,
+				1,
+			);
+			assert.deepEqual(
+				draftCommands.filter((line) => line.includes("EXPUNGE")),
+				mode === "normal" ? ["UID EXPUNGE 1"] : [],
+			);
+		}
+	} finally {
+		draftMode = "off";
 	}
 });

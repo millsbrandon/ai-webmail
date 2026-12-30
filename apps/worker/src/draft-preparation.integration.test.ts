@@ -16,12 +16,15 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import {
 	beginDraftAppend,
+	beginDraftRetirement,
 	completeDraftAppend,
+	completeDraftRetirement,
 	prepareDraftMirror,
 	queueDraftRetirement,
 	reclaimDraftSnapshots,
 	recordDraftAppend,
 } from "./draft-ledger";
+import { type DraftRetireClient, retireDraftCopy } from "./retire-draft";
 
 test("draft preparation fences account, actor, generation and late receipts across revocation and removal", async () => {
 	const { db, pool } = createDatabase(process.env.DATABASE_URL ?? "");
@@ -218,6 +221,21 @@ test("draft preparation fences account, actor, generation and late receipts acro
 		);
 		assert.equal(await completeDraftAppend(db, account, job.id, copy), true);
 		assert.equal(await completeDraftAppend(db, account, job.id, copy), true);
+		assert.equal(
+			await queueDraftRetirement(db, account, id),
+			false,
+			"revocation does not create repeated cleanup attempts",
+		);
+		await db
+			.update(mailboxMemberships)
+			.set({ role: "responder" })
+			.where(eq(mailboxMemberships.userId, actorId));
+		assert.equal(await queueDraftRetirement(db, account, id), true);
+		await db
+			.update(mailboxMemberships)
+			.set({ role: "viewer" })
+			.where(eq(mailboxMemberships.userId, actorId));
+
 		const history = await db
 			.select()
 			.from(attempts)
@@ -227,6 +245,8 @@ test("draft preparation fences account, actor, generation and late receipts acro
 		assert.ok(retire);
 		assert.equal(retire.state, "queued");
 		assert.deepEqual(retire.targetCopy, copy);
+		assert.equal(await beginDraftRetirement(db, account, retire, copy), false);
+		assert.equal((await attempt(retire.id)).state, "cancelled");
 		const [head] = await db.select().from(heads).where(eq(heads.draftId, id));
 		assert.equal(head.desiredState, "removed");
 		assert.equal(
@@ -369,18 +389,79 @@ test("draft preparation fences account, actor, generation and late receipts acro
 				await queueDraftRetirement(db, account, replacementId),
 				false,
 			);
-			// Provider protocol is independently tested; simulate its confirmed exact deletion.
+
+			assert.equal(
+				await completeDraftRetirement(db, account, cleanup.id, expected),
+				false,
+			);
+			assert.equal(
+				await beginDraftRetirement(
+					db,
+					account,
+					{ ...cleanup, actorId: viewerId },
+					expected,
+				),
+				false,
+			);
+			assert.equal(
+				await beginDraftRetirement(db, account, cleanup, {
+					...expected,
+					uid: 99,
+				}),
+				false,
+			);
+			const absentClient: DraftRetireClient = {
+				capabilities: new Map([["UIDPLUS", true]]),
+				async list() {
+					return [
+						{ path: expected.path, listed: true, flags: new Set<string>() },
+					];
+				},
+				async mailboxOpen(path, options) {
+					return {
+						path,
+						readOnly: options.readOnly,
+						uidValidity: BigInt(expected.uidValidity),
+					};
+				},
+				async fetchOne() {
+					return false;
+				},
+				async deleteExactUid() {
+					throw Error("Already absent: no deletion permitted");
+				},
+			};
+			assert.deepEqual(
+				await retireDraftCopy(absentClient, expected, (copy) =>
+					beginDraftRetirement(db, account, cleanup, copy),
+				),
+				{ state: "missing" },
+			);
+			assert.equal(
+				await beginDraftRetirement(db, account, cleanup, expected),
+				false,
+			);
 			await db
 				.update(attempts)
-				.set({ state: "submitting" })
+				.set({ state: "unknown" })
 				.where(eq(attempts.id, cleanup.id));
-			await db
-				.update(attempts)
-				.set({ state: "completed" })
-				.where(eq(attempts.id, cleanup.id));
+			if (expected.uid === 21)
+				await db
+					.update(mailboxes)
+					.set({ status: "disabled" })
+					.where(eq(mailboxes.id, mailboxId));
+			// The adapter's exact-epoch absence proof completes even after disable.
+			assert.equal(
+				await completeDraftRetirement(db, account, cleanup.id, expected),
+				true,
+			);
+			assert.equal(
+				await completeDraftRetirement(db, account, cleanup.id, expected),
+				true,
+			);
 			assert.equal(
 				await queueDraftRetirement(db, account, replacementId),
-				expected.uid === 20,
+				false,
 			);
 		}
 		assert.equal(await reclaimDraftSnapshots(db, account, now), 0);
