@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ConversationView } from "../lib/mailboxes/conversations";
 import type { InboxNavigate } from "../lib/use-inbox-route";
+import { ConversationWork } from "./conversation-work";
 
 /** Resolve stable, authorized conversation links before choosing a provider copy. */
 export function ConversationEntry({
@@ -12,6 +13,7 @@ export function ConversationEntry({
 	request,
 	navigate,
 	onDenied,
+	onEditing,
 }: {
 	organizationId: string;
 	mailboxId: string;
@@ -20,7 +22,16 @@ export function ConversationEntry({
 	request: <T>(signal: AbortSignal, payload: object) => Promise<T>;
 	navigate: InboxNavigate;
 	onDenied: () => void;
+	onEditing: (value: boolean) => void;
 }) {
+	const [workPending, setWorkPending] = useState(false);
+	const pendingChanged = useCallback(
+		(value: boolean) => {
+			setWorkPending(value);
+			onEditing(value);
+		},
+		[onEditing],
+	);
 	const [view, setView] = useState<ConversationView>();
 	const [page, setPage] = useState({ offset: 0, revision: "" });
 	const [retry, setRetry] = useState(0);
@@ -42,7 +53,11 @@ export function ConversationEntry({
 		})
 			.then((result) => {
 				if (task.signal.aborted) return;
-				if (result.conversationId && result.conversationId !== conversationId) {
+				if (
+					result.conversationId &&
+					result.conversationId !== conversationId &&
+					!workPending
+				) {
 					navigate({ conversationId: result.conversationId }, "replace");
 					return;
 				}
@@ -79,6 +94,7 @@ export function ConversationEntry({
 		request,
 		navigate,
 		onDenied,
+		workPending,
 	]);
 	return (
 		<section
@@ -111,6 +127,15 @@ export function ConversationEntry({
 			</p>
 			{busy && <p role="status">Checking conversation…</p>}
 			{notice && <p role="status">{notice}</p>}
+			<ConversationWork
+				organizationId={organizationId}
+				mailboxId={mailboxId}
+				conversationId={conversationId}
+				refresh={refresh}
+				request={request}
+				onDenied={onDenied}
+				onPending={pendingChanged}
+			/>
 			{view && (
 				<>
 					<p>

@@ -1,0 +1,3 @@
+ALTER TABLE "app"."conversation_work_operations" ADD COLUMN "canonical_conversation_id" uuid NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."conversation_work_operations" ADD COLUMN "snapshot" jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."conversation_work_operations" ADD CONSTRAINT "conversation_work_snapshot_count" CHECK (jsonb_typeof("app"."conversation_work_operations"."snapshot")='array' and jsonb_array_length("app"."conversation_work_operations"."snapshot")="app"."conversation_work_operations"."affected_count");

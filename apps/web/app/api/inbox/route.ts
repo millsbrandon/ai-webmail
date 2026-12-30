@@ -14,6 +14,10 @@ import {
 	correctConversation,
 } from "../../../lib/mailboxes/conversation-corrections";
 import { queryConversationList } from "../../../lib/mailboxes/conversation-list";
+import {
+	conversationWorkOperation,
+	type WorkState,
+} from "../../../lib/mailboxes/conversation-work";
 import { readConversation } from "../../../lib/mailboxes/conversations";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { previewFollowup } from "../../../lib/mailboxes/followups";
@@ -377,6 +381,35 @@ async function handle(request: NextRequest) {
 				mailboxId,
 				id as string,
 				parsed.value.operationId as string,
+			);
+			return reply(result.status, result.data);
+		}
+
+		if (
+			(kind === "conversation_work" || kind === "set_conversation_work") &&
+			uuid(parsed.value.conversationId)
+		) {
+			const { operationId, revision, state } = parsed.value;
+			if (
+				kind === "set_conversation_work" &&
+				(!uuid(operationId) ||
+					typeof revision !== "string" ||
+					typeof state !== "string" ||
+					!["needs_reply", "waiting", "clear"].includes(state))
+			)
+				return reply(400);
+			const result = await conversationWorkOperation(
+				db,
+				actor,
+				mailboxId,
+				parsed.value.conversationId,
+				kind === "set_conversation_work"
+					? {
+							id: operationId as string,
+							revision: revision as string,
+							state: state as WorkState,
+						}
+					: undefined,
 			);
 			return reply(result.status, result.data);
 		}

@@ -2976,3 +2976,37 @@ input:focus-visible {
 	gap: 12px;
 	min-height: 44px;
 }
+
+.conversation-work {
+	min-width: 0;
+	max-width: 100%;
+	padding: 1rem;
+	border-block: 1px solid var(--border-decorative);
+	overflow-wrap: anywhere;
+}
+.work-state-field {
+	display: grid;
+	gap: 0.5rem;
+	max-width: 100%;
+	margin-block: 1rem;
+}
+.work-state-select {
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	font: inherit;
+	color: inherit;
+	background: var(--surface);
+}
+
+.work-view-field {
+	display: grid;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.conversation-work-badges {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+}

@@ -88,7 +88,8 @@ Bind manual state to durable logical provenance. Resolve aliases and preserve
 state across provider-copy replacement and manual split/merge; conflicting
 merged work states must remain visible for review rather than silently choosing
 one. Tests must compare scoped lists/counts, revocation, simultaneous edits,
-corrections and copy changes. This is a planned W23 increment, not delivered UI. Explicit manual state may
+corrections and copy changes. This W23 increment is implemented locally and awaits release qualification.
+See `evidence/W23-work-views/README.md`. Explicit manual state may
 apply to exact stored membership despite incomplete/ambiguous synchronization,
 with a visible warning and affected count. This is an administrative snapshot,
 not verified provider presence or dispatch readiness. New arrivals remain unset;

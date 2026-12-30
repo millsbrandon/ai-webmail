@@ -270,6 +270,7 @@ export function StoredInbox() {
 					request={api}
 					navigate={navigate}
 					onDenied={unavailable}
+					onEditing={setEditing}
 				/>
 			) : box ? (
 				<Mailbox
@@ -907,6 +908,26 @@ function Mailbox({
 					>
 						Conversations
 					</button>
+					{(["needs_reply", "waiting"] as const).map((work) => (
+						<button
+							key={work}
+							className="mail-nav-action"
+							type="button"
+							disabled={compose || preparing || internalEditing || correcting}
+							onClick={() =>
+								navigate({
+									view: "conversations",
+									work,
+									allFolders: true,
+									messageId: "",
+									conversationId: "",
+									offset: 0,
+								})
+							}
+						>
+							{work === "needs_reply" ? "Needs reply" : "Waiting"}
+						</button>
+					))}
 					{box.canSend && (
 						<>
 							<button

@@ -2867,3 +2867,37 @@ headers can remain ambiguous. The UI must disclose the snapshot and affected
 count; unchanged membership hash, current grants, bounded all-or-nothing writes,
 copy anchoring, version history and exact receipts remain required. New arrivals
 stay unset. This does not relax conditional-dispatch proof or infer customer intent.
+
+### W23 manual Waiting/Needs reply implementation — 30 December 2026
+
+W23 remains the sole active task (14/40 done). Explicit staff work state is bound
+to logical members, preserving split/merge history, copy replacement and exact
+reimport. Needs reply is manual; Waiting distinguishes manual state from the
+current actor's armed follow-ups. Clear never changes send state. Unified/scoped
+filter URLs share count/list authorization. See [evidence](evidence/W23-work-views/README.md).
+
+Immutable operation receipts now include affected-member versions/states and
+resolved canonical identity. Current grants precede replay; membership/version
+hashes and a 1,000-member atomic bound fence mutations. Pending/ambiguous sync is
+visible, but manual organization of exact stored members does not claim provider
+presence or weaken conditional-send proof. New arrivals remain unset.
+
+Independent review found pending retry identity could be lost on alias changes
+or parent refresh errors, and background refresh could silently expand an
+unsubmitted selection. Stable original-payload ownership, navigation protection
+and explicit scope reconfirmation fixed both. The real-HTTP browser regression
+passes those cases, including a merge and failed parent refresh during an
+uncertain request. Final focused source and upper/lower screenshot review found
+no remaining blocker. All 114 unit and 87 integration tests, lint/typecheck and
+web/worker builds passed; fresh/upgraded isolated databases have 48 migrations.
+Final browser regression, exact CI and live qualification follow before any
+completion claim. No customer data, SMTP, provider mutation or paid integration
+was used by this increment.
+
+Final local browser regression passed 39 with one existing opt-in skip. Both
+review fixes are covered in the passing real-HTTP scenario; lower controls are
+captured in both themes. Historical screenshot churn was restored. Independent
+scope assessment found no further substantive W23 feature gap once exact CI and
+owned public work-state qualification pass, while retaining conditional delivery's
+fake-transport positive evidence and polling-race limits. This is not W24 owner
+acceptance or closure of W21/W22's broader approval gates.
