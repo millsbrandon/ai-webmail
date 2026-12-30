@@ -49,7 +49,9 @@ text only. A real PostgreSQL wait loads two prices, blocks on the third proof,
 crosses an earlier proof's expiry and requires final review. Cutoff activation of
 a null override is tested deterministically; it is not claimed as a real DST wait.
 
-No migration is added (local schema 67; production W23/48). Next within W25: bounded, deduplicated deterministic candidate extraction from
-explicitly shared eligible synthetic evidence. Ambiguity remains pending review;
+No migration is added (local schema 67; production W23/48). The subsequent
+[extraction preview](EXTRACTION_PREVIEW.md) provides bounded review-only lexical
+hints from explicitly shared eligible synthetic evidence; persisted extraction
+attempts and deduplication remain next within W25. Ambiguity remains pending review;
 model costs, real-source ingestion, draft UI and live activation remain separately
 gated. This checkpoint does not advance the tracker to W26/W27.

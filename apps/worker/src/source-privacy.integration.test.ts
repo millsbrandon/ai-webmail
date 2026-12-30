@@ -55,6 +55,7 @@ import {
 } from "@ai-webmail/domain/source-privacy";
 import { and, eq, sql } from "drizzle-orm";
 import { exerciseDefaultApproval } from "./default-approval.integration-fixture";
+import { exerciseExtractionPreview } from "./extraction-preview.integration-fixture";
 import {
 	prepareReviewedSubmission,
 	recordSubmissionAcknowledgement,
@@ -877,6 +878,17 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		assert.equal(candidateA.state, "pending_review");
 		assert(!JSON.stringify(candidateA).includes("Private"));
 		assert(!JSON.stringify(candidateA).includes("hidden@example.test"));
+		assert(candidateA.revisionId && candidateA.assessmentId);
+		await exerciseExtractionPreview(
+			db,
+			pool,
+			ownerActor,
+			actor,
+			box,
+			source.id,
+			candidateA.revisionId,
+			candidateA.assessmentId,
+		);
 		const proposalId = randomUUID();
 		const proposedContent = (fragment: string) => ({
 			subject: "synthetic_admission",
