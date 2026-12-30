@@ -14,11 +14,11 @@ views, scoped search/counts, bookmarkable routes and safe sign-in return are liv
 See the dated evidence below; older gate descriptions are historical and do not
 override the explicitly authorized test deployment.
 
-**13 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
-W14 and W16–W19. Partial implementations are not full task completion. Physical
+**14 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
+W14 and W16–W20. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization is in review; W19 manual composer/provider mirroring is complete under its recorded scope; W16 conversation storage/presentation and manual corrections are qualified; W18 unified views and bookmarkable navigation are qualified; W20 internal activity/assignment acceptance is the sole active task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 labels, folder moves, provider flags, unified counts/routes and sign-in return are qualified with their recorded bounds.
+feasibility gates. W15 folder synchronization is in review; W19 manual composer/provider mirroring is complete under its recorded scope; W16 conversation storage/presentation and manual corrections are qualified; W18 unified views and bookmarkable navigation are qualified; W20 internal activity/assignment is qualified; W23 scheduling/follow-up safety is the sole active task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is qualified; W18 labels, folder moves, provider flags, unified counts/routes and sign-in return are qualified with their recorded bounds.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -94,7 +94,7 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | done | Scoped search/read marks, shared labels, move/recovery, stars, canonical/unified routes/counts and sign-in return reviewed, deployed and owned-mailbox qualified; URL restoration and live-page limits recorded below | A01,A02 |
 | W19 | Build composer and draft version/sync | done | Versioned shared drafts, recipient groups/attachments, provider mirroring/recovery, editing reservations, comparison and blur saving deployed; owned public qualification and independent review recorded below. Gated AI approvals remain under W21/W27 | A07,A15 |
-| W20 | Build internal notes, attribution and assignment | in_progress | No internal content in customer MIME; actor recorded | A02,A07 |
+| W20 | Build internal notes, attribution and assignment | done | Scoped attributed notes, versioned per-message assignment, idempotent retries and retained API history tested; owned HTTPS note/assignment/filter/quote-exclusion round trip qualified | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
@@ -106,7 +106,7 @@ Gate status: MANUAL OWNED-MAILBOX DELIVERY VERIFIED; FULL WORKFLOW ACCEPTANCE OP
 |---|---|---|---|---|
 | W21 | Implement reviewed send intents and outbox | review | Atomic idempotency, fixed From, stale/revoked approval rejection | A02,A06,A07 |
 | W22 | Implement SMTP and Sent reconciliation | review | Accepted/unknown/failure states; no blind retry after ambiguous acceptance | A06,A15 |
-| W23 | Implement schedule, undo and follow-up cancellation | review | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
+| W23 | Implement schedule, undo and follow-up cancellation | in_progress | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
 | W24 | Owner reviews working shared inbox flow | todo | Real owned-recipient send, both mailbox identity/permission scenarios | A01,A02,A15 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -2647,3 +2647,44 @@ W34 wider performance/freshness, W15 broader provider and W24 owner acceptance a
 not inferred complete. W20 is now the sole active task: reconcile internal notes,
 attribution, assignments and retained-history acceptance, address genuine gaps,
 and qualify the owned workflow before continuing to follow-up scheduling.
+
+
+### W20 — Internal workflow acceptance complete
+
+Independent source/evidence assessment found the agreed W20 behavior implemented:
+capability-scoped notes, author/time attribution, versioned per-message assignment,
+active-assignee checks, immutable idempotent retries, conflict/revocation handling,
+retained history and unsaved-input protection. Current 81 integration/35 browser
+regressions include these workflows; deployed PR40/41 evidence remains applicable
+and W18 extends Assigned to me into authorized unified views.
+
+An owned-mailbox public HTTPS qualification on the deployed `f7cd998` release
+created one clearly labelled internal release-verification note and repeated its
+operation ID: one note and the correct actor attribution were recorded. It
+assigned the test message to the existing authorized manager, repeated that exact
+assignment request, verified Assigned to me, and restored the original unassigned
+state with version checks. The generated reply seed excluded the internal note.
+No email was sent, no provider write occurred, and no other mailbox was touched.
+The labelled note and assignment audit history remain intentionally recorded;
+the temporary verification session was revoked and remote script removed.
+
+This closes the historical vague “broader workflow acceptance” for the agreed
+per-message feature. Retained history remains available in scoped storage/API if
+a provider copy disappears, but a deleted source is not discoverable from the UI
+after closing the reader. A searchable activity archive and conversation-wide
+assignment are not silently claimed; neither is required by the accepted
+per-message scope. Conversation merges do not reassign internal notes or tasks.
+Actual owner workflow acceptance stays W24, and physical-device/AI/notification
+gates remain separate. W20 is done; total 14/40.
+
+### Next sequence — W23 scheduling and follow-up safety
+
+W23 is the sole active task. Existing ten-second undo-before-SMTP is qualified;
+future scheduled sends and reply-aware follow-up cancellation are not yet
+implemented. Build explicit reviewed scheduling over immutable send intents,
+bounded dates/timezone display, cancellation before submission, authorization
+rechecks, restart recovery and safe conditional follow-up state. Waiting/Needs
+reply must derive from those lifecycle facts. Design and test with synthetic
+mail/fake transport before any activation. Preserve current idempotency,
+Sent-copy reconciliation and ambiguous-delivery no-retry behavior; do not enable
+AI auto-replies, paid notifications or external test recipients.
