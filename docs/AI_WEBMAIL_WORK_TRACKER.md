@@ -1912,3 +1912,41 @@ and scanned zero commits; that result was not accepted as validation. Preserved
 the invalid reference in ignored private quarantine, then `git fsck` passed and
 the repeated history scan examined 86 commits with no findings. Staged scan also
 passed. Canonical branch references and history were not rewritten.
+
+### W39/W19 — Draft controls and recovery deployed, provider gate off
+
+PR60 `2870dec7c2651b8abd74befe0fd1750aa14edd02` passed exact push CI
+`52681085932`. A private source archive was hash-verified on the existing server.
+Pre-build and pre-switch database backups passed archive listing. The Linux
+web/worker builds passed; all 35 migrations applied. Both services now run the
+new release and public/loopback health checks pass. Observed memory was about
+49 MB web and 45 MB worker, with 23 GiB free disk. No temporary SSH key was added.
+Global provider draft processing remains off; no AI/notification gate changed.
+
+Owned-provider qualification is deliberately isolated: stop the sole worker,
+refuse unrelated draft attempts, name only the new synthetic draft, use exact
+provider identities, restore settings conditionally under the mailbox lock, and
+revoke temporary sessions. Independent script review caught a mailbox-wide queue
+selection risk and concurrent-settings overwrite risk before execution; both
+were addressed. DreamHost advertises UIDPLUS, IDLE and one special-use Drafts
+folder. This capability observation does not establish an IDLE scheduler design.
+
+The first synthetic provider APPEND completed and its exact copy was verified by
+the ledger. The additional MIME assertion then failed: the fixture repeated the
+same address across To/Cc/Bcc, while shared validation intentionally deduplicates
+recipients across groups. The worker restarted, temporary principal was disabled,
+session revoked and mailbox mirroring returned to disabled. Read-only inspection
+confirmed one completed append with its receipt; no unknown operation was replayed.
+The qualification will resume that exact verified fixture, use normalized recipient
+expectations and distinct reserved test Cc/Bcc on its second draft revision. No SMTP
+send has been performed during this qualification. Replacement/discard acceptance
+is pending; provider draft mirroring is not yet release-enabled.
+
+The exact-fixture resume passed: existing v1 MIME verified without re-appending;
+v2 preserved distinct To/Cc/Bcc fields and byte-exact attachment; replacement
+removed only the tracked old UID after verifying the new copy; app discard
+retired the remaining tracked copy. Exact folder epoch/UID checks confirmed both
+old copies absent. No SMTP sends occurred. Original mailbox settings were restored,
+temporary session/principal/grants removed and durable receipts retained. The
+worker restarted. Global provider draft processing remains disabled pending the
+remaining external-edit/observation acceptance; this is not full W19 completion.
