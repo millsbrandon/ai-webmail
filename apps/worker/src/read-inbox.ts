@@ -85,7 +85,16 @@ export async function readInbox(
 				prior.replyHeaders?.addressesComplete === undefined &&
 				(budget.headers ?? 0) < 100
 			) {
-				headerUpdates.set(uid, envelopeHeaders);
+				headerUpdates.set(uid, {
+					...envelopeHeaders,
+					// Envelopes lack References. Never replace prior MIME evidence
+					// with the partial parent field during address backfill.
+					references:
+						prior.replyHeaders?.references ?? envelopeHeaders.references,
+					...(prior.replyHeaders?.threadEvidence
+						? { threadEvidence: prior.replyHeaders.threadEvidence }
+						: {}),
+				});
 				budget.headers = (budget.headers ?? 0) + 1;
 			}
 			messages.push({ ...prior, flags, size });

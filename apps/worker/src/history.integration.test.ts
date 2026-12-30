@@ -312,3 +312,69 @@ test("legacy reply metadata backfill shares a bounded budget without downloading
 	);
 	assert.equal(second.headerUpdates?.size, 0);
 });
+
+test("legacy address backfill preserves full MIME references and explicit parent evidence", async () => {
+	const evidence = {
+		source: "mime" as const,
+		complete: true,
+		invalid: false,
+		truncated: false,
+		messageId: "Child@x",
+		inReplyTo: "Parent@x",
+		references: ["Root@x", "Older@x"],
+	};
+	const previous = {
+		path: "INBOX",
+		uidValidity: 1,
+		uidNext: 2,
+		messages: [
+			{
+				uid: 1,
+				size: 100,
+				flags: [],
+				messageId: "child@x",
+				contentHash: "a".repeat(64),
+				importReason: "initial_history" as const,
+				replyHeaders: {
+					messageId: "Child@x",
+					from: [],
+					replyTo: [],
+					to: [],
+					cc: [],
+					references: ["Root@x", "Older@x"],
+					threadEvidence: evidence,
+				},
+			},
+		],
+	};
+	const client = {
+		mailboxOpen: async () => ({
+			exists: 1,
+			uidNext: 2,
+			uidValidity: 1n,
+			readOnly: true,
+		}),
+		fetchAll: async () => [
+			{
+				uid: 1,
+				size: 100,
+				flags: new Set(),
+				envelope: {
+					messageId: "<Child@x>",
+					inReplyTo: "<Parent@x>",
+					from: [{ address: "sender@example.test" }],
+				},
+			},
+		],
+		fetchOne: async () => {
+			throw Error("No body download permitted");
+		},
+	} as unknown as ImapFlow;
+	const result = await readInbox(client, previous);
+	assert.deepEqual(result.headerUpdates?.get(1)?.references, [
+		"Root@x",
+		"Older@x",
+	]);
+	assert.deepEqual(result.headerUpdates?.get(1)?.threadEvidence, evidence);
+	assert.equal(result.headerUpdates?.get(1)?.addressesComplete, true);
+});
