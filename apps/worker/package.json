@@ -9,7 +9,7 @@
 		"start": "node dist/main.js",
 		"typecheck": "tsc --project tsconfig.json --noEmit",
 		"test:integration": "NODE_ENV=test node --env-file-if-exists=../../.env --import tsx --test src/transport.integration.test.ts src/history.integration.test.ts src/move-queue.integration.test.ts src/recover-move.integration.test.ts",
-		"test:unit": "node --import tsx --test src/live-poll.unit.test.ts src/move-message.unit.test.ts src/inspect-move.unit.test.ts"
+		"test:unit": "node --import tsx --test src/live-poll.unit.test.ts src/move-message.unit.test.ts src/inspect-move.unit.test.ts src/append-draft.unit.test.ts"
 	},
 	"dependencies": {
 		"@ai-webmail/db": "*",
