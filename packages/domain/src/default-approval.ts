@@ -8,7 +8,7 @@ import {
 	policyApprovalNodes,
 	policyApprovalValues,
 } from "@ai-webmail/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { readCalendarEvidence } from "./calendar-store";
 import {
 	approvalHistoryDigest,
@@ -200,6 +200,12 @@ async function history(
 		.from(policyApprovalNodes)
 		.where(eq(policyApprovalNodes.headId, h.id))
 		.limit(101);
+	return validateHistory(h, nodes);
+}
+function validateHistory(
+	h: typeof policyApprovalHeads.$inferSelect,
+	nodes: Array<typeof policyApprovalNodes.$inferSelect>,
+) {
 	if (nodes.length !== h.declaredCount || nodes.length > 100) return null;
 	const byId = new Map(nodes.map((n) => [n.id, n]));
 	let cursor = byId.get(h.lastFactId);
@@ -757,3 +763,81 @@ export const readConditionalApproval = (
 	box: string,
 	factId: string,
 ) => readApproval(db, a, box, factId, "conditional");
+
+/** Complete bounded metadata for one exact price scope across all conditions. Never loads retained private values. */
+export async function readApprovalScopeHistory(
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	inputScope: unknown,
+) {
+	const scope = parseDecisionScope(inputScope);
+	if (
+		!uuid(box) ||
+		scope?.conditionKind !== "default" ||
+		approvalHistoryDigest(inputScope, { kind: "default" }) === null
+	)
+		return { status: 400 };
+	const { conditionKind: _kind, ...priceScope } = scope;
+	return db.transaction(async (tx) => {
+		await tx.execute(sql`set local statement_timeout='5s'`);
+		if (!(await ownerLock(tx, a, box))) return { status: 404 };
+		const heads = await tx
+			.select()
+			.from(policyApprovalHeads)
+			.where(
+				and(
+					eq(policyApprovalHeads.organizationId, a.organizationId),
+					eq(policyApprovalHeads.mailboxId, box),
+					sql`${policyApprovalHeads.scope} @> ${JSON.stringify(priceScope)}::jsonb`,
+				),
+			)
+			.orderBy(policyApprovalHeads.id)
+			.limit(1001);
+		if (heads.length > 1000) return { status: 409 };
+		const identities = heads.map((h) =>
+			headScope(
+				h,
+				(h.condition as { kind?: string } | null)?.kind === "default"
+					? "default"
+					: "conditional",
+			),
+		);
+		if (identities.some((i) => !i)) return { status: 409 };
+		const stored = heads.length
+			? await tx
+					.select()
+					.from(policyApprovalNodes)
+					.where(
+						and(
+							eq(policyApprovalNodes.organizationId, a.organizationId),
+							eq(policyApprovalNodes.mailboxId, box),
+							inArray(
+								policyApprovalNodes.headId,
+								heads.map((h) => h.id),
+							),
+						),
+					)
+					.limit(1001)
+			: [];
+		if (stored.length > 1000) return { status: 409 };
+		const nodes: Array<
+			typeof policyApprovalNodes.$inferSelect & {
+				condition: NonNullable<ReturnType<typeof parseApprovalCondition>>;
+			}
+		> = [];
+		for (let i = 0; i < heads.length; i++) {
+			const h = heads[i],
+				identity = identities[i];
+			const complete = validateHistory(
+				h,
+				stored.filter((n) => n.headId === h.id),
+			);
+			if (!identity || !complete) return { status: 409 };
+			nodes.push(
+				...complete.map((n) => ({ ...n, condition: identity.condition })),
+			);
+		}
+		return { status: 200, scope, historyComplete: true, nodes };
+	});
+}

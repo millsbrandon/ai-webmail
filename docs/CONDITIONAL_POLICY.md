@@ -2,8 +2,10 @@
 
 W25 disconnected interpretation contract. Its companion
 [recorded conditional approval](CONDITIONAL_APPROVAL.md) now stores reviewed
-conditions; event-aware selection remains unfinished. Default selection remains restricted to explicit
-no-event dates. These helpers do not confer source, approval or send permission.
+conditions; the subsequent [reviewed selection adapter](REVIEWED_SELECTION.md)
+evaluates complete condition histories for disconnected owner inspection. The
+legacy default adapter remains restricted to explicit no-event dates without
+applicable conditional history. These helpers do not confer source, approval or send permission.
 
 `approvalHistoryDigest` separates delegation scope from exact fact-history scope.
 Existing default hashes remain unchanged. Event and override histories include
@@ -87,5 +89,5 @@ condition qualifiers rather than stripping them. Fixed serialization tests
 preserve the existing approve/revoke receipt input format.
 
 The later recorded-approval implementation adds the dedicated condition field
-and calendar binding, with equivalent checks in the shared paths. Event-aware
-selection remains the next implementation.
+and calendar binding, with equivalent checks in the shared paths. Event-aware owner inspection is now implemented by the reviewed selection
+adapter; live drafting and sending remain separately gated.

@@ -82,7 +82,8 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		pass: "unused-synthetic",
 		credential: "synthetic-binding",
 	};
-	const selected = "😀 Fictional policy: admission is $20.";
+	const selected =
+		"😀 Fictional policy scenarios: ordinary admission starts at $15 and later changes to $20. In a separate event scenario, ordinary admission is $15, event admission is $20, and an explicitly approved tonight-only override is $15.";
 	const body = `Private customer reference. ${selected} Private account details.`;
 	const start = Array.from(body).indexOf("😀"),
 		end = start + Array.from(selected).length;

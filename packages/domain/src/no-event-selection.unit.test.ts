@@ -118,3 +118,54 @@ test("explicit no-event evidence must match calendar occurrence evidence", () =>
 		{ status: "review", reason: "event_policy_not_supported" },
 	);
 });
+
+test("legacy no-event planning rechecks a newly applicable null override across cutoff", () => {
+	const defaultNode = {
+		...scope,
+		id: "default",
+		declaredAt: "2026-01-01T00:00:00.000Z",
+		validFrom: "2026-01-01T00:00:00.000Z",
+		validUntil: "2027-01-01T00:00:00.000Z",
+		supersedes: null,
+		condition: { kind: "default" as const },
+	};
+	const m: PolicyPlanInput = {
+		scope,
+		timezone: "UTC",
+		cutoffMinute: 0,
+		at: "2026-06-01T23:59:59.900Z",
+		historyComplete: true,
+		history: [
+			defaultNode,
+			{
+				...defaultNode,
+				id: "override",
+				condition: {
+					kind: "override",
+					tradingDate: "2026-06-02",
+					occurrenceId: null,
+				},
+			},
+		],
+		schedule: {
+			complete: true,
+			venueId: "venue",
+			dates: ["2026-06-01", "2026-06-02"],
+			observedAt: "2026-06-01T12:00:00.000Z",
+			freshUntil: "2026-06-02T12:00:00.000Z",
+			evidenceId: "calendar",
+			events: [],
+		},
+	};
+	const coverage: CalendarCoverage[] = m.schedule.dates.map((tradingDate) => ({
+		tradingDate,
+		state: "no_events",
+		occurrenceIds: [],
+	}));
+	assert.equal(planNoEventDefault(m, coverage).status, "planned");
+	m.at = "2026-06-02T00:00:00.100Z";
+	assert.deepEqual(planNoEventDefault(m, coverage), {
+		status: "review",
+		reason: "event_policy_not_supported",
+	});
+});
