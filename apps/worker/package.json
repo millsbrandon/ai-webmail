@@ -8,7 +8,7 @@
 		"build": "tsc --project tsconfig.json && esbuild src/main.ts --bundle --platform=node --format=esm --external:imapflow --external:nodemailer --external:postal-mime --external:pg --external:drizzle-orm --outfile=dist/main.js",
 		"start": "node dist/main.js",
 		"typecheck": "tsc --project tsconfig.json --noEmit",
-		"test:integration": "NODE_ENV=test node --env-file-if-exists=../../.env --import tsx --test src/followup.integration.test.ts src/send-outbox.integration.test.ts src/transport.integration.test.ts src/history.integration.test.ts src/move-queue.integration.test.ts src/recover-move.integration.test.ts src/draft-ledger.integration.test.ts src/draft-preparation.integration.test.ts src/draft-queue.integration.test.ts src/draft-schedule.integration.test.ts src/draft-observation.integration.test.ts",
+		"test:integration": "NODE_ENV=test node --env-file-if-exists=../../.env --import tsx --test src/reviewed-submission.integration.test.ts src/followup.integration.test.ts src/send-outbox.integration.test.ts src/transport.integration.test.ts src/history.integration.test.ts src/move-queue.integration.test.ts src/recover-move.integration.test.ts src/draft-ledger.integration.test.ts src/draft-preparation.integration.test.ts src/draft-queue.integration.test.ts src/draft-schedule.integration.test.ts src/draft-observation.integration.test.ts",
 		"test:unit": "node --import tsx --test src/live-poll.unit.test.ts src/move-message.unit.test.ts src/inspect-move.unit.test.ts src/append-draft.unit.test.ts src/draft-snapshot.unit.test.ts src/retire-draft.unit.test.ts src/read-thread-headers.unit.test.ts"
 	},
 	"dependencies": {
