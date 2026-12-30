@@ -1805,3 +1805,30 @@ build pass. No web/schema changes; web build/browser tests were not repeated.
 Source/staged secret scans precede publication. Main-loop registration, explicit
 folder mapping, retention scheduling, visible status/recovery controls and owned-
 provider acceptance remain open. Production stays PR49; W19 remains active.
+
+### W19 — Version-aware composer sync status
+
+PR56 `0be19aa74d74cd9369d74405b51e608373464e19` and PR57
+`a766945a51d097c86e360a41891ca642613f820b` passed exact push CI
+`52676430759` and `52676944829`. Continue on `feat/W19-draft-sync-controls`.
+The composer now displays current scoped provider-copy status separately from
+app saving, including a clear sending pause for unresolved sync. A metadata-only
+status operation enforces compose grants and exposes no MIME/provider identities.
+Visible/focus/online polling is bounded, abortable and does not reload body data.
+
+Independent source/screenshot review found stale confirmations surviving another
+device's edit. Save/reload now invalidates prior status, responses are fenced to
+the requested version, and version mismatch preserves local input with an explicit
+reload notice and send pause. Browser regression holds an old status response over
+a new save, then simulates another device's save; no old confirmation or automatic
+input replacement occurs. Final re-review found no remaining blocker for this UI
+increment. Existing branding and compact mobile controls are retained.
+
+Lint/typecheck, 82 unit, 59 integration and both builds pass. The final complete
+Chromium rerun passes 30 tests (one opt-in performance case skipped), including
+280/320/360/375/390/414/430/768/1280 containment, both themes, reduced motion and
+axe checks. Screenshots: `docs/evidence/W19-draft-status/review-320-light.png`
+and `review-320-dark.png`; unrelated regenerated evidence restored. Live public
+health also returned status ok; no deployment occurred. Source/staged secret scans
+precede publication. W19 remains active: folder mapping/registration, scheduling,
+owner recovery and live owned-provider acceptance are still open.

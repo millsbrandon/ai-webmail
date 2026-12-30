@@ -16,11 +16,13 @@ import {
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { draftSyncStatus } from "./draft-sync-status";
 import { validSend } from "./send";
 
 type Operation =
 	| { kind: "drafts" }
 	| { kind: "draft"; id: string }
+	| { kind: "draft_sync"; id: string }
 	| { kind: "save_draft"; id: string; version: number; content: MailDraft }
 	| { kind: "discard_draft" | "send_draft"; id: string; version: number };
 export async function draftOperation(
@@ -69,6 +71,30 @@ export async function draftOperation(
 			return { status: 200, data: { rows } };
 		}
 		const key = and(scope, eq(drafts.id, operation.id));
+		if (operation.kind === "draft_sync") {
+			const [saved] = await tx
+				.select({ version: drafts.version })
+				.from(drafts)
+				.where(and(key, sql`${drafts.content}->>'format'='mail-v1'`));
+			return saved
+				? {
+						status: 200,
+						data: {
+							version: saved.version,
+							sync: await draftSyncStatus(
+								tx,
+								{
+									organizationId: actor.organizationId,
+									mailboxId,
+									draftId: operation.id,
+								},
+								saved.version,
+							),
+						},
+					}
+				: { status: 404, data: {} };
+		}
+
 		const [row] = await tx.select().from(drafts).where(key).for("update");
 		if (operation.kind === "draft")
 			return row && validMailDraft(row.content)

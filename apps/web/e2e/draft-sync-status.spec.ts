@@ -1,0 +1,269 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createDatabase } from "@ai-webmail/db/client";
+import {
+	draftMirrorAttempts as attempts,
+	drafts,
+	draftMirrorHeads as heads,
+	mailboxes,
+	mailboxMemberships,
+	organizationMemberships,
+	organizations,
+	users,
+} from "@ai-webmail/db/schema";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { csrfCookieName, sessionCookieName } from "../lib/auth/csrf";
+import { createSession } from "../lib/auth/sessions";
+import { draftOperation } from "../lib/mailboxes/drafts";
+
+test("draft provider status is scoped, responsive and refreshes without replacing edits", async ({
+	page,
+}) => {
+	test.setTimeout(60000);
+	const { db, pool } = createDatabase(process.env.DATABASE_URL ?? "");
+	const organizationId = randomUUID(),
+		mailboxId = randomUUID(),
+		userId = randomUUID(),
+		draftId = randomUUID(),
+		attemptId = randomUUID();
+	const address = "fixture@example.test",
+		raw = Buffer.from("From: fixture@example.test\r\n\r\nSynthetic\r\n"),
+		contentHash = createHash("sha256").update(raw).digest("hex");
+	try {
+		await db
+			.insert(organizations)
+			.values({ id: organizationId, name: "Draft UI fixture" });
+		await db.insert(users).values({
+			id: userId,
+			userHandle: randomUUID(),
+			email: `${userId}@example.test`,
+			displayName: "Taylor",
+			passwordHash: "unused",
+		});
+		await db
+			.insert(organizationMemberships)
+			.values({ organizationId, userId, role: "member" });
+		await db.insert(mailboxes).values({
+			id: mailboxId,
+			organizationId,
+			address,
+			displayName: "Fixture",
+		});
+		await db
+			.insert(mailboxMemberships)
+			.values({ organizationId, mailboxId, userId, role: "responder" });
+		await db.insert(drafts).values({
+			id: draftId,
+			organizationId,
+			mailboxId,
+			authorId: userId,
+			editorId: userId,
+			content: {
+				format: "mail-v1",
+				recipient: "owned@example.test",
+				subject: "Draft provider check",
+				body: "Keep my draft text",
+				attachments: [],
+			},
+		});
+		await db.insert(heads).values({
+			organizationId,
+			mailboxId,
+			draftId,
+			path: "Drafts",
+			desiredVersion: 1,
+			desiredActorId: userId,
+		});
+		await db.insert(attempts).values({
+			id: attemptId,
+			organizationId,
+			mailboxId,
+			draftId,
+			kind: "append",
+			version: 1,
+			actorId: userId,
+			mailboxAddress: address,
+			path: "Drafts",
+			raw,
+			size: raw.length,
+			contentHash,
+		});
+		await db
+			.update(attempts)
+			.set({
+				state: "submitting",
+				preflight: {
+					path: "Drafts",
+					uidValidity: 8,
+					startUidNext: 10,
+					size: raw.length,
+					contentHash,
+				},
+			})
+			.where(eq(attempts.id, attemptId));
+		await db
+			.update(attempts)
+			.set({ state: "unknown" })
+			.where(eq(attempts.id, attemptId));
+		const session = await createSession(db, userId);
+		await page.context().addCookies(
+			[
+				{
+					name: sessionCookieName,
+					value: session.sessionToken,
+					httpOnly: true,
+				},
+				{ name: csrfCookieName, value: session.csrfToken, httpOnly: false },
+			].map((cookie) => ({
+				...cookie,
+				url: "https://localhost:3100/",
+				secure: true,
+			})),
+		);
+		await page.setViewportSize({ width: 320, height: 820 });
+		await page.goto("/inbox");
+		await page
+			.getByRole("button", { name: "Saved drafts", exact: true })
+			.click();
+		await page.getByRole("button", { name: /Draft provider check —/ }).click();
+		await expect(
+			page.getByText(
+				"Provider copy needs review. Sending is paused; your saved draft is preserved.",
+			),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Send", exact: true }),
+		).toBeDisabled();
+		const evidence = resolve("../../docs/evidence/W19-draft-status");
+		await mkdir(evidence, { recursive: true });
+		for (const theme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1280]) {
+				await page.setViewportSize({ width, height: 820 });
+				expect(
+					await page.evaluate(
+						() => document.documentElement.scrollWidth <= innerWidth,
+					),
+				).toBe(true);
+			}
+			await page.setViewportSize({ width: 320, height: 820 });
+			await page.locator(".draft-sync-status").scrollIntoViewIfNeeded();
+			await page.screenshot({
+				path: resolve(evidence, `review-320-${theme}.png`),
+			});
+			expect(
+				(
+					await new AxeBuilder({ page })
+						.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+						.analyze()
+				).violations,
+			).toEqual([]);
+		}
+		await db
+			.update(attempts)
+			.set({
+				state: "verification_pending",
+				acknowledged: {
+					path: "Drafts",
+					uidValidity: 8,
+					uid: 10,
+					size: raw.length,
+					contentHash,
+				},
+			})
+			.where(eq(attempts.id, attemptId));
+		await db
+			.update(attempts)
+			.set({ state: "completed" })
+			.where(eq(attempts.id, attemptId));
+		await page.getByRole("button", { name: "Refresh sync status" }).click();
+		await expect(
+			page.getByText("Provider copy confirmed for this saved version."),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Send", exact: true }),
+		).toBeEnabled();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Keep my draft text",
+		);
+
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let held = false;
+		await page.route("**/api/inbox", async (route) => {
+			if (
+				route.request().method() === "POST" &&
+				route.request().postDataJSON()?.kind === "draft_sync" &&
+				!held
+			) {
+				held = true;
+				await gate;
+				await route
+					.fulfill({
+						json: { version: 1, sync: { state: "synced", blockSend: false } },
+					})
+					.catch(() => {});
+			} else await route.continue();
+		});
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect.poll(() => held).toBe(true);
+		await page
+			.getByLabel("Message", { exact: true })
+			.fill("My new edit stays here");
+		await expect(page.getByText(/Saved · v2/)).toBeVisible();
+		await expect(
+			page.getByText("Provider copy confirmed for this saved version."),
+		).toHaveCount(0);
+		release();
+
+		await expect(
+			page.getByText("Provider copy is waiting to sync."),
+		).toBeVisible();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"My new edit stays here",
+		);
+		const changed = await draftOperation(
+			db,
+			{ organizationId, userId },
+			mailboxId,
+			{
+				kind: "save_draft",
+				id: draftId,
+				version: 2,
+				content: {
+					format: "mail-v1",
+					recipient: "owned@example.test",
+					subject: "Draft provider check",
+					body: "Other device saved this text",
+					attachments: [],
+				},
+			},
+		);
+		expect(changed.status).toBe(200);
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(
+			page.getByText(
+				"Another editor changed this draft. Your edits are still here. Reload the saved version before sending.",
+			),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Send", exact: true }),
+		).toBeDisabled();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"My new edit stays here",
+		);
+		await page.getByRole("button", { name: "Reload saved version" }).click();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Other device saved this text",
+		);
+	} finally {
+		await db.delete(organizations).where(eq(organizations.id, organizationId));
+		await db.delete(users).where(eq(users.id, userId));
+		await pool.end();
+	}
+});

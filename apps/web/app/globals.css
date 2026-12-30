@@ -2567,3 +2567,23 @@ input:focus-visible {
 	padding-inline-start: 0.75rem;
 	overflow-wrap: anywhere;
 }
+
+.draft-sync-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+}
+.draft-sync-message {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: 0.8125rem;
+	flex: 1 1 16rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.draft-sync-refresh {
+	max-width: 100%;
+	white-space: normal;
+}

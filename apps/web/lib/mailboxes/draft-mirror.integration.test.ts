@@ -137,6 +137,29 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 		]);
 		const id = await seed(),
 			first = await append(id);
+
+		assert.deepEqual(
+			await draftOperation(db, actor, mailboxId, { kind: "draft_sync", id }),
+			{
+				status: 200,
+				data: { version: 1, sync: { state: "waiting", blockSend: false } },
+			},
+		);
+		for (const userId of [viewer, owner])
+			assert.equal(
+				(
+					await draftOperation(db, { organizationId, userId }, mailboxId, {
+						kind: "draft_sync",
+						id,
+					})
+				).status,
+				404,
+			);
+		assert.equal(
+			(await draftOperation(db, actor, otherBox, { kind: "draft_sync", id }))
+				.status,
+			404,
+		);
 		for (const userId of [viewer, owner])
 			assert.equal(
 				(
@@ -189,6 +212,12 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 			).status,
 			409,
 		);
+
+		assert.deepEqual(
+			(await draftOperation(db, actor, mailboxId, { kind: "draft_sync", id }))
+				.data,
+			{ version: 2, sync: { state: "syncing", blockSend: true } },
+		);
 		await db
 			.update(attempts)
 			.set({ state: "unknown" })
@@ -207,6 +236,11 @@ test("shared draft saves, sends and discards atomically preserve provider eviden
 		assert.equal((await attempt(second)).version, 2);
 		assert.equal((await attempt(second)).actorId, teammate);
 		assert.equal((await attempt(second)).state, "unknown");
+		assert.deepEqual(
+			(await draftOperation(db, actor, mailboxId, { kind: "draft_sync", id }))
+				.data,
+			{ version: 3, sync: { state: "review", blockSend: true } },
+		);
 		assert.equal(
 			(
 				await draftOperation(db, actor, mailboxId, {

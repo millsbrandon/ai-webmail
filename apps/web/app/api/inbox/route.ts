@@ -234,6 +234,7 @@ async function handle(request: NextRequest) {
 		}
 		if (
 			kind === "drafts" ||
+			kind === "draft_sync" ||
 			kind === "draft" ||
 			kind === "save_draft" ||
 			kind === "discard_draft" ||
@@ -244,6 +245,7 @@ async function handle(request: NextRequest) {
 			if (
 				kind !== "drafts" &&
 				kind !== "draft" &&
+				kind !== "draft_sync" &&
 				(typeof version !== "number" ||
 					!Number.isSafeInteger(version) ||
 					version < 0 ||
@@ -254,7 +256,7 @@ async function handle(request: NextRequest) {
 			const operation =
 				kind === "drafts"
 					? ({ kind } as const)
-					: kind === "draft"
+					: kind === "draft" || kind === "draft_sync"
 						? ({ kind, id: id as string } as const)
 						: kind === "save_draft"
 							? ({
