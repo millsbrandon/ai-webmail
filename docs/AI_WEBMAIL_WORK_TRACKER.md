@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 mailbox labels is the sole active implementation task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 mailbox labels and folder moves is the sole active implementation task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -1394,3 +1394,47 @@ COPY/Deleted/EXPUNGE fallback, which this app must not invoke unintentionally.
 Require tested UID mapping before transferring local labels/read state/activity.
 Use synthetic transport fixtures first; owned mailbox capability discovery may
 be read-only. No customer mail, automatic moves or permanent expunge are in scope.
+
+### W18 — Disabled folder-move backend checkpoint
+
+Continue on `feat/W18-folder-moves`. Read-only discovery on the owned test
+mailbox confirms native MOVE and UIDPLUS, with five selectable folders; it did
+not fetch mail bodies or mutate provider data, and its remote script was removed.
+The adapter refuses fallback COPY/STORE/EXPUNGE, validates source UIDVALIDITY/UID
+and destination identity, and returns unknown after an uncertain submission.
+
+Durable intents require the existing explicit mailbox delete capability, even
+for a folder move. Cancellation succeeds only before submission. Final worker
+checks revalidate current grants, mailbox binding, source identity and destination
+UIDVALIDITY. It shares the poll advisory lock. Mapped results are first persisted
+in `reconcile`; local reconciliation retains the message UUID and metadata.
+A local failure preserves the exact mapping and retries only local work, never
+MOVE. One reconciliation attempt plus one queued intent per cycle prevents an
+unresolved conflict from starving other requests.
+
+Independent review found and verified fixes for two activation blockers: sync
+could prune an uncertain source and its metadata, and a local rollback could lose
+a confirmed destination mapping. Unresolved source rows and folders now survive
+normal removal, folder disappearance and UIDVALIDITY reset; prior inventory
+excludes retained rows from an older UIDVALIDITY. Unknown identities are never
+matched by subject or guessed. A failed local identity collision preserves data
+for review. Worker crash recovery never resubmits a submitting intent.
+
+Synthetic tests cover exact move mapping, missing capabilities, stale/missing
+sources, cancelled/revoked grants, response loss, worker interruption, local
+transaction failure with retained mapping, subsequent source/destination polls,
+folder disappearance/UID resets and queue fairness. No live MOVE was performed.
+All 22 migrations pass in a fresh isolated database. This backend remains behind
+`MAIL_MOVES_ENABLED`, unset by default, and has no public API/UI wiring yet.
+Independent source re-review finds no remaining backend blocker for that disabled
+checkpoint. Unresolved-copy status UI and explicit operator reconciliation are
+required before activation; W18 is not complete.
+
+Rollback: keep schema migrations 0020–0021. Once move processing is enabled,
+retain the compatible poll worker while unresolved intents exist; an older worker
+would prune protected source copies. Do not discard intent/mapping evidence or
+repeat uncertain provider operations. The deployed app remains the label release.
+
+Checkpoint validation: 62 unit, 51 integration and 26 Chromium tests pass
+(dedicated performance test skipped), plus lint/typecheck and fresh migrations.
+Web/worker release builds and dependency/secret checks precede publication.

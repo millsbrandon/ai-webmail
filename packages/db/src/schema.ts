@@ -333,6 +333,8 @@ export const auditEvents = app.table(
 				| "label.renamed"
 				| "label.deleted"
 				| "message.labels_changed"
+				| "message.move_requested"
+				| "message.moved"
 			>()
 			.notNull(),
 		targetId: text("target_id").notNull(),
@@ -349,7 +351,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -765,5 +767,63 @@ export const labelOperations = app.table(
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
 		}).onDelete("cascade"),
+	],
+);
+
+export const mailMoves = app.table(
+	"mail_moves",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id").notNull(),
+		messageId: uuid("message_id").notNull(),
+		source: text("source").notNull(),
+		destination: text("destination").notNull(),
+		uid: bigint("uid", { mode: "number" }).notNull(),
+		uidValidity: bigint("uid_validity", { mode: "number" }).notNull(),
+		state: text("state")
+			.$type<
+				| "queued"
+				| "submitting"
+				| "reconcile"
+				| "moved"
+				| "failed"
+				| "unknown"
+				| "cancelled"
+			>()
+			.notNull()
+			.default("queued"),
+		reason: text("reason"),
+		destinationUid: bigint("destination_uid", { mode: "number" }),
+		destinationUidValidity: bigint("destination_uid_validity", {
+			mode: "number",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		index("mail_moves_queue").on(
+			t.organizationId,
+			t.mailboxId,
+			t.state,
+			t.createdAt,
+		),
+		check(
+			"mail_moves_state",
+			sql`${t.state} in ('queued','submitting','reconcile','moved','failed','unknown','cancelled')`,
+		),
+		check(
+			"mail_moves_identity",
+			sql`${t.uid} between 1 and 4294967295 AND ${t.uidValidity} between 1 and 4294967295 AND ${t.source}<>${t.destination}`,
+		),
 	],
 );
