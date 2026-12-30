@@ -60,7 +60,12 @@ export type LearningState = {
 			payloadDigest: string;
 			contextId: string;
 			contextRevision: number;
-			origin: "human" | "ai_assisted" | "autonomous" | "provider_inbound";
+			origin:
+				| "human"
+				| "ai_assisted"
+				| "manual_reviewed"
+				| "autonomous"
+				| "provider_inbound";
 			privacy: "potential_shared_policy" | "customer_specific" | "sensitive";
 			reviewId: string | null;
 			acceptanceId: string | null;
@@ -349,7 +354,7 @@ export function evaluateLearningEvent(
 		return excluded("learning_not_granted");
 	if (source.privacy !== "potential_shared_policy")
 		return evidence("private_context");
-	if (!["human", "ai_assisted"].includes(source.origin))
+	if (!["human", "ai_assisted", "manual_reviewed"].includes(source.origin))
 		return excluded("autonomous");
 	if (address(event.payload.sender) !== address(state.mailbox.address))
 		return excluded("source_mismatch");
