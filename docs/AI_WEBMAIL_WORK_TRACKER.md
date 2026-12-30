@@ -1617,3 +1617,30 @@ with bounded tracked-copy protocol operations and synthetic tests, then durable
 version snapshots, conflict/recovery state, user-visible status and owned-mailbox
 qualification. PostgreSQL remains the draft authority. Never remove unknown
 provider drafts or replay an uncertain APPEND. No AI or notification gate changes.
+
+### W19 — Append-only provider draft protocol checkpoint
+
+Continue on `feat/W19-draft-provider-protocol`. The new disconnected adapter
+checks the exact selectable Drafts path, UIDPLUS, folder epoch/UIDNEXT and any
+tracked original's bytes, size and Draft/not-Deleted flags before one APPEND.
+It clones MIME and original identity before asynchronous work, requires a durable
+preflight callback, and checkpoints a valid APPENDUID before verifying the new
+copy. Unknown responses are not replayed. Verification failure retains the exact
+acknowledged identity as pending; neither pending nor unknown allows retirement.
+Each copy is capped at 40 MiB, with at most two bounded raw fetches. No SMTP,
+STORE, COPY, DELETE or EXPUNGE seam is exposed, and old copies remain untouched.
+
+Independent review identified loss of acknowledged mapping on verification
+failure; that is fixed with a required checkpoint callback and pending result.
+Re-review found no remaining blocker for this disconnected increment. Tests cover
+lost acceptance responses, changed/absent originals, invalid mappings, missing
+Draft flags, callback failure, mutable provider cursors, caller byte/identity
+mutation, invalid paths/identities and size limits. Lint, typecheck, 73 unit and
+54 integration tests and worker build pass. Duplicate cloud-synced generated
+Next type files were quarantined before the final successful typecheck. Web/UI
+code is unchanged; browser tests and web build were not rerun for this adapter.
+
+`docs/DRAFT_PROVIDER_SYNC.md` records the protocol and remaining durable queue,
+MIME, conflict/recovery, targeted retirement, UI and owned-mailbox acceptance.
+No schema or live-worker wiring is included; production remains PR49. W19 stays
+in progress. Source and staged secret scans precede publication.

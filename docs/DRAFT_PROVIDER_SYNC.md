@@ -1,0 +1,58 @@
+# Provider Drafts mirroring
+
+W19 is in progress. PostgreSQL remains the shared draft/version authority. The
+live app currently saves drafts in PostgreSQL; provider Drafts mirroring is not
+yet enabled. This document separates implemented protocol behavior from the
+remaining integration and acceptance work.
+
+## Implemented append-only protocol seam
+
+`apps/worker/src/append-draft.ts` is disconnected from the worker and HTTP routes.
+It accepts a reviewed immutable MIME snapshot and an explicitly selected folder.
+It requires UIDPLUS, an exact selectable folder, valid folder epoch/UIDNEXT,
+and at most 40 MiB per new or previously tracked copy. Preflight and verification
+fetch at most one bounded original and one bounded new message. A tracked
+original must retain its exact folder/epoch/UID, size, raw-byte hash, Draft flag,
+and lack the Deleted flag. A missing or changed original stops the operation.
+
+The caller must hold the existing mailbox sync lock. Its pre-append callback
+must durably record the exact draft revision and preflight identity as submitting,
+with current compose rights and mailbox binding rechecked. One APPEND follows.
+A valid APPENDUID is checkpointed immediately through a second callback before
+reading the new copy. A failed checkpoint or verification returns that exact
+identity as verification pending. A lost or invalid APPEND response is unknown.
+Neither state permits automatically repeating APPEND or retiring an old copy.
+
+The seam exposes no SMTP, deletion, STORE, COPY or EXPUNGE method. It never
+retires old copies. Raw bytes and prior identity are copied before asynchronous
+preflight; mutable provider UIDNEXT is captured before APPEND. Confirmed output
+means the new exact copy was read back with matching bytes and Draft status at
+that instant, not that another mail client cannot change it afterward.
+
+The pinned ImapFlow implementation and its [API reference](https://imapflow.com/docs/api/imapflow-client/#appendpath-content-flags-idate)
+were reviewed. APPEND may return UIDPLUS identity or fail without usable mapping.
+The library's deletion path can fall back to mailbox-wide EXPUNGE without
+UIDPLUS; no such path is exposed by this adapter.
+
+## Remaining integration and acceptance
+
+- Durable revision snapshots and operation states must survive send/discard,
+  edits during sync, restarts, lost responses, and revoked permissions. Persist
+  identity separately from transient draft rows so deletion cannot erase it.
+- Select and persist the authorized provider Drafts mapping; do not create a
+  folder or assume its name. Debounce/coalesce unsubmitted versions while keeping
+  the submitted snapshot immutable. Empty polls must make no AI calls.
+- Compose bounded MIME with attachment and To/Cc/Bcc fidelity. Keep Bcc in the
+  private provider draft while preserving existing outbound Bcc privacy.
+- Reconcile unknown/pending attempts by bounded read-only evidence. Do not turn
+  absence from an incomplete scan into permission to append again.
+- Retire only exact app-tracked old copies after verified replacement. Require
+  supported targeted operations, current rights and original-byte identity;
+  never delete untracked drafts or expunge unrelated Deleted mail. Partial
+  replacement/cleanup must remain visible and recoverable.
+- Surface provider conflicts and manual resolution without overwriting either
+  the app draft or an externally edited copy. Sending remains an explicit review
+  of the exact current version, with the existing send idempotency intact.
+- Add database, protocol, browser/accessibility and independent review evidence,
+  then explicitly gated activation and owned-fixture interoperability checks.
+  No provider writes are enabled by this preparatory checkpoint.
