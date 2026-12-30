@@ -48,6 +48,8 @@ export default defineConfig({
 		ignoreHTTPSErrors: process.env.WEBMAIL_PERFORMANCE === "1",
 		env: {
 			APP_ORIGIN: "http://localhost:3100",
+			// Synthetic database only; no mail worker or provider runs in browser tests.
+			MAIL_MOVES_ENABLED: "true",
 			DATABASE_URL: testDatabaseUrl.toString(),
 		},
 		reuseExistingServer:

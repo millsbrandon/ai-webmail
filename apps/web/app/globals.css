@@ -2523,3 +2523,47 @@ input:focus-visible {
 	background: var(--surface);
 	font-size: 16px;
 }
+
+.message-moves {
+	margin-block: 0.75rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.message-move-editor {
+	display: grid;
+	gap: 0.75rem;
+	min-width: 0;
+}
+.stored-inbox .message-move-editor label {
+	display: grid;
+	gap: 0.25rem;
+	min-width: 0;
+}
+.stored-inbox .mail-reader .message-move-editor select {
+	flex: 0 0 auto;
+	height: 44px;
+	color: var(--text);
+	background: var(--surface);
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+}
+.message-move-history {
+	padding-inline-start: 1.25rem;
+}
+.stored-inbox .message-move-history li {
+	margin-block: 0.75rem;
+}
+.stored-inbox .message-move-history span {
+	display: block;
+}
+.mail-move-summary {
+	display: block;
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+.mail-move-notice {
+	border-inline-start: 3px solid currentColor;
+	padding-inline-start: 0.75rem;
+	overflow-wrap: anywhere;
+}

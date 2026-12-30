@@ -12,7 +12,7 @@ import {
 import { and, desc, eq, sql } from "drizzle-orm";
 
 type Operation =
-	| { kind: "moves" }
+	| { kind: "moves"; messageId?: string }
 	| { kind: "queue_move"; id: string; messageId: string; destination: string }
 	| { kind: "cancel_move"; id: string };
 export function moveOperation(
@@ -34,7 +34,6 @@ export function moveOperation(
 		const scope = and(
 			eq(mailMoves.organizationId, actor.organizationId),
 			eq(mailMoves.mailboxId, mailboxId),
-			eq(mailMoves.actorId, actor.userId),
 		);
 		if (operation.kind === "moves")
 			return {
@@ -50,9 +49,17 @@ export function moveOperation(
 							state: mailMoves.state,
 							reason: mailMoves.reason,
 							createdAt: mailMoves.createdAt,
+							canCancel: sql<boolean>`${mailMoves.actorId}=${actor.userId} and ${mailMoves.state}='queued'`,
 						})
 						.from(mailMoves)
-						.where(scope)
+						.where(
+							and(
+								scope,
+								operation.messageId
+									? eq(mailMoves.messageId, operation.messageId)
+									: undefined,
+							),
+						)
 						.orderBy(desc(mailMoves.createdAt), desc(mailMoves.id))
 						.limit(50),
 				},
