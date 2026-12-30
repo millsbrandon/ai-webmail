@@ -152,6 +152,10 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await mkdir(evidence, { recursive: true });
 		for (const theme of ["light", "dark"] as const) {
 			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			await expect(page.locator(".live-composer")).toHaveCSS(
+				"background-color",
+				theme === "dark" ? "rgb(17, 28, 46)" : "rgb(255, 255, 255)",
+			);
 			for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1280]) {
 				await page.setViewportSize({ width, height: 820 });
 				expect(
@@ -244,6 +248,10 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByText(/Last provider check:/)).toBeVisible();
 		for (const theme of ["light", "dark"] as const) {
 			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			await expect(page.locator(".live-composer")).toHaveCSS(
+				"background-color",
+				theme === "dark" ? "rgb(17, 28, 46)" : "rgb(255, 255, 255)",
+			);
 			await page.setViewportSize({ width: 320, height: 820 });
 			expect(
 				await page.evaluate(
@@ -298,12 +306,31 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"My new edit stays here",
 		);
+		await db
+			.update(drafts)
+			.set({ leaseExpiresAt: new Date(0) })
+			.where(eq(drafts.id, draftId));
+		const externalToken = randomUUID();
+		expect(
+			(
+				await draftOperation(db, { organizationId, userId }, mailboxId, {
+					kind: "acquire_draft",
+					leaseRevision: (
+						await db.select().from(drafts).where(eq(drafts.id, draftId))
+					)[0].leaseRevision,
+					id: draftId,
+					version: 2,
+					leaseToken: externalToken,
+				})
+			).status,
+		).toBe(200);
 		const changed = await draftOperation(
 			db,
 			{ organizationId, userId },
 			mailboxId,
 			{
 				kind: "save_draft",
+				leaseToken: externalToken,
 				id: draftId,
 				version: 2,
 				content: {
@@ -316,10 +343,20 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 			},
 		);
 		expect(changed.status).toBe(200);
+		expect(
+			(
+				await draftOperation(db, { organizationId, userId }, mailboxId, {
+					kind: "release_draft",
+					id: draftId,
+					version: 3,
+					leaseToken: externalToken,
+				})
+			).status,
+		).toBe(200);
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 		await expect(
 			page.getByText(
-				"Another editor changed this draft. Your edits are still here. Reload the saved version before sending.",
+				"Another editor changed this draft. Your edits are still here. Compare the saved version before sending.",
 			),
 		).toBeVisible();
 		await expect(
@@ -328,7 +365,10 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"My new edit stays here",
 		);
-		await page.getByRole("button", { name: "Reload saved version" }).click();
+		await page.getByRole("button", { name: "Compare saved version" }).click();
+		await page
+			.getByRole("button", { name: "Use saved version", exact: true })
+			.click();
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Other device saved this text",
 		);
@@ -370,6 +410,10 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 			.update(attempts)
 			.set({ state: "unknown" })
 			.where(eq(attempts.id, recoveryAttempt));
+		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(
+			page.getByRole("button", { name: "Saved drafts", exact: true }),
+		).toBeEnabled();
 		await page.goto("/settings/owner");
 		const recovery = page.locator("section").filter({
 			has: page.getByRole("heading", {

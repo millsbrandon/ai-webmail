@@ -253,6 +253,20 @@
 			"when": 1798606314594,
 			"tag": "0035_loose_shooting_star",
 			"breakpoints": true
+		},
+		{
+			"idx": 36,
+			"version": "7",
+			"when": 1798607814572,
+			"tag": "0036_lowly_gorilla_man",
+			"breakpoints": true
+		},
+		{
+			"idx": 37,
+			"version": "7",
+			"when": 1798608367216,
+			"tag": "0037_tan_namorita",
+			"breakpoints": true
 		}
 	]
 }

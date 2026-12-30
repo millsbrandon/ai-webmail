@@ -1,0 +1,5 @@
+ALTER TABLE "app"."drafts" ADD COLUMN "lease_actor_id" uuid;--> statement-breakpoint
+ALTER TABLE "app"."drafts" ADD COLUMN "lease_token_hash" text;--> statement-breakpoint
+ALTER TABLE "app"."drafts" ADD COLUMN "lease_expires_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "app"."drafts" ADD CONSTRAINT "drafts_lease_actor_id_users_id_fk" FOREIGN KEY ("lease_actor_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."drafts" ADD CONSTRAINT "drafts_complete_lease" CHECK (("app"."drafts"."lease_actor_id" IS NULL AND "app"."drafts"."lease_token_hash" IS NULL AND "app"."drafts"."lease_expires_at" IS NULL) OR ("app"."drafts"."lease_actor_id" IS NOT NULL AND "app"."drafts"."lease_token_hash" IS NOT NULL AND "app"."drafts"."lease_token_hash" ~ '^[a-f0-9]{64}$' AND "app"."drafts"."lease_expires_at" IS NOT NULL));

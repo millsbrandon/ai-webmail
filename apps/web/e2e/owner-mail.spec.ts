@@ -11,7 +11,6 @@ import {
 	outbox,
 	users,
 } from "@ai-webmail/db/schema";
-import { validMailDraft } from "@ai-webmail/domain/mail-draft";
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { csrfCookieName, sessionCookieName } from "../lib/auth/csrf";
@@ -21,6 +20,7 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 	page,
 	request,
 }) => {
+	test.setTimeout(90000);
 	const url = new URL(process.env.DATABASE_URL ?? "");
 	url.pathname = "/webmail_test";
 	const { db, pool } = createDatabase(url.href);
@@ -133,6 +133,38 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			buffer: Buffer.from("hello"),
 		});
 		await expect(page.getByText("upload.txt (5 bytes)")).toBeVisible();
+		await expect
+			.poll(async () => {
+				const [row] = await db
+					.select()
+					.from(drafts)
+					.where(eq(drafts.mailboxId, mailboxId));
+				return row?.content;
+			})
+			.toMatchObject({
+				body: "Synthetic body",
+				attachments: [{ name: "upload.txt" }],
+			});
+		// Pause browser timers before changing the text: only blur can persist it,
+		// rather than the 750ms debounce completing while this assertion waits.
+		const pausedAt = (await page.evaluate(() => Date.now())) + 1000;
+		await page.clock.pauseAt(pausedAt);
+		await page
+			.getByLabel("Message", { exact: true })
+			.fill("Saved immediately on blur");
+		await page.getByLabel("Subject", { exact: true }).focus();
+		await expect
+			.poll(async () => {
+				const [row] = await db
+					.select()
+					.from(drafts)
+					.where(eq(drafts.mailboxId, mailboxId));
+				return row?.content;
+			})
+			.toMatchObject({ body: "Saved immediately on blur" });
+		expect(await page.evaluate(() => Date.now())).toBe(pausedAt);
+		await page.clock.resume();
+
 		await expect(page.getByText(/Saved · v/)).toBeVisible();
 		await page.getByRole("button", { name: "Close composer" }).click();
 		await page.reload();
@@ -143,7 +175,7 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			.getByRole("button", { name: /Browser send fixture — recipient/ })
 			.click();
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
-			"Synthetic body",
+			"Saved immediately on blur",
 		);
 		await expect(
 			page.getByText("upload.txt (5 bytes)", { exact: false }),
@@ -195,46 +227,7 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Save and close snapshot",
 		);
-		const collaborator = await page.context().newPage();
-		await collaborator.goto("/inbox");
-		await collaborator
-			.getByRole("button", { name: "Saved drafts", exact: true })
-			.click();
-		await collaborator
-			.getByRole("button", { name: /Browser send fixture — recipient/ })
-			.click();
-		await collaborator
-			.getByLabel("Message", { exact: true })
-			.fill("Collaborator version");
-		await expect(collaborator.getByText(/Saved · v/)).toBeVisible();
-		await collaborator.getByRole("button", { name: "Close composer" }).click();
-		// Closing waits for persistence. Do not race this save against the stale editor.
-		await expect(
-			collaborator.getByRole("button", { name: "Saved drafts", exact: true }),
-		).toBeEnabled();
-		await expect
-			.poll(async () => {
-				const [saved] = await db
-					.select()
-					.from(drafts)
-					.where(eq(drafts.mailboxId, mailboxId));
-				return validMailDraft(saved?.content) ? saved.content.body : null;
-			})
-			.toBe("Collaborator version");
-		await page.getByLabel("Message", { exact: true }).fill("Stale local edit");
-		await expect(
-			page.getByText(
-				/(?:Conflict: another editor|Another editor) changed this draft/,
-			),
-		).toBeVisible();
-		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
-			"Stale local edit",
-		);
-		await page.getByRole("button", { name: "Reload saved version" }).click();
-		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
-			"Collaborator version",
-		);
-		await collaborator.close();
+		// Competing editors and preserved local edits are exercised in draft-collaboration.spec.ts.
 		for (const status of [400, 409]) {
 			await page.route("**/api/inbox", async (route) => {
 				if (
@@ -260,14 +253,36 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			await page.unroute("**/api/inbox");
 			if (status === 409) {
 				await page
-					.getByRole("button", { name: "Reload saved version" })
+					.getByRole("button", { name: "Compare saved version" })
+					.click();
+				await page
+					.getByRole("button", { name: "Use saved version", exact: true })
 					.click();
 				await expect(page.getByText(/Saved · v/)).toBeVisible();
 			}
 		}
 
-		await page.getByRole("button", { name: "Send", exact: true }).click();
+		// Safari-style pointer activation can blur with no relatedTarget. Intent is
+		// captured before blur, so one click must still save the reviewed text/send.
+		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+		await page
+			.getByLabel("Message", { exact: true })
+			.fill("Reviewed null-target blur send");
+		const sendButton = page.getByRole("button", { name: "Send", exact: true });
+		await sendButton.dispatchEvent("pointerdown", {
+			pointerType: "mouse",
+			button: 0,
+		});
+		await page
+			.getByLabel("Message", { exact: true })
+			.evaluate((input) => (input as HTMLTextAreaElement).blur());
+		await sendButton.dispatchEvent("click");
 		await expect(page.getByText("Queued for delivery")).toBeVisible();
+		await page.evaluate(() =>
+			window.dispatchEvent(new PointerEvent("pointerup")),
+		);
+		await page.clock.resume();
+
 		await page.getByRole("button", { name: "Close composer" }).click();
 		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
 		await expect(
@@ -281,6 +296,7 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			.where(eq(outbox.mailboxId, mailboxId));
 		expect(sent.attachments[0]?.data).toBe("aGVsbG8=");
 		expect(sent.state).toBe("cancelled");
+		expect(sent.body).toBe("Reviewed null-target blur send");
 		await page.getByRole("button", { name: "Back to inbox" }).click();
 		await page.getByRole("button", { name: "Compose", exact: true }).click();
 		let finishDiscard = () => {},

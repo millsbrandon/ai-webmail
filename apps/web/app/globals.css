@@ -2252,6 +2252,8 @@ input:focus-visible {
 	gap: 8px;
 }
 .live-composer fieldset li {
+	min-width: 0;
+	overflow-wrap: anywhere;
 	padding: 8px;
 	border-radius: 10px;
 	background: var(--surface-muted);
@@ -2586,4 +2588,55 @@ input:focus-visible {
 .draft-sync-refresh {
 	max-width: 100%;
 	white-space: normal;
+}
+
+.draft-comparison {
+	width: min(58rem, calc(100vw - 2rem));
+	max-width: calc(100vw - 2rem);
+	max-height: calc(100dvh - 2rem);
+	overflow: auto;
+	padding: 1rem;
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--border-decorative);
+	border-radius: 0.75rem;
+	overflow-wrap: anywhere;
+}
+.draft-comparison::backdrop {
+	background: rgb(0 0 0 / 55%);
+}
+.draft-comparison-columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+}
+.draft-comparison-columns section {
+	min-width: 0;
+}
+.draft-comparison dd {
+	margin: 0 0 1rem;
+	white-space: pre-wrap;
+}
+.draft-comparison dt {
+	font-weight: 600;
+}
+.stored-inbox .draft-comparison li {
+	overflow-wrap: anywhere;
+}
+.stored-inbox .draft-comparison button {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	min-height: 44px;
+}
+@media (max-width: 600px) {
+	.draft-comparison-columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.stored-inbox .live-composer fieldset li button {
+	min-width: 0;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }

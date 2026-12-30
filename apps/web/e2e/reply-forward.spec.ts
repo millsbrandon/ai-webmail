@@ -201,6 +201,9 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 			).violations,
 		).toEqual([]);
 		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(
+			page.getByRole("button", { name: "Close composer" }),
+		).toHaveCount(0);
 		if (await page.getByRole("button", { name: "Back to inbox" }).isVisible())
 			await page.getByRole("button", { name: "Back to inbox" }).click();
 		await page
@@ -233,6 +236,9 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 		expect(queued.cc).toBe("copy@example.test");
 		expect(queued.bcc).toBe("hidden@example.test");
 		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(
+			page.getByRole("button", { name: "Close composer" }),
+		).toHaveCount(0);
 		if (await page.getByRole("button", { name: "Back to inbox" }).isVisible())
 			await page.getByRole("button", { name: "Back to inbox" }).click();
 		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
