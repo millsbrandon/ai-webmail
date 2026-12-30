@@ -4,8 +4,9 @@ import {
 	mailboxes,
 	mailFolders,
 	mailMessages,
+	mailMoves,
 } from "@ai-webmail/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
 	type FolderInventory,
 	type ImportReason,
@@ -83,7 +84,9 @@ export async function importInbox(
 					replyHeaders: mailMessages.replyHeaders,
 				})
 				.from(mailMessages)
-				.where(messageKey)
+				.where(
+					and(messageKey, eq(mailMessages.uidValidity, folder.uidValidity)),
+				)
 				.limit(10001);
 			if (rows.length > 10000) throw new Error("Inventory limit exceeded");
 			const previous: StoredImportFolder = {
@@ -115,6 +118,7 @@ export async function importInbox(
 	);
 	const next = plan.snapshot.folders[0];
 	const metadata = new Map(next.messages.map((m) => [m.uid, m]));
+	let removed = 0;
 	await db.transaction(async (tx) => {
 		const [bound] = await tx
 			.select({ id: mailboxes.id })
@@ -136,16 +140,20 @@ export async function importInbox(
 		};
 		if (current) await tx.update(mailFolders).set(cursor).where(folderKey);
 		else await tx.insert(mailFolders).values({ ...scope, path, ...cursor });
-		for (const ref of plan.removed)
-			await tx
+		for (const ref of plan.removed) {
+			const deleted = await tx
 				.delete(mailMessages)
 				.where(
 					and(
 						messageKey,
 						eq(mailMessages.uidValidity, ref.uidValidity),
 						eq(mailMessages.uid, ref.uid),
+						sql`not exists (select 1 from ${mailMoves} where ${mailMoves.organizationId}=${scope.organizationId} and ${mailMoves.mailboxId}=${scope.mailboxId} and ${mailMoves.messageId}=${mailMessages.id} and ${mailMoves.state} in ('submitting','unknown','reconcile'))`,
 					),
-				);
+				)
+				.returning({ id: mailMessages.id });
+			removed += deleted.length;
+		}
 		for (const ref of plan.updated) {
 			const m = metadata.get(ref.uid);
 			if (!m) throw new Error("Missing update");
@@ -205,7 +213,7 @@ export async function importInbox(
 	return {
 		inserted: plan.inserted.length,
 		updated: plan.updated.length,
-		removed: plan.removed.length,
+		removed,
 		revision: revision + 1,
 	};
 }

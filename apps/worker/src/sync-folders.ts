@@ -1,8 +1,8 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
-import { mailboxes, mailFolders } from "@ai-webmail/db/schema";
+import { mailboxes, mailFolders, mailMoves } from "@ai-webmail/db/schema";
 import { importInbox } from "@ai-webmail/domain/inbox-import";
 import type { MailboxScope } from "@ai-webmail/domain/mail-reconciliation";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { ImapFlow } from "imapflow";
 import { readInbox } from "./read-inbox";
 
@@ -63,6 +63,7 @@ export async function syncFolders(
 					eq(mailFolders.organizationId, scope.organizationId),
 					eq(mailFolders.mailboxId, scope.mailboxId),
 					notInArray(mailFolders.path, paths),
+					sql`not exists (select 1 from ${mailMoves} where ${mailMoves.organizationId}=${scope.organizationId} and ${mailMoves.mailboxId}=${scope.mailboxId} and ${mailMoves.source}=${mailFolders.path} and ${mailMoves.state} in ('submitting','unknown','reconcile'))`,
 				),
 			);
 	});

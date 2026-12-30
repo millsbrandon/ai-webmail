@@ -4,6 +4,7 @@ import { runSyntheticPollCycle } from "@ai-webmail/domain/poll-queue";
 
 import { configuredAccounts, livePoll, pollAccount } from "./live-poll";
 
+import { moveNext } from "./move-queue";
 import { sendNext } from "./send-outbox";
 
 const account = pollAccount(process.env);
@@ -30,6 +31,15 @@ try {
 				: account
 					? [account]
 					: []) {
+				if (process.env.MAIL_MOVES_ENABLED === "true") {
+					try {
+						await moveNext(database, boundAccount);
+					} catch {
+						console.error(
+							"Mailbox move processing unavailable; polling continues.",
+						);
+					}
+				}
 				try {
 					await livePoll(database, boundAccount);
 				} catch {

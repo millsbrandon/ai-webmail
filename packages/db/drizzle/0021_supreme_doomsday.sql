@@ -1,0 +1,2 @@
+ALTER TABLE "app"."mail_moves" DROP CONSTRAINT "mail_moves_state";--> statement-breakpoint
+ALTER TABLE "app"."mail_moves" ADD CONSTRAINT "mail_moves_state" CHECK ("app"."mail_moves"."state" in ('queued','submitting','reconcile','moved','failed','unknown','cancelled'));
