@@ -1,0 +1,7 @@
+ALTER TABLE "app"."knowledge_sources" DROP CONSTRAINT "knowledge_source_approval_pair";--> statement-breakpoint
+ALTER TABLE "app"."knowledge_operations" ADD COLUMN "approved_until" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "app"."knowledge_sources" ADD COLUMN "approved_by" uuid;--> statement-breakpoint
+ALTER TABLE "app"."knowledge_sources" ADD COLUMN "approved_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "app"."knowledge_sources" ADD CONSTRAINT "knowledge_sources_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."knowledge_sources" ADD CONSTRAINT "knowledge_source_approved_revision" FOREIGN KEY ("organization_id","mailbox_id","id","approved_revision_id") REFERENCES "app"."knowledge_revisions"("organization_id","mailbox_id","source_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."knowledge_sources" ADD CONSTRAINT "knowledge_source_approval_pair" CHECK ((("app"."knowledge_sources"."approved_revision_id" is null) = ("app"."knowledge_sources"."approved_until" is null)) and (("app"."knowledge_sources"."approved_revision_id" is null) = ("app"."knowledge_sources"."approved_by" is null)) and (("app"."knowledge_sources"."approved_revision_id" is null) = ("app"."knowledge_sources"."approved_at" is null)));

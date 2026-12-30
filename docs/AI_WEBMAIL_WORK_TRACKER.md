@@ -2948,3 +2948,37 @@ and isolation tests. No live ingestion/customer data, external URL fetching,
 model calls, billing, auto-send or knowledge-feature activation. Real sources
 and SSRF-safe ingestion remain separate acceptance work. Independent reviewer
 accepted this narrow sequence; only W25 is in progress.
+
+### W25 disconnected manual knowledge foundation — 30 December 2026
+
+W25 is the sole active task under D022; completion remains 15/40. Added scoped
+FAQ/template source revisions, explicit owner approval/expiry, attributable
+rollback/revocation, exact operation receipts and deterministic bounded literal
+retrieval. No route/UI/worker, external URL, real mail, model or send integration
+is connected. See [foundation contract and limits](KNOWLEDGE_FOUNDATION.md).
+
+Independent review requested scoped approved-revision FK, retained approval
+expiry and blocked-mutation permission tests. All were added. The tests observe
+an actual mailbox lock before owner demotion or grant removal and confirm denial
+after release. Current access precedes receipt replay. Synthetic tests cover
+candidate/approved separation, same-source replacement, rollback, expiry/future
+without fallback, source revocation, isolation, concurrency, wrong-source FK,
+literal wildcards, ten-result truncation and retained-history capacity. History
+survives normal changes but cascades with source/mailbox deletion; retention
+policy and full K01/K02 learning/conditional reasoning remain unfinished.
+
+Fresh/upgraded isolated databases have 50 migrations. Migrations 0048/0049 must
+ship together before any data is populated; production remains W23/48. Initial
+lint rejected generated snapshot formatting; formatting was corrected before
+the final check. Final full regression/build and checkpoint results follow.
+
+Final checkpoint validation: 115 unit tests, 88 integration tests and 39 browser
+scenarios passed (one existing opt-in skip). Lint/typecheck, web/worker builds
+and all 50 fresh/upgraded migrations passed. Added valid-target past/over-90-day
+approval checks also passed in the final focused database run. Independent final
+review found no remaining blocker. Historical screenshot churn was restored;
+this backend-only increment adds no UI. Source/history and staged secret scans
+precede publication. Production remains the qualified W23 release; no new live
+knowledge ingestion or activation is claimed. Next: disconnected structured
+fact/schedule selection with the explicitly requested synthetic K02 cases,
+complete-input guards and provenance, preserving the same D022 boundaries.
