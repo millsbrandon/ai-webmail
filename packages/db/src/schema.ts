@@ -2584,3 +2584,83 @@ export const calendarEvidenceRevisions = app.table(
 		),
 	],
 );
+
+/** Retained identity is a terminal withdrawal/retention barrier; source records are logical references. */
+export const extractionRuns = app.table(
+	"extraction_runs",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		candidateRevisionId: uuid("candidate_revision_id").notNull(),
+		candidateVersion: integer("candidate_version").notNull(),
+		assessmentId: uuid("assessment_id").notNull(),
+		eventId: uuid("event_id").notNull(),
+		algorithm: text("algorithm").notNull(),
+		previewDigest: text("preview_digest").notNull(),
+		fragmentDigest: text("fragment_digest").notNull(),
+		outputDigest: text("output_digest").notNull(),
+		capturedBy: uuid("captured_by")
+			.notNull()
+			.references(() => users.id),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		state: text("state").notNull().default("pending_review"),
+		hintCount: integer("hint_count").notNull(),
+		scanComplete: boolean("scan_complete").notNull(),
+		withdrawalOperationId: uuid("withdrawal_operation_id"),
+		withdrawalHash: text("withdrawal_hash"),
+		withdrawnBy: uuid("withdrawn_by").references(() => users.id),
+		withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+		withdrawalReason: text("withdrawal_reason"),
+	},
+	(t) => [
+		unique("extraction_run_scope").on(t.organizationId, t.mailboxId, t.id),
+		unique("extraction_run_identity").on(
+			t.organizationId,
+			t.mailboxId,
+			t.intentId,
+			t.candidateRevisionId,
+			t.algorithm,
+		),
+		unique("extraction_withdraw_operation").on(t.withdrawalOperationId),
+		foreignKey({
+			name: "extraction_run_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"extraction_run_valid",
+			sql`${t.candidateVersion}>0 and ${t.hintCount} between 0 and 8 and ${t.algorithm} ~ '^[a-z][a-z0-9_]{0,63}$' and ${t.previewDigest} ~ '^[a-f0-9]{64}$' and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.outputDigest} ~ '^[a-f0-9]{64}$' and ${t.expiresAt}>${t.createdAt} and ((${t.state}='pending_review' and ${t.withdrawalOperationId} is null and ${t.withdrawalHash} is null and ${t.withdrawnBy} is null and ${t.withdrawnAt} is null and ${t.withdrawalReason} is null) or (${t.state}='withdrawn' and ${t.withdrawalOperationId} is not null and ${t.withdrawalHash} is not null and ${t.withdrawnBy} is not null and ${t.withdrawnAt} is not null and ${t.withdrawalReason} is not null and ${t.withdrawalHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.withdrawalReason}) between 1 and 1000))`,
+		),
+	],
+);
+export const extractionHints = app.table(
+	"extraction_hints",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		runId: uuid("run_id").notNull(),
+		position: integer("position").notNull(),
+		fingerprint: text("fingerprint").notNull(),
+		payload: jsonb("payload").$type<unknown>().notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.runId, t.position] }),
+		unique("extraction_hint_fingerprint").on(t.runId, t.fingerprint),
+		foreignKey({
+			name: "extraction_hint_run",
+			columns: [t.organizationId, t.mailboxId, t.runId],
+			foreignColumns: [
+				extractionRuns.organizationId,
+				extractionRuns.mailboxId,
+				extractionRuns.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"extraction_hint_valid",
+			sql`${t.position} between 0 and 7 and ${t.fingerprint} ~ '^[a-f0-9]{64}$' and jsonb_typeof(${t.payload})='object' and octet_length(${t.payload}::text)<=8192`,
+		),
+	],
+);

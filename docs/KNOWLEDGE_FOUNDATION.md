@@ -89,9 +89,11 @@ mail sending, models or a review UI.
 
 The subsequent [bounded extraction preview](EXTRACTION_PREVIEW.md) supplies
 review-only lexical money hints with stable scoped identities. It does not
-persist jobs/results or automatically promote facts.
+persist jobs/results or automatically promote facts. The subsequent
+[retained capture service](EXTRACTION_RECORDS.md) adds synchronous durable
+run/result deduplication and withdrawal barriers; it is not a model queue.
 
-Remaining W25/K01 work includes persisted deduplicated extraction,
+Remaining W25/K01 work includes review/dismissal and extraction-to-proposal linkage,
 configured promotion workflow/integration beyond the recorded factual approvals,
 review/retention operations and explicitly scoped historical backfill. Real URL ingestion requires approved sources and SSRF/
 freshness controls. K03/K04 budget/conversation/category integration and W27

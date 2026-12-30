@@ -31,7 +31,8 @@ export async function previewCandidateExtraction(
 			source.revisionId !== candidateRevisionId ||
 			!source.expiresAt ||
 			!source.assessmentId ||
-			!source.eventId
+			!source.eventId ||
+			!source.version
 		)
 			return { status: 404 };
 		const preview = extractMoneyHints(source.fragment, source.fragmentDigest);
@@ -60,6 +61,8 @@ export async function previewCandidateExtraction(
 			version: preview.version,
 			previewId: digest(binding),
 			candidateRevisionId,
+			candidateVersion: source.version,
+			fragmentDigest: preview.fragmentDigest,
 			assessmentId: source.assessmentId,
 			eventId: source.eventId,
 			checkedAt,

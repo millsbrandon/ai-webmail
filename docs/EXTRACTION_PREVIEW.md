@@ -51,7 +51,8 @@ tests cover exact/concurrent preview identities, stale revision/tenant/audience
 rejection, sharing/reassessment/grant loss and real mailbox waits crossing owner
 demotion or source expiry. No UI or new migration is introduced (local schema 67).
 
-Next: persist bounded extraction attempts/results with scoped idempotency,
-retained denial/withdrawal barriers and review-only outcomes. Add explicit limits
+The subsequent [retained capture service](EXTRACTION_RECORDS.md) now persists
+bounded runs/results with scoped identity and terminal withdrawal barriers. The
+preview itself remains read-only. Add explicit limits
 and current-proof checks before any future scheduling or promotion integration.
 Historical backfill, live ingestion, models and budgeted AI remain separate gates.
