@@ -3550,3 +3550,35 @@ independent review is clear. W25 remains sole active task, 15/40 complete;
 production remains W23/48. Next is owner-only transactional default selection
 restricted to explicit no-event dates; occurrence dates remain review-required
 until event/override approvals and exact calendar bindings exist.
+
+
+### W25 transactional no-event default selection — in progress
+
+Calendar checkpoint PR104 `66dc3e8733597285565fb0b673858eb0d37d2ed0` is
+published; exact push [CI 52771736164](https://github.com/millsbrandon/ai-webmail/actions/runs/52771736164) passed. The new disconnected owner-only adapter
+loads complete metadata history and current calendar coverage, plans applicability,
+then checks source/approval/consent/authority bindings before reading retained
+prices. Only explicit no-event dates permit positive selection. Any occurrence,
+unknown coverage or timezone/cutoff mismatch requires review. Database time and
+applicability are recomputed after proof waits; successor activation cannot return
+an old price. Snapshot expiry includes proof, declared validity, next effective
+revision and trading-day boundaries. Retained prices now use an explicit
+proof-first column read, with SQL query logging in synthetic tests confirming
+withdrawn/expired prices are not fetched. No migration or runtime integration.
+
+[No-event selection contract](NO_EVENT_SELECTION.md) records the checked-snapshot
+limitation: revocation can invalidate a result before its temporal expiry.
+Two deterministic cutoff/coverage groups and the expanded accepted-send
+integration pass. Actual PostgreSQL waits cross source proof expiry, calendar
+expiry and future activation; deterministic cutoff fixtures separately exercise
+next-day event/unknown coverage. Independent final review is clear. Broad
+regression/publication checks are running; no database migration is introduced.
+
+Validation: 162 unit and 97 integration tests passed; single-worker Chromium
+passed 39 with one existing skip. Lint, full typecheck and web/worker builds
+passed. There is no migration; fresh migration validation was not repeated.
+Local schema remains 65 and production W23/48. Historical screenshots were
+restored because no UI changed. Independent final review is clear. W25 remains
+sole active task, 15/40 complete. Next is exact-date event/override approval
+with separate delegation/history identities and current calendar bindings.
+No runtime selection, model calls, provider writes or live sends were enabled.
