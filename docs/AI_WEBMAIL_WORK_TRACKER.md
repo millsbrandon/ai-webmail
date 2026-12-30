@@ -1374,3 +1374,23 @@ Final visual inspection caught a legacy flex-basis enlarging the narrow label
 selector. Its height is now explicitly 44px with a browser regression assertion;
 the full 26-test browser suite passes again. Web/worker production builds and
 secret checks are required before this checkpoint is activated.
+
+### W39 — Mailbox label release activation
+
+[PR #43](https://github.com/millsbrandon/ai-webmail/pull/43), commit
+`a8ed36c16495b14512444509a1ecdc71e9e09067`, passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52661238406).
+Verified backups, Linux builds and service-user checks preceded migrations
+0018–0019 and activation. Public/loopback health and both services pass.
+Authenticated public HTTPS checks verify the label catalog, scoped message labels
+and empty unknown-label filter. No mail was sent or metadata written during the
+live check. Temporary session revoked and remote verification script removed.
+
+Continue W18 with explicit folder moves using durable intents, exact UIDVALIDITY/
+UID identity, capability checks immediately before provider mutation and no blind
+retry after uncertain completion. Initial safety design requires native MOVE;
+[ImapFlow documents](https://imapflow.com/docs/guides/mailbox-management/) a
+COPY/Deleted/EXPUNGE fallback, which this app must not invoke unintentionally.
+Require tested UID mapping before transferring local labels/read state/activity.
+Use synthetic transport fixtures first; owned mailbox capability discovery may
+be read-only. No customer mail, automatic moves or permanent expunge are in scope.
