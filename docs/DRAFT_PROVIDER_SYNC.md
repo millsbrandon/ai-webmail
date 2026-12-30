@@ -390,3 +390,13 @@ to the web process on each heartbeat. A 1 MiB synthetic attachment fixture keeps
 the actual acquire/renew/release result envelopes below 2 KiB. PostgreSQL can still
 access/decompress JSON for the format predicate; this is a transfer-size bound,
 not a claim of constant database CPU work.
+
+## Collaboration release activation
+
+PR65's release is live with 38 migrations after exact GitHub CI, verified backups
+and Linux builds. Owned public HTTPS checks passed competing-editor isolation,
+released-generation replay rejection, reviewed version saving and discard. The
+synthetic draft used an unfinished address throughout, created no provider attempt
+or outbox intent, and was discarded. Temporary sessions and remote script were
+removed. W19 manual composer acceptance is complete; owner workflow review,
+physical-device qualification and gated AI approval behavior remain separate.
