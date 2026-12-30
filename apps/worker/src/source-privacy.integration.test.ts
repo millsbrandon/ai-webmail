@@ -1235,9 +1235,16 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			candidateA.assessmentId,
 		);
 		const backfillSource = await prepare();
+		// The end of the window is exclusive; allow the database clock to advance
+		// beyond the freshly recorded millisecond-resolution acknowledgement.
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const boundaryClock = await db.execute<{ at: Date }>(
+			sql`select clock_timestamp() at`,
+		);
+		const backfillEnd = new Date(boundaryClock.rows[0].at);
 		const backfillWindow = {
 			acceptedFrom: new Date(Date.now() - 3600000).toISOString(),
-			acceptedBefore: new Date().toISOString(),
+			acceptedBefore: backfillEnd.toISOString(),
 			afterIntentId: null,
 			limit: 5,
 		};

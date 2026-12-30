@@ -3943,3 +3943,27 @@ unapproved live source fetch. No migration added; fresh validation not repeated.
 W25 remains sole active task, 15/40 complete, local72/live48. No migration,
 historical send, provider/model call or live activation. Explicit historical
 capture does not authorize facts or broader legacy recovery.
+
+
+### W25 approved URL transport boundary — 2026-12-30
+
+Historical backfill PR117 `2db88237a301733694a1d2288f67717336d7971d` published
+after local validation; exact push [CI 52802880473](https://github.com/millsbrandon/ai-webmail/actions/runs/52802880473) passed. Added exact canonical HTTPS source URL policy, explicit
+approval expiry, conservative public IPv4/IPv6 matching, both-family DNS checks,
+pinned Node TLS/HTTP identity settings, byte/header/encoding/response and absolute
+deadline bounds. OWASP, IANA and Node reference research is recorded in
+[URL boundary](KNOWLEDGE_URL_BOUNDARY.md). No live approved URL list exists;
+all verification uses fake transport. Seven grouped focused unit tests passed,
+including late response closure and deadline bounds. The initial full integration
+run failed in the prior backfill fixture because the exclusive acceptance end
+could equal the just-recorded acknowledgement millisecond. The fixture now
+reads the database clock after a short advance; all 97 integration tests then
+passed. Initial typecheck caught optional response inference; the explicit
+generic resolved it. All 191 unit tests, lint, full typecheck and web/worker
+builds passed. Independent final source review is clear. Sequential Chromium
+passed 39 with one existing skip; generated historical browser artifacts were
+restored as no UI changed. History secret scan passed across 144 commits;
+staged secret scan passed. No schema change; fresh migrations not repeated.
+ Actual synthetic
+TLS wire qualification, scoped URL configuration and retention/current-approval
+integration remain next. W25 remains sole active task, 15/40 complete, local72/live48.
