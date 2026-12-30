@@ -3744,3 +3744,43 @@ scan passed across 137 commits; staged secret scan passed. Next is explicit
 review/dismissal and extraction-to-proposal linkage with current-proof and retained
 withdrawal checks. No automatic promotion, scheduling, model or live activation
 is established by this retained capture checkpoint.
+
+
+### W25 terminal extraction hint dismissal — 2026-12-30
+
+Retained extraction PR111 `fe7a319bdbcdb262d638aaf4823a6cee354f0162` passed
+exact push [CI 52789906197](https://github.com/millsbrandon/ai-webmail/actions/runs/52789906197).
+Added strict terminal per-hint review decisions, current owner/read authorization,
+source-independent metadata-only dismissal, exact operation retry and bounded
+identity membership. An independent run count detects deleted dismissal metadata;
+reads validate complete canonical output before suppressing dismissed hints and
+return original count/scan completeness separately. Capture retry cannot revive
+hints. Whole-run withdrawal deletes payload while preserving dismissal receipts.
+
+Independent design review required the count deletion barrier. Source review also
+found a possible expiry crossing during the new dismissal metadata query; a clock
+check now precedes retained payload fetch after that query, with an actual
+PostgreSQL lock-wait regression. Migration 0068 was reviewed before application;
+local schema is 69, production remains W23/48. See [contract and linkage design](EXTRACTION_DISMISSAL.md).
+W25 remains sole active task, 15/40 complete. No deployment, provider/model call,
+source permission change or automatic factual promotion.
+
+Further review identified that a deleted run could otherwise receive a fresh
+capture identity despite retained dismissals. Captures now reject orphan dismissal
+metadata in the scoped mailbox; a synthetic lost-head regression verifies no
+recapture. Run deletion is unsupported retention; surviving receipts are audit
+recovery only, and no automatic repair is implied.
+
+Validation: 184 unit and 97 integration tests passed, along with lint, full
+typecheck, web build and worker build. A fresh isolated database applied all 69
+migrations. Independent final source/test/documentation review has no remaining
+blocker. The first Chromium run returned 401 in the existing cancelled-redraft
+response-loss scenario (38 passed, one failed, one existing skip) while integration
+was also running. Cause is not established. The sequential full browser rerun passed all 39
+active tests with one existing skip, including the failed scenario. Historical
+browser artifacts were restored because no UI changed. History secret scan passed
+across 138 commits; staged secret scan passed.
+
+Next is extraction-to-proposal linkage with a permanent
+independent origin discriminator, current proof/quote checks and downstream
+approval/selection invalidation; dismissal alone does not establish that linkage.

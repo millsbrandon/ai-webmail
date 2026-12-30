@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
+	extractionHintDismissals,
 	extractionHints,
 	extractionRuns,
 	mailboxes,
@@ -60,6 +61,23 @@ export function parseExtractionWithdrawal(v: unknown) {
 		operationId: v.operationId.toLowerCase(),
 		reason: v.reason,
 	};
+}
+/** A terminal review decision, not erasure or source withdrawal. */
+export function parseExtractionDismissal(v: unknown) {
+	if (
+		!object(v) ||
+		Object.keys(v).some(
+			(k) => !["runId", "operationId", "reason", "fingerprint"].includes(k),
+		) ||
+		!hash(v.fingerprint)
+	)
+		return null;
+	const withdrawal = parseExtractionWithdrawal({
+		runId: v.runId,
+		operationId: v.operationId,
+		reason: v.reason,
+	});
+	return withdrawal ? { ...withdrawal, fingerprint: v.fingerprint } : null;
 }
 async function clock(db: WebmailDatabase) {
 	const r = await db.execute<{ now: Date }>(sql`select clock_timestamp() now`);
@@ -187,6 +205,21 @@ async function run(
 			.limit(1)
 	)[0];
 }
+async function dismissals(db: WebmailDatabase, r: Run) {
+	const rows = await db
+		.select({ fingerprint: extractionHintDismissals.fingerprint })
+		.from(extractionHintDismissals)
+		.where(
+			and(
+				eq(extractionHintDismissals.organizationId, r.organizationId),
+				eq(extractionHintDismissals.mailboxId, r.mailboxId),
+				eq(extractionHintDismissals.runId, r.id),
+			),
+		)
+		.limit(9);
+	if (rows.length !== r.dismissalCount) return null;
+	return rows.map((row) => row.fingerprint);
+}
 class ExtractionConflict extends Error {}
 const conflict = (e: unknown) =>
 	e instanceof ExtractionConflict ||
@@ -205,6 +238,11 @@ export async function captureExtraction(
 		return await db.transaction(async (tx) => {
 			await tx.execute(sql`set local statement_timeout='5s'`);
 			if (!(await ownerLock(tx, a, box))) return { status: 404 };
+			// A lost retained head must not let capture assign a new identity and revive dismissed hints.
+			const orphan = await tx.execute(
+				sql`select 1 from ${extractionHintDismissals} d left join ${extractionRuns} r on r.id=d.run_id and r.organization_id=d.organization_id and r.mailbox_id=d.mailbox_id where d.organization_id=${a.organizationId} and d.mailbox_id=${box} and r.id is null limit 1`,
+			);
+			if (orphan.rows.length) return { status: 409 };
 			const p = completePreview(
 				await previewCandidateExtraction(
 					tx,
@@ -342,6 +380,13 @@ export async function readExtraction(
 			Math.min(r.expiresAt.getTime(), p.expiresAt.getTime()),
 		);
 		if (expiresAt <= (await clock(tx))) return { status: 404 };
+		const dismissed = await dismissals(tx, r);
+		if (
+			!dismissed ||
+			dismissed.some((f) => !p.hints.some((h) => h.fingerprint === f))
+		)
+			return { status: 404 };
+		if (expiresAt <= (await clock(tx))) return { status: 404 };
 		if (!(await intact(tx, r, p)) || expiresAt <= (await clock(tx)))
 			return { status: 404 };
 		return {
@@ -355,7 +400,9 @@ export async function readExtraction(
 			assessmentId: r.assessmentId,
 			capturedAt: r.createdAt,
 			expiresAt,
-			hints: p.hints,
+			hints: p.hints.filter((h) => !dismissed.includes(h.fingerprint)),
+			originalHintCount: r.hintCount,
+			dismissedFingerprints: dismissed.sort(),
 			scanComplete: p.scanComplete,
 		};
 	});
@@ -395,6 +442,102 @@ export async function withdrawExtraction(
 				.where(eq(extractionRuns.id, r.id));
 			await tx.delete(extractionHints).where(eq(extractionHints.runId, r.id));
 			return { status: 200, runId: r.id, replayed: false };
+		});
+	} catch (e) {
+		if (conflict(e)) return { status: 409 };
+		throw e;
+	}
+}
+
+/** Current owner/read access, source-independent revocation, metadata-only receipt replay. */
+export async function dismissExtractionHint(
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	input: unknown,
+) {
+	const c = parseExtractionDismissal(input);
+	if (!c || !uuid(box)) return { status: 400 };
+	box = box.toLowerCase();
+	const requestHash = digest(c);
+	try {
+		return await db.transaction(async (tx) => {
+			await tx.execute(sql`set local statement_timeout='5s'`);
+			if (!(await ownerLock(tx, a, box))) return { status: 404 };
+			const [receipt] = await tx
+				.select({
+					organizationId: extractionHintDismissals.organizationId,
+					mailboxId: extractionHintDismissals.mailboxId,
+					actorId: extractionHintDismissals.actorId,
+					requestHash: extractionHintDismissals.requestHash,
+				})
+				.from(extractionHintDismissals)
+				.where(eq(extractionHintDismissals.operationId, c.operationId));
+			if (receipt)
+				return receipt.organizationId === a.organizationId &&
+					receipt.mailboxId === box &&
+					receipt.actorId === a.userId &&
+					receipt.requestHash === requestHash
+					? {
+							status: 200,
+							runId: c.runId,
+							fingerprint: c.fingerprint,
+							replayed: true,
+						}
+					: { status: 409 };
+			const r = await run(tx, a, box, c.runId);
+			if (r?.state !== "pending_review") return { status: 404 };
+			const dismissed = await dismissals(tx, r);
+			if (
+				!dismissed ||
+				dismissed.includes(c.fingerprint) ||
+				r.dismissalCount >= r.hintCount
+			)
+				return { status: 409 };
+			const hints = await tx
+				.select({
+					fingerprint: extractionHints.fingerprint,
+					position: extractionHints.position,
+				})
+				.from(extractionHints)
+				.where(
+					and(
+						eq(extractionHints.organizationId, a.organizationId),
+						eq(extractionHints.mailboxId, box),
+						eq(extractionHints.runId, r.id),
+					),
+				)
+				.orderBy(extractionHints.position)
+				.limit(9);
+			if (
+				hints.length !== r.hintCount ||
+				hints.some((h, i) => h.position !== i) ||
+				dismissed.some((f) => !hints.some((h) => h.fingerprint === f))
+			)
+				return { status: 409 };
+			if (!hints.some((h) => h.fingerprint === c.fingerprint))
+				return { status: 404 };
+			await tx.insert(extractionHintDismissals).values({
+				operationId: c.operationId,
+				organizationId: a.organizationId,
+				mailboxId: box,
+				runId: r.id,
+				fingerprint: c.fingerprint,
+				requestHash,
+				actorId: a.userId,
+				reason: c.reason,
+				createdAt: await clock(tx),
+			});
+			await tx
+				.update(extractionRuns)
+				.set({ dismissalCount: r.dismissalCount + 1 })
+				.where(eq(extractionRuns.id, r.id));
+			return {
+				status: 200,
+				runId: r.id,
+				fingerprint: c.fingerprint,
+				replayed: false,
+			};
 		});
 	} catch (e) {
 		if (conflict(e)) return { status: 409 };

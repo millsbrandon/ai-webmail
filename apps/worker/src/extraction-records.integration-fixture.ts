@@ -5,6 +5,7 @@ import * as schema from "@ai-webmail/db/schema";
 import { previewCandidateExtraction } from "@ai-webmail/domain/extraction-preview";
 import {
 	captureExtraction,
+	dismissExtractionHint,
 	readExtraction,
 	withdrawExtraction,
 } from "@ai-webmail/domain/extraction-records";
@@ -14,6 +15,8 @@ import { changeSourcePrivacy } from "@ai-webmail/domain/source-privacy";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool, PoolClient } from "pg";
+
+import { exerciseExtractionDismissal } from "./extraction-dismissal.integration-fixture";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 async function isolated(
@@ -318,6 +321,38 @@ export async function exerciseExtractionRecords(
 			.set({ expiresAt: original.expiresAt })
 			.where(eq(schema.extractionRuns.id, runId));
 	}
+
+	// Dismissal metadata can itself wait: expiry must precede retained hint fetch.
+	const dismissalExpiry = Date.now() + 2000;
+	await db
+		.update(schema.extractionRuns)
+		.set({ expiresAt: new Date(dismissalExpiry) })
+		.where(eq(schema.extractionRuns.id, runId));
+	try {
+		queries.length = 0;
+		const result = (await waitFor(
+			pool,
+			async (c) => {
+				await c.query(
+					"lock table app.extraction_hint_dismissals in access exclusive mode",
+				);
+			},
+			() => readExtraction(logged, owner, box, runId),
+			"%extraction_hint_dismissals%",
+			dismissalExpiry,
+		)) as { status: number };
+		assert.equal(result.status, 404);
+		assert.equal(
+			privateReads(),
+			0,
+			"expiry after dismissal metadata wait precedes retained payload fetch",
+		);
+	} finally {
+		await db
+			.update(schema.extractionRuns)
+			.set({ expiresAt: original.expiresAt })
+			.where(eq(schema.extractionRuns.id, runId));
+	}
 	const newEmpty = async (tx: WebmailDatabase) => {
 		assert(assessment.selectedText && assessment.selectionStart !== null);
 		const fragment = assessment.selectedText.split("$")[0],
@@ -431,6 +466,15 @@ export async function exerciseExtractionRecords(
 				true,
 			);
 		});
+	const dismissal = await exerciseExtractionDismissal(
+		logged,
+		owner,
+		sender,
+		box,
+		runId,
+		command,
+		queries,
+	);
 	const raced = await Promise.all([
 		withdrawExtraction(db, owner, box, withdrawal),
 		captureExtraction(db, owner, box, command),
@@ -439,6 +483,10 @@ export async function exerciseExtractionRecords(
 	assert.equal(raced[0].status, 200);
 	assert([200, 409].includes(raced[1].status));
 	assert([200, 404].includes(raced[2].status));
+	assert.equal(
+		(await dismissExtractionHint(db, owner, box, dismissal)).replayed,
+		true,
+	);
 	assert.equal((await readExtraction(db, owner, box, runId)).status, 404);
 	assert.equal((await captureExtraction(db, owner, box, command)).status, 409);
 	assert.equal(

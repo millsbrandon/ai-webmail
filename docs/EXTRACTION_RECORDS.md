@@ -54,6 +54,7 @@ barriers. Real PostgreSQL waits verify whole-capture rollback when proof expiry
 crosses insertion, and no retained-hint query when original expiry crosses a source
 permission wait despite current source proofs remaining valid.
 
-Next: explicit review/dismissal and proposal-linkage workflow for retained hints,
-with immutable provenance and current-proof checks. Scheduling, automatic
+Terminal per-hint [dismissal review](EXTRACTION_DISMISSAL.md) now suppresses visible
+hints while preserving canonical integrity and an independent deletion barrier.
+Next: explicit proposal linkage with immutable provenance and current-proof checks. Scheduling, automatic
 promotion, live source ingestion, models/budgets and draft UI remain separate work.
