@@ -8,6 +8,7 @@ import {
 	index,
 	integer,
 	jsonb,
+	type PgTableExtraConfigValue,
 	pgSchema,
 	primaryKey,
 	text,
@@ -1460,6 +1461,149 @@ export const draftMirrorAttempts = app.table(
 			t.mailboxId,
 			t.state,
 			t.dueAt,
+		),
+	],
+);
+
+// Disconnected W25 foundation. No worker/API ingestion is wired to these tables.
+export const knowledgeSources = app.table(
+	"knowledge_sources",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		kind: text("kind").notNull(),
+		status: text("status").notNull().default("active"),
+		version: integer("version").notNull(),
+		approvedRevisionId: uuid("approved_revision_id"),
+		approvedUntil: timestamp("approved_until", { withTimezone: true }),
+		approvedBy: uuid("approved_by").references(() => users.id),
+		approvedAt: timestamp("approved_at", { withTimezone: true }),
+		createdBy: uuid("created_by")
+			.notNull()
+			.references(() => users.id),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t): PgTableExtraConfigValue[] => [
+		unique("knowledge_source_scope").on(t.organizationId, t.mailboxId, t.id),
+		foreignKey({
+			name: "knowledge_source_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "knowledge_source_approved_revision",
+			columns: [t.organizationId, t.mailboxId, t.id, t.approvedRevisionId],
+			foreignColumns: [
+				knowledgeRevisions.organizationId,
+				knowledgeRevisions.mailboxId,
+				knowledgeRevisions.sourceId,
+				knowledgeRevisions.id,
+			],
+		}),
+		check("knowledge_source_kind", sql`${t.kind} in ('faq','template')`),
+		check("knowledge_source_status", sql`${t.status} in ('active','revoked')`),
+		check("knowledge_source_version", sql`${t.version}>0`),
+		check(
+			"knowledge_source_approval_pair",
+			sql`((${t.approvedRevisionId} is null) = (${t.approvedUntil} is null)) and ((${t.approvedRevisionId} is null) = (${t.approvedBy} is null)) and ((${t.approvedRevisionId} is null) = (${t.approvedAt} is null))`,
+		),
+	],
+);
+export const knowledgeRevisions = app.table(
+	"knowledge_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		sourceId: uuid("source_id").notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		evidence: text("evidence").notNull(),
+		validFrom: timestamp("valid_from", { withTimezone: true }).notNull(),
+		validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
+		authorId: uuid("author_id")
+			.notNull()
+			.references(() => users.id),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		unique("knowledge_revision_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.sourceId,
+			t.id,
+		),
+		foreignKey({
+			name: "knowledge_revision_source",
+			columns: [t.organizationId, t.mailboxId, t.sourceId],
+			foreignColumns: [
+				knowledgeSources.organizationId,
+				knowledgeSources.mailboxId,
+				knowledgeSources.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"knowledge_revision_text_bound",
+			sql`octet_length(${t.title}) between 1 and 400 and octet_length(${t.body}) between 1 and 16384 and octet_length(${t.evidence}) between 1 and 1000`,
+		),
+		check("knowledge_revision_validity", sql`${t.validUntil}>${t.validFrom}`),
+	],
+);
+export const knowledgeOperations = app.table(
+	"knowledge_operations",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		sourceId: uuid("source_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		action: text("action").notNull(),
+		requestHash: text("request_hash").notNull(),
+		revisionId: uuid("revision_id"),
+		approvedUntil: timestamp("approved_until", { withTimezone: true }),
+		resultingVersion: integer("resulting_version").notNull(),
+		reason: text("reason").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			name: "knowledge_operation_source",
+			columns: [t.organizationId, t.mailboxId, t.sourceId],
+			foreignColumns: [
+				knowledgeSources.organizationId,
+				knowledgeSources.mailboxId,
+				knowledgeSources.id,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "knowledge_operation_revision",
+			columns: [t.organizationId, t.mailboxId, t.sourceId, t.revisionId],
+			foreignColumns: [
+				knowledgeRevisions.organizationId,
+				knowledgeRevisions.mailboxId,
+				knowledgeRevisions.sourceId,
+				knowledgeRevisions.id,
+			],
+		}),
+		check(
+			"knowledge_operation_action",
+			sql`${t.action} in ('create','revise','approve','revoke')`,
+		),
+		check("knowledge_operation_version", sql`${t.resultingVersion}>0`),
+		unique("knowledge_operation_source_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.sourceId,
+			t.resultingVersion,
 		),
 	],
 );
