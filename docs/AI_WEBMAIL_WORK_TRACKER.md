@@ -3359,3 +3359,51 @@ the subsequently passing mailbox-grant wait case. Next prerequisite is explicit
 scoped decision-authority configuration; factual approval must remain separate
 until selection can enforce current authority, source sharing, exact qualifiers,
 resolved conditions and supersession without stale-price fallback.
+
+
+### W25 scoped decision authority — 30 December 2026
+
+PR99 `10166710e37dd5c1091737ce45d3427192a6cefc` passed exact push
+[CI 52762177405](https://github.com/millsbrandon/ai-webmail/actions/runs/52762177405).
+Owner-administered delegation now separates configuration administration from
+explicit approver and source-reviewer sets. Full scope includes venue, audience,
+subject, unit, currency/minor convention, tax, quantity and condition kind. Missing,
+expired, replaced, disabled or terminal configurations cannot fall back. See the
+[decision-authority contract](DECISION_AUTHORITY.md).
+
+The loader rechecks current owner/read, explicit approver/source membership and
+the source's current learning/reviewer permission, with bounded combined expiry.
+It remains a transactional delegation check, not factual approval or a reusable
+permission token. Both ordinary history limits reserve a terminal disable that
+does not require renewing expired source grants/configuration. Old receipts cannot
+restore old authority. Selected pure-policy results now retain tax, quantity and
+minor-unit convention; incompatible price bases fail scope checks.
+
+Tests cover exact scope variants, administrator without approval permission,
+source learning/send removal, actual owner/mailbox/source lock-wait revocation,
+expired/disabled histories, both capacity shutdowns and an actual INSERT wait
+crossing expiry. The latter fixture isolates its foreign-key parents and clears
+PostgreSQL's transaction-local statistics snapshot before checking the waiting
+statement. Initial fixture versions correctly failed before INSERT or inspected
+cached query text; only the corrected actual insertion wait supports the final
+expiry claim. A malformed unknown-currency/null-convention equality was found
+and corrected; its regression fails closed. Independent final review is clear.
+
+Migration0060 adds scoped authority revisions; isolated databases have 61 migrations.
+Production remains W23/48. No approval, runtime policy loading, model, live learning
+or send integration is enabled. W25 remains sole active task, 15/40 complete.
+Before approval persistence, selection must safely retain historical ancestry while
+checking current authorization only for applicable decision evidence, and must not
+expose revoked historical prices or silently fall through after loss of authority.
+Final regression/publication results follow.
+
+Final validation: 141 unit tests, 96 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 61
+fresh/upgraded migrations passed. Historical screenshot churn was restored; no UI
+change is claimed. History secret scan passed 126 commits; staged scan and exact
+remote tree verification precede publication. Independent final review is clear.
+Next: separate immutable policy-history metadata from currently eligible values
+so revoked/superseded source data is not unnecessarily loaded or returned, while
+future/effective successors and unavailable applicable exceptions cannot revive
+old or cheaper prices. Shared derived-policy use also needs explicit source consent;
+existing owner-only fragment sharing does not silently authorize staff-facing facts.
