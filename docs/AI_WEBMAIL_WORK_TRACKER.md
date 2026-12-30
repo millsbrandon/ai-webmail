@@ -3407,3 +3407,44 @@ so revoked/superseded source data is not unnecessarily loaded or returned, while
 future/effective successors and unavailable applicable exceptions cannot revive
 old or cheaper prices. Shared derived-policy use also needs explicit source consent;
 existing owner-only fragment sharing does not silently authorize staff-facing facts.
+
+
+### W25 policy history and current eligibility — 30 December 2026
+
+PR100 `7286753493a31cab821bd43b5c16da4cdff46e4e` passed exact push
+[CI 52764061586](https://github.com/millsbrandon/ai-webmail/actions/runs/52764061586).
+The pure selector now separates immutable historical identity/validity/supersession
+from currently eligible prices/provenance. Historical and unavailable records reject
+amounts, quotes and private proof fields. A valid successor can select using only
+its ancestor metadata; historical source withdrawal does not require loading old
+prices and cannot resurrect superseded values. See [selection contract](POLICY_SELECTION.md).
+
+Metadata-only planning identifies relevant nodes; final selection recomputes the
+plan and checks every applicable unsuperseded node. Current authorization expiry
+(`eligibleUntil`) is distinct from declared policy validity (`validUntil`). Future
+successors leave predecessors subject to independent current authorization; an
+effective unavailable successor or applicable exception requires review. An
+exception's declared validity end can permit lower-tier fallback without reviving
+a superseded price. Irrelevant old occurrence evidence is no longer required.
+
+Eight new direct grouped tests cover private historical values, future/effective
+and multi-hop successors, withdrawn/expired/revoked evidence, past exceptions,
+missing/cyclic/cross-condition ancestry, current declaration binding, metadata
+planning and non-disclosing errors. Nine existing grouped date/price scenarios
+remain covered through test-only fixture construction of the new input shape.
+All seventeen focused groups and typecheck pass. Independent final review is clear.
+Repository callers must retain a consistent snapshot/locks across planning, proof
+loading and selection; a plan alone conveys no permission.
+
+No database migration or runtime integration is introduced; local schema remains 61
+and production W23/48. W25 remains sole active task, 15/40 complete. Scoped derived-
+policy source consent is a separate prerequisite before persisted approval or
+staff-facing facts/drafts; owner-only fragment sharing is insufficient. Final
+regression/publication evidence follows.
+
+Validation: `npm run test:unit` passed 149 tests; `npm run test:integration`
+passed 96. Lint, typecheck, web build and worker build passed. The single-worker
+Chromium suite passed 39 tests with one existing skip. Generated historical
+screenshots were restored because this increment changes no UI. No migration
+was added or fresh-migration check rerun. History secret scan (127 commits) and staged secret scan found no leaks.
+Publication is the next checkpoint; this increment remains disconnected.
