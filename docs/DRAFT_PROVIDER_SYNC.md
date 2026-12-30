@@ -271,3 +271,21 @@ Migrations 0033–0034 add permanent detachment evidence/guards and an audit act
 Do not roll back to a worker that ignores detachment after using this recovery;
 keep compatible web/worker/schema together or disable provider drafts globally.
 No live activation or provider-convergence claim follows from this manual escape.
+
+
+## Owned-provider acceptance checkpoint
+
+The release containing explicit settings and owner detachment is deployed with
+provider drafts globally disabled. Isolated DreamHost qualification verified
+UIDPLUS, IDLE and the advertised special-use Drafts folder. One synthetic app draft
+was mirrored, replaced with a second version, and discarded. Provider MIME matched
+the immutable snapshots, distinct To/Cc/Bcc and attachment bytes were preserved,
+and cleanup removed only the exact tracked old/current UIDs. No SMTP send occurred.
+Temporary access was removed and normal polling resumed. See the tracker for the
+initial fixture assertion correction and exact-release evidence.
+
+This establishes one owned-mailbox append/replace/discard path. It does not prove
+periodic external-edit detection, broad provider support, send-time interoperability
+or physical mail-client behavior. External edits are currently checked before
+replacement/retirement; continuous observation of unchanged copies remains open.
+Keep the global draft gate off until that acceptance is reviewed.
