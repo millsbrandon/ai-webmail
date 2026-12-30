@@ -2713,3 +2713,36 @@ typecheck, lint and web/worker builds. No new live deployment or provider send i
 claimed by this record. Activation must fence older workers that ignore future
 schedules; rollback retains the migration and compatible worker, or stops
 sending until queued schedules are safely reconciled.
+
+
+### W23 scheduled-send deployment qualification — 30 December 2026
+
+Published [PR82](https://github.com/millsbrandon/ai-webmail/pull/82), exact commit
+`eb50b6497bb033398f1f637a8bfd979755861a98`. Its push
+[CI run 52724594410](https://github.com/millsbrandon/ai-webmail/actions/runs/52724594410)
+passed all dependency-audit, migration, lint/type, unit/integration/browser and
+web/worker build checks before activation. PR81 records W20 acceptance; these
+stacked PRs remain unmerged.
+
+The matching archive checksum was verified on the existing server. A private
+pre-build database archive and fresh pre-switch archive passed pg_restore list
+validation. Linux locked install and web/worker builds completed with the old
+web service available. The worker was paused during build and restarted on its
+old release afterward; activation separately stopped it, applied all 43
+migrations, and switched web and worker together. The failure path deliberately
+leaves sending stopped rather than starting an older schedule-unaware worker.
+Public and loopback health checks passed; both services are active on the new
+release. Provider/AI gates and mailbox scope were preserved.
+
+Owned-mailbox public HTTPS qualification created one explicitly labelled test
+intent scheduled seven days ahead, retried the exact request, read its schedule
+in Outgoing and cancelled it before submission. The database showed one
+cancelled row, null submission-start timestamp and null delivery result. **Zero
+SMTP sends and zero provider mutations.** The cancelled fixture remains in
+Outgoing history. The temporary session was revoked/audited and the verification
+script removed. No temporary SSH key was used or added for this deployment.
+
+W23 remains in progress for conditional follow-ups and lifecycle views; 14/40
+complete. Work continues with synthetic policy/persistence tests and independent
+review. Scheduled manual sending is usable now; conditional dispatch is not
+exposed or enabled by this release.
