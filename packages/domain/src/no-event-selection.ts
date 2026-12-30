@@ -2,10 +2,11 @@ import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { sql } from "drizzle-orm";
 import type { CalendarCoverage } from "./calendar-evidence";
 import { readCalendarEvidence } from "./calendar-store";
-import { decisionScopeDigest, parseDecisionScope } from "./decision-authority";
+import { parseDecisionScope } from "./decision-authority";
 import {
+	readApprovalScopeHistory,
+	readConditionalApproval,
 	readDefaultApproval,
-	readDefaultApprovalHistory,
 } from "./default-approval";
 import type { MailboxActor } from "./mailbox-access";
 import {
@@ -52,7 +53,8 @@ export function planNoEventDefault(
 	if (
 		day.state !== "no_events" ||
 		day.occurrenceIds.length ||
-		plan.occurrenceId !== null
+		plan.occurrenceId !== null ||
+		plan.applicable.some((n) => n.condition.kind !== "default")
 	)
 		return {
 			status: "review" as const,
@@ -61,11 +63,12 @@ export function planNoEventDefault(
 	return plan;
 }
 /** Owner-only disconnected selection. All current records and proof checks share the caller transaction's mailbox and permission locks. */
-export async function selectNoEventDefaultPolicy(
+async function selectApprovedPolicy(
 	db: WebmailDatabase,
 	actor: MailboxActor,
 	mailboxId: string,
 	inputScope: unknown,
+	mode: "no_event_default_only" | "reviewed_conditions",
 ) {
 	const scope = parseDecisionScope(inputScope);
 	if (
@@ -92,12 +95,7 @@ export async function selectNoEventDefaultPolicy(
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`set local statement_timeout='5s'`);
 		// History access establishes owner/read and retains the mailbox lock before any private value is fetched.
-		const history = await readDefaultApprovalHistory(
-			tx,
-			actor,
-			mailboxId,
-			decisionScopeDigest(scope),
-		);
+		const history = await readApprovalScopeHistory(tx, actor, mailboxId, scope);
 		if (history.status !== 200 || !history.nodes || !history.historyComplete)
 			return { status: history.status };
 		const calendar = await readCalendarEvidence(
@@ -111,7 +109,7 @@ export async function selectNoEventDefaultPolicy(
 			!calendar.configuration ||
 			!calendar.revisionId
 		)
-			return review("calendar_unavailable");
+			return { ...review("calendar_unavailable"), mode };
 		const c = calendar.configuration,
 			revisionId = calendar.revisionId;
 		const { conditionKind: _conditionKind, ...priceScope } = scope;
@@ -130,7 +128,7 @@ export async function selectNoEventDefaultPolicy(
 				validFrom: n.validFrom.toISOString(),
 				validUntil: n.validUntil.toISOString(),
 				supersedes: n.supersedes,
-				condition: { kind: "default" },
+				condition: n.condition,
 			})),
 			schedule: {
 				complete: true,
@@ -149,17 +147,23 @@ export async function selectNoEventDefaultPolicy(
 				})),
 			},
 		};
-		const plan = planNoEventDefault(metadata, c.coverage);
+		const plan =
+			mode === "no_event_default_only"
+				? planNoEventDefault(metadata, c.coverage)
+				: planPolicyHistory(metadata);
 		if (plan.status !== "planned")
 			return {
 				status: 200,
-				mode: "no_event_default_only" as const,
+				mode,
 				selection: plan,
 			};
 		const eligibility: PolicyEligibility[] = [],
 			authorities = new Set<string>();
 		for (const node of plan.applicable) {
-			const fact = await readDefaultApproval(tx, actor, mailboxId, node.id);
+			const fact =
+				node.condition.kind === "default"
+					? await readDefaultApproval(tx, actor, mailboxId, node.id)
+					: await readConditionalApproval(tx, actor, mailboxId, node.id);
 			if (
 				fact.status !== 200 ||
 				fact.valueMinor === undefined ||
@@ -178,7 +182,12 @@ export async function selectNoEventDefaultPolicy(
 				continue;
 			}
 			if (fact.timezone !== c.timezone || fact.cutoffMinute !== c.cutoffMinute)
-				return review("timezone_mismatch");
+				return { ...review("timezone_mismatch"), mode };
+			if (
+				node.condition.kind !== "default" &&
+				fact.calendarRevisionId !== revisionId
+			)
+				return { ...review("calendar_unavailable"), mode };
 			eligibility.push({
 				nodeId: node.id,
 				state: "eligible",
@@ -196,11 +205,14 @@ export async function selectNoEventDefaultPolicy(
 		// Replan after all awaited proofs. A newly effective successor has no preloaded value and therefore requires review.
 		const finalAt = await clock(tx);
 		metadata.at = finalAt.toISOString();
-		const finalPlan = planNoEventDefault(metadata, c.coverage);
+		const finalPlan =
+			mode === "no_event_default_only"
+				? planNoEventDefault(metadata, c.coverage)
+				: planPolicyHistory(metadata);
 		if (finalPlan.status !== "planned")
 			return {
 				status: 200,
-				mode: "no_event_default_only" as const,
+				mode,
 				selection: finalPlan,
 			};
 		const selection: PolicyResult = selectPolicy({
@@ -210,7 +222,7 @@ export async function selectNoEventDefaultPolicy(
 			authorities: [...authorities],
 		});
 		if (selection.status !== "selected")
-			return { status: 200, mode: "no_event_default_only" as const, selection };
+			return { status: 200, mode, selection };
 		const currentIds = new Set(finalPlan.applicable.map((n) => n.id));
 		const nextDay = new Date(
 			Date.parse(`${finalPlan.tradingDate}T00:00:00.000Z`) + 86400000,
@@ -223,7 +235,7 @@ export async function selectNoEventDefaultPolicy(
 		);
 		return {
 			status: 200,
-			mode: "no_event_default_only" as const,
+			mode,
 			selection,
 			checkedAt: finalAt,
 			calendarRevisionId: revisionId,
@@ -247,3 +259,26 @@ export async function selectNoEventDefaultPolicy(
 		};
 	});
 }
+
+/** Compatibility path: explicit no-event default dates only. */
+export const selectNoEventDefaultPolicy = (
+	db: WebmailDatabase,
+	actor: MailboxActor,
+	mailboxId: string,
+	inputScope: unknown,
+) =>
+	selectApprovedPolicy(
+		db,
+		actor,
+		mailboxId,
+		inputScope,
+		"no_event_default_only",
+	);
+/** Disconnected owner-only evaluation of current approved default/event/override histories. Never permission to draft or send. */
+export const selectReviewedPolicy = (
+	db: WebmailDatabase,
+	actor: MailboxActor,
+	mailboxId: string,
+	inputScope: unknown,
+) =>
+	selectApprovedPolicy(db, actor, mailboxId, inputScope, "reviewed_conditions");

@@ -19,10 +19,15 @@ import {
 } from "@ai-webmail/domain/default-approval";
 import { changeFactProposal } from "@ai-webmail/domain/fact-proposal-store";
 import type { MailboxActor } from "@ai-webmail/domain/mailbox-access";
+import type { PolicyCondition } from "@ai-webmail/domain/policy-selection";
 import { changeSourceConsent } from "@ai-webmail/domain/source-consent";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
+import {
+	exerciseConditionalSelection,
+	exerciseOrdinarySelection,
+} from "./reviewed-selection.integration-fixture";
 
 /** Synthetic accepted-reply evidence only; never invokes mail or model providers. */
 export async function exerciseConditionalApproval(
@@ -51,13 +56,15 @@ export async function exerciseConditionalApproval(
 		.select()
 		.from(schema.sourcePrivacyAssessments)
 		.where(eq(schema.sourcePrivacyAssessments.id, assessmentId));
-	const scopeFor = (conditionKind: "event" | "override"): DecisionScope => ({
+	const scopeFor = (
+		conditionKind: "default" | "event" | "override",
+	): DecisionScope => ({
 		...defaultScope,
 		venueId,
 		conditionKind,
 	});
 	const grants = new Map<string, { authorityId: string; consentId: string }>();
-	for (const kind of ["event", "override"] as const) {
+	for (const kind of ["default", "event", "override"] as const) {
 		const scope = scopeFor(kind),
 			authorityId = randomUUID(),
 			consentId = randomUUID();
@@ -139,11 +146,7 @@ export async function exerciseConditionalApproval(
 		200,
 	);
 	const makeCommand = async (
-		c: {
-			kind: "event" | "override";
-			tradingDate: string;
-			occurrenceId: string | null;
-		},
+		c: PolicyCondition,
 		overrides: Record<string, unknown> = {},
 	) => {
 		const proposalId = randomUUID(),
@@ -153,7 +156,11 @@ export async function exerciseConditionalApproval(
 			venueId,
 			condition: c,
 			statementKind:
-				c.kind === "event" ? "event_exception" : "temporary_override",
+				c.kind === "default"
+					? "general_policy"
+					: c.kind === "event"
+						? "event_exception"
+						: "temporary_override",
 			tax: "included",
 			minimumQuantity: 1,
 			confidence: 1,
@@ -243,6 +250,19 @@ export async function exerciseConditionalApproval(
 		).status,
 		400,
 	);
+	const selectionContext = {
+		db,
+		pool,
+		owner,
+		sender,
+		box,
+		scope: scopeFor("default"),
+		makeCommand,
+		calendarCommand,
+		day,
+		windowEnd,
+	};
+	await exerciseOrdinarySelection(selectionContext);
 	const results = await Promise.all([
 		changeConditionalApproval(db, owner, box, command),
 		changeConditionalApproval(db, owner, box, command),
@@ -534,7 +554,11 @@ export async function exerciseConditionalApproval(
 		409,
 		"never widen partial validity",
 	);
-	const named = await makeCommand({ ...condition, kind: "override" });
+	const named = await makeCommand(
+		{ ...condition, kind: "override" },
+		{ value: { kind: "money_exact", minor: 1500, currency: "USD" } },
+	);
+	await exerciseConditionalSelection(selectionContext, command, named);
 	assert.equal(
 		(await changeConditionalApproval(db, owner, box, named)).status,
 		200,

@@ -3655,3 +3655,33 @@ deployment or live/provider/model call. Next is event-aware selection over compl
 conditional histories with post-wait reconciliation; owner review/storage alone
 does not establish runtime eligibility.
 History secret scan passed across 134 commits; staged secret scan passed.
+
+### W25 current reviewed condition selection — 2026-12-30
+
+Conditional approval PR108 `ad70938b55a649fb1a682caebcbadca8bbbd52db` passed
+exact push [CI 52781191638](https://github.com/millsbrandon/ai-webmail/actions/runs/52781191638).
+Added complete bounded price-scope metadata across all condition histories and
+shared transactional default/event/override evaluation. Retained prices are loaded
+only after current applicable proofs; final database-time planning and eligibility
+checks prevent stale selection after waits. The synthetic accepted-reply fixture
+explicitly names the hypothetical 15/20 scenarios; recorded-service tests establish
+ordinary revision, event exception and expressly reviewed override behavior.
+
+Independent review found that the legacy default adapter could omit null overrides.
+Both entrypoints now load complete metadata, and the legacy path refuses applicable
+conditional nodes at both planning passes. Approved/revoked null-override and
+cutoff activation regressions cover the fix. A real PostgreSQL wait confirms an
+already-loaded proof cannot be used after expiry while a later proof blocks.
+Independent final review is clear. See
+[reviewed selection](REVIEWED_SELECTION.md). No new migration or live activation;
+W25 remains sole active task, 15/40 complete, local schema 67 / production W23/48.
+
+Validation: 174 unit and 97 integration tests passed; Chromium passed 39 with one
+existing skip. Lint, full typecheck, web build and worker build passed. No migration
+was added and fresh-migration validation was not repeated; local schema remains
+67. Historical browser artifacts were restored because no UI changed. The history
+secret scan passed across 135 commits; staged secret scan passed. Remaining
+foundation documentation now distinguishes implemented disconnected provenance/
+approval/selection from unfinished extraction, promotion integration, retention,
+backfill and live-source gates. Next is bounded deduplicated deterministic candidate
+extraction within W25; draft UI and model integration remain later gated tasks.

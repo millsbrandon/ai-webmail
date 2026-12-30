@@ -1,8 +1,9 @@
 # Recorded conditional price approval
 
 W25 disconnected owner review only. This ledger does not enable AI, drafts,
-automatic replies or event-aware runtime selection. The disconnected owner-only selection
-adapter still accepts explicit no-event default dates only.
+automatic replies or runtime activation. The subsequent
+[reviewed selection adapter](REVIEWED_SELECTION.md) evaluates all condition kinds
+for owner inspection; the legacy adapter remains default-only.
 
 The existing approval service now shares one implementation for default and
 conditional operations. Conditional approval requires the reviewed proposal,
@@ -58,7 +59,7 @@ Existing pure tests cover overnight/DST windows and ambiguous cutoffs; integrati
 waits exercise real proof expiry, not a simulated DST transition. Source evidence
 comes only from fake accepted-send fixtures; no provider or model calls occur.
 
-Next: build event-aware selection over complete default/event/override histories,
-recheck its applicable set and calendar after waits, then independently review the
-hypothetical ordinary-price, event-price and explicit tonight-only override cases.
+The subsequent reviewed selection adapter now evaluates complete condition
+histories and rechecks applicability/eligibility after waits, with independent
+review and hypothetical ordinary/event/tonight-only override regressions.
 No real venue policy or price is established by these fixtures.
