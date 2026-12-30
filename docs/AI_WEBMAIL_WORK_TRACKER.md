@@ -2571,3 +2571,30 @@ Independent source/screenshot review found no blocker. Evidence and limits are i
 `docs/evidence/W18-unified-inbox/`. No schema/dependency change or live unified-view
 activation yet. W18 remains active, 12/40 complete; sign-in return navigation and
 final unified release qualification follow.
+
+### W18 — Sign-in return and scope hardening checkpoint
+
+Expired-session and Account links preserve the current validated inbox route in
+`returnTo`. Password, passkey and recovery completion keep the existing explicit
+Open inbox action, now pointing to that view. Only `/inbox` plus bounded supported
+query fields is accepted and rebuilt canonically; external/protocol-relative,
+malformed and duplicate return targets fall back to `/inbox`. Grants are checked
+again after login; possession of a deep link grants no content access.
+
+A focused review of the unified authorization helper also tightened its internal
+scope selection: missing/empty organization IDs fail closed for single-org
+callers, and only the explicit cross-org reader enables all-organization scope.
+Integration assertions cover this boundary while preserving all mailbox grants.
+
+Validation: 106 unit, 81 integration and 35 browser tests passed (one existing
+opt-in performance skip). The real HTTP browser scenario uses a synthetic valid
+eight-character password, restores a selected message after sign-in, expires its
+session, removes its mailbox grant and verifies no content after reauthentication;
+an external return target falls back locally. Existing passkey/recovery/session
+browser tests pass. Typecheck, lint and web/worker builds passed. Independent
+source review found no remaining blocker, including the explicit scope flag;
+the reviewer did not rerun tests. No credential/authentication policy change,
+automatic redirect, provider send, schema change or paid integration activation.
+W18 stays active pending exact CI and the unified public release qualification.
+PR78 `d96bafdd69622062fe62450291358a8d45bd6a0a` exact push CI 52719864379
+passed before this follow-up checkpoint.

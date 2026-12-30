@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyInboxRoute, inboxHref, parseInboxRoute } from "./inbox-route";
+import {
+	emptyInboxRoute,
+	inboxHref,
+	inboxSignInHref,
+	parseInboxRoute,
+	safeInboxReturn,
+} from "./inbox-route";
 
 test("inbox route round-trips bounded filters without private message content", () => {
 	const route = {
@@ -78,4 +84,39 @@ test("unified conversation routes never carry a conflicting mailbox or target", 
 		"?all=false",
 	])
 		assert.equal(parseInboxRoute(query).invalid, true);
+});
+
+test("sign-in return targets allow only canonical local inbox routes", () => {
+	const route = {
+		...emptyInboxRoute,
+		unified: true,
+		view: "conversations" as const,
+		query: "late reservation",
+		unread: true,
+	};
+	const href = inboxHref(route);
+	assert.equal(safeInboxReturn(href), href);
+	assert.equal(
+		new URLSearchParams(inboxSignInHref(route).split("?")[1]).get("returnTo"),
+		href,
+	);
+	for (const value of [
+		null,
+		undefined,
+		"",
+		"https://example.test/inbox",
+		"//example.test",
+		"/\\example.test",
+		"javascript:alert(1)",
+		"/inbox/../login",
+		"/inbox#anything",
+		"/inbox?mailbox=bad",
+		"/inbox?unified=1",
+		`/inbox?q=${"a".repeat(6000)}`,
+	])
+		assert.equal(safeInboxReturn(value), "/inbox");
+	assert.equal(
+		safeInboxReturn("/inbox?redirect=https://example.test"),
+		"/inbox",
+	);
 });

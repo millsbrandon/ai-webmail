@@ -7,6 +7,7 @@ import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
 } from "../../lib/auth/csrf-client";
+import { safeInboxReturn } from "../../lib/inbox-route";
 import { SecurityPanel } from "./security-panel";
 import { SessionPanel } from "./session-panel";
 
@@ -28,12 +29,21 @@ type FormState =
 
 export function LoginForm() {
 	const [state, setState] = useState<FormState>({ status: "loading" });
+	const [returnTo, setReturnTo] = useState("/inbox");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [recoveryCode, setRecoveryCode] = useState("");
 	const [showRecovery, setShowRecovery] = useState(false);
 	const [passkeySupported, setPasskeySupported] = useState(false);
 
+	useEffect(() => {
+		const params = new URLSearchParams(window.location.search);
+		setReturnTo(
+			params.getAll("returnTo").length === 1
+				? safeInboxReturn(params.get("returnTo"))
+				: "/inbox",
+		);
+	}, []);
 	useEffect(() => {
 		let cancelled = false;
 
@@ -262,7 +272,7 @@ export function LoginForm() {
 		return (
 			<div aria-live="polite" className="auth-success">
 				<p>Signed in as {state.user.displayName}.</p>
-				<a className="button button-primary" href="/inbox">
+				<a className="button button-primary" href={returnTo}>
 					Open inbox
 				</a>
 				<Link href="/mailbox-setup">
