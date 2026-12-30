@@ -15,23 +15,37 @@ export type PolicyCondition =
 	| { kind: "default" }
 	| { kind: "event"; occurrenceId: string; tradingDate: string }
 	| { kind: "override"; tradingDate: string; occurrenceId: string | null };
-export type PolicyFact = PolicyScope & {
+export type PolicyHistoryNode = PolicyScope & {
 	id: string;
-	sourceId: string;
-	evidenceId: string;
-	authorityId: string;
-	approvalId: string;
-	approvedAt: string;
-	status: "approved" | "revoked";
-	visibility: "shared" | "private";
-	confidence: number;
-	valueMinor: number;
+	declaredAt: string;
 	validFrom: string;
 	validUntil: string;
-	approvedUntil: string;
 	supersedes: string | null;
 	condition: PolicyCondition;
 };
+export type PolicyEligibility =
+	| {
+			nodeId: string;
+			state: "eligible";
+			valueMinor: number;
+			sourceId: string;
+			evidenceId: string;
+			authorityId: string;
+			approvalId: string;
+			approvedAt: string;
+			eligibleUntil: string;
+			confidence: number;
+	  }
+	| {
+			nodeId: string;
+			state: "unavailable";
+			reason:
+				| "source_withdrawn"
+				| "authority_lost"
+				| "approval_revoked"
+				| "approval_expired"
+				| "evidence_unavailable";
+	  };
 export type PolicyOccurrence = {
 	id: string;
 	venueId: string;
@@ -45,8 +59,10 @@ export type PolicyInput = {
 	at: string;
 	timezone: string;
 	cutoffMinute: number;
-	factsComplete: boolean;
-	facts: PolicyFact[];
+	historyComplete: boolean;
+	eligibilityComplete: boolean;
+	history: PolicyHistoryNode[];
+	eligibility: PolicyEligibility[];
 	authorities: string[];
 	schedule: {
 		complete: boolean;
@@ -96,7 +112,9 @@ export type PolicyResult =
 				| "event_exception"
 				| "explicit_occurrence_override";
 	  };
-const review = (reason: PolicyReviewReason): PolicyResult => ({
+const review = (
+	reason: PolicyReviewReason,
+): Extract<PolicyResult, { status: "review" }> => ({
 	status: "review",
 	reason,
 });
@@ -183,20 +201,45 @@ function calendar(zone: string) {
 	};
 	return { parts, boundary };
 }
-export function selectPolicy(input: PolicyInput): PolicyResult {
+export type PolicyPlanInput = Omit<
+	PolicyInput,
+	"eligibility" | "eligibilityComplete" | "authorities"
+>;
+export type PolicyPlanResult =
+	| Extract<PolicyResult, { status: "review" }>
+	| {
+			status: "planned";
+			applicable: PolicyHistoryNode[];
+			tradingDate: string;
+			occurrenceId: string | null;
+			occurrenceEvidenceId: string | null;
+			scheduleEvidenceId: string;
+	  };
+/** Metadata planning only, never an authorization token. Allows repository readers to avoid loading withheld historical values. */
+export function planPolicyHistory(input: PolicyPlanInput): PolicyPlanResult {
 	// Runtime validation is intentional even though callers have a TypeScript contract.
 	if (
 		!input?.scope ||
+		Object.keys(input).some(
+			(k) =>
+				![
+					"scope",
+					"at",
+					"timezone",
+					"cutoffMinute",
+					"historyComplete",
+					"history",
+					"schedule",
+				].includes(k),
+		) ||
 		!input.schedule ||
-		!Array.isArray(input.facts) ||
-		!Array.isArray(input.authorities) ||
+		!Array.isArray(input.history) ||
 		!Array.isArray(input.schedule.events) ||
 		!Array.isArray(input.schedule.dates)
 	)
 		return review("invalid_input");
 	if (
-		input.facts.length > 1000 ||
-		input.authorities.length > 100 ||
+		input.history.length > 1000 ||
 		input.schedule.events.length > 100 ||
 		input.schedule.dates.length > 366
 	)
@@ -205,16 +248,19 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 	if (
 		!Number.isFinite(at) ||
 		!keys.every((k) => id(input.scope[k])) ||
+		Object.keys(input.scope).some(
+			(k) =>
+				![...keys, "currencyMinorDigits", "tax", "minimumQuantity"].includes(k),
+		) ||
 		!validPriceQualifiers(input.scope) ||
 		!/^[a-z][a-z0-9_-]{0,31}$/.test(input.scope.unit) ||
 		!id(input.timezone) ||
 		!Number.isInteger(input.cutoffMinute) ||
 		input.cutoffMinute < 0 ||
-		input.cutoffMinute >= 1440 ||
-		!input.authorities.every(id)
+		input.cutoffMinute >= 1440
 	)
 		return review("invalid_input");
-	if (input.factsComplete !== true) return review("incomplete_facts");
+	if (input.historyComplete !== true) return review("incomplete_facts");
 	let cal: ReturnType<typeof calendar>;
 	try {
 		cal = calendar(input.timezone);
@@ -270,26 +316,42 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 	);
 	if (tonight.length > 1) return review("ambiguous_events"); // No event disambiguation UI yet.
 	const occurrence = tonight[0];
-	const facts = new Map<string, PolicyFact>();
-	for (const f of input.facts) {
+	const facts = new Map<string, PolicyHistoryNode>();
+	for (const f of input.history) {
 		if (
 			!f ||
 			!id(f.id) ||
 			facts.has(f.id) ||
-			!id(f.sourceId) ||
-			!id(f.evidenceId) ||
-			!id(f.approvalId) ||
 			!f.condition ||
+			Object.keys(f.condition).some(
+				(k) =>
+					!(
+						f.condition.kind === "default"
+							? ["kind"]
+							: ["kind", "occurrenceId", "tradingDate"]
+					).includes(k),
+			) ||
 			!["default", "event", "override"].includes(f.condition.kind) ||
-			!Number.isSafeInteger(f.valueMinor) ||
-			f.valueMinor < 0 ||
 			!Number.isFinite(time(f.validFrom)) ||
 			!Number.isFinite(time(f.validUntil)) ||
 			time(f.validFrom) >= time(f.validUntil) ||
-			!Number.isFinite(time(f.approvedUntil)) ||
-			!Number.isFinite(time(f.approvedAt)) ||
-			time(f.approvedAt) > at ||
-			time(f.approvedAt) >= time(f.approvedUntil) ||
+			!Number.isFinite(time(f.declaredAt)) ||
+			time(f.declaredAt) > at ||
+			Object.keys(f).some(
+				(k) =>
+					![
+						...keys,
+						"currencyMinorDigits",
+						"tax",
+						"minimumQuantity",
+						"id",
+						"declaredAt",
+						"validFrom",
+						"validUntil",
+						"supersedes",
+						"condition",
+					].includes(k),
+			) ||
 			(f.supersedes !== null && !id(f.supersedes))
 		)
 			return review("invalid_input");
@@ -301,15 +363,6 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 		)
 			return review("scope_mismatch");
 		if (
-			!input.authorities.includes(f.authorityId) ||
-			f.visibility !== "shared" ||
-			!["approved", "revoked"].includes(f.status) ||
-			!Number.isFinite(f.confidence) ||
-			f.confidence < 0.95 ||
-			f.confidence > 1
-		)
-			return review("untrusted_fact");
-		if (
 			f.condition.kind === "event" &&
 			(!id(f.condition.occurrenceId) || !date(f.condition.tradingDate))
 		)
@@ -320,16 +373,10 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 				(f.condition.occurrenceId !== null && !id(f.condition.occurrenceId)))
 		)
 			return review("invalid_input");
-		if (
-			f.condition.kind !== "default" &&
-			f.condition.tradingDate === tradingDate &&
-			f.condition.occurrenceId !== null &&
-			events.get(f.condition.occurrenceId)?.tradingDate !== tradingDate
-		)
-			return review("incomplete_schedule");
+
 		facts.set(f.id, f);
 	}
-	const successors = new Map<string, PolicyFact>();
+	const successors = new Map<string, PolicyHistoryNode>();
 	for (const f of facts.values()) {
 		if (f.supersedes) {
 			const prior = facts.get(f.supersedes);
@@ -337,20 +384,21 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 				!prior ||
 				successors.has(prior.id) ||
 				conditionKey(prior.condition) !== conditionKey(f.condition) ||
-				time(f.validFrom) < time(prior.validFrom)
+				time(f.validFrom) < time(prior.validFrom) ||
+				time(f.declaredAt) < time(prior.declaredAt)
 			)
 				return review("broken_history");
 			successors.set(prior.id, f);
 		}
 		const seen = new Set<string>();
-		let cur: PolicyFact | undefined = f;
+		let cur: PolicyHistoryNode | undefined = f;
 		while (cur) {
 			if (seen.has(cur.id)) return review("broken_history");
 			seen.add(cur.id);
 			cur = cur.supersedes ? facts.get(cur.supersedes) : undefined;
 		}
 	}
-	const applicable: PolicyFact[] = [];
+	const applicable: PolicyHistoryNode[] = [];
 	for (const f of facts.values()) {
 		if (time(f.validFrom) > at) continue;
 		let later = successors.get(f.id),
@@ -363,6 +411,13 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 			later = successors.get(later.id);
 		}
 		if (superseded || time(f.validUntil) <= at) continue;
+		if (
+			f.condition.kind !== "default" &&
+			f.condition.tradingDate === tradingDate &&
+			f.condition.occurrenceId !== null &&
+			events.get(f.condition.occurrenceId)?.tradingDate !== tradingDate
+		)
+			return review("incomplete_schedule");
 		const c = f.condition;
 		if (
 			c.kind === "default" ||
@@ -373,12 +428,114 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 				c.tradingDate === tradingDate &&
 				c.occurrenceId === (occurrence?.id ?? null))
 		) {
-			if (f.status === "revoked" || time(f.approvedUntil) <= at)
-				return review("policy_review_required");
 			applicable.push(f);
 		}
 	}
-	const rank = (f: PolicyFact) =>
+	if (!applicable.length) return review("no_current_fact");
+	return {
+		status: "planned",
+		applicable,
+		tradingDate,
+		occurrenceId: occurrence?.id ?? null,
+		occurrenceEvidenceId: occurrence?.evidenceId ?? null,
+		scheduleEvidenceId: schedule.evidenceId,
+	};
+}
+/** Pure selection over current trusted eligibility plus immutable ancestry; never an API authorization boundary. */
+export function selectPolicy(input: PolicyInput): PolicyResult {
+	if (
+		!input ||
+		!Array.isArray(input.eligibility) ||
+		!Array.isArray(input.authorities)
+	)
+		return review("invalid_input");
+	if (input.eligibility.length > 1000 || input.authorities.length > 100)
+		return review("capacity");
+	if (input.eligibilityComplete !== true) return review("incomplete_facts");
+	if (!input.authorities.every(id)) return review("invalid_input");
+	const {
+		eligibility: _eligibility,
+		eligibilityComplete: _complete,
+		authorities: _authorities,
+		...metadata
+	} = input;
+	const plan = planPolicyHistory(metadata);
+	if (plan.status !== "planned") return plan;
+	const at = time(input.at),
+		facts = new Map(input.history.map((n) => [n.id, n]));
+	const eligibility = new Map<string, PolicyEligibility>();
+	for (const e of input.eligibility) {
+		if (
+			!e ||
+			!id(e.nodeId) ||
+			!facts.has(e.nodeId) ||
+			eligibility.has(e.nodeId)
+		)
+			return review("invalid_input");
+		if (e.state === "unavailable") {
+			if (
+				![
+					"source_withdrawn",
+					"authority_lost",
+					"approval_revoked",
+					"approval_expired",
+					"evidence_unavailable",
+				].includes(e.reason) ||
+				Object.keys(e).some((k) => !["nodeId", "state", "reason"].includes(k))
+			)
+				return review("invalid_input");
+		} else if (e.state === "eligible") {
+			if (
+				!Number.isSafeInteger(e.valueMinor) ||
+				e.valueMinor < 0 ||
+				!id(e.sourceId) ||
+				!id(e.evidenceId) ||
+				!id(e.authorityId) ||
+				!id(e.approvalId) ||
+				!Number.isFinite(time(e.approvedAt)) ||
+				!Number.isFinite(time(e.eligibleUntil)) ||
+				time(e.approvedAt) >= time(e.eligibleUntil) ||
+				!Number.isFinite(e.confidence) ||
+				e.confidence < 0 ||
+				e.confidence > 1 ||
+				Object.keys(e).some(
+					(k) =>
+						![
+							"nodeId",
+							"state",
+							"valueMinor",
+							"sourceId",
+							"evidenceId",
+							"authorityId",
+							"approvalId",
+							"approvedAt",
+							"eligibleUntil",
+							"confidence",
+						].includes(k),
+				)
+			)
+				return review("invalid_input");
+		} else return review("invalid_input");
+		eligibility.set(e.nodeId, e);
+	}
+	const applicable: Array<
+		PolicyHistoryNode & Extract<PolicyEligibility, { state: "eligible" }>
+	> = [];
+	for (const f of plan.applicable) {
+		const current = eligibility.get(f.id);
+		if (current?.state !== "eligible") return review("policy_review_required");
+		if (
+			!input.authorities.includes(current.authorityId) ||
+			current.confidence < 0.95 ||
+			time(current.approvedAt) > at ||
+			time(current.approvedAt) !== time(f.declaredAt)
+		)
+			return review("untrusted_fact");
+		if (time(current.eligibleUntil) <= at)
+			return review("policy_review_required");
+		applicable.push({ ...f, ...current });
+	}
+	const rank = (f: PolicyHistoryNode) =>
 		f.condition.kind === "override" ? 2 : f.condition.kind === "event" ? 1 : 0;
 	if (!applicable.length) return review("no_current_fact");
 	// Contradictory current facts at any applicable tier need explicit human resolution.
@@ -402,15 +559,15 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 		minimumQuantity: input.scope.minimumQuantity,
 		currency: input.scope.currency,
 		unit: input.scope.unit,
-		tradingDate,
-		occurrenceId: occurrence?.id ?? null,
+		tradingDate: plan.tradingDate,
+		occurrenceId: plan.occurrenceId,
 		condition: first.condition.kind,
 		factIds: chosen.map((f) => f.id),
 		sourceIds: [...new Set(chosen.map((f) => f.sourceId))].sort(),
-		occurrenceEvidenceId: occurrence?.evidenceId ?? null,
+		occurrenceEvidenceId: plan.occurrenceEvidenceId,
 		evidenceIds: [...new Set(chosen.map((f) => f.evidenceId))].sort(),
 		approvalIds: [...new Set(chosen.map((f) => f.approvalId))].sort(),
-		scheduleEvidenceId: schedule.evidenceId,
+		scheduleEvidenceId: plan.scheduleEvidenceId,
 		reason:
 			highest === 2
 				? "explicit_occurrence_override"

@@ -6,17 +6,36 @@ a draft UI or sending. It accepts trusted complete repository records; it is
 not a runtime authorization boundary or proof that a source is authoritative.
 Future callers must obtain current grants and approved source/authority records
 independently of customer text. Do not feed it a truncated retrieval result and
-set `factsComplete` to true.
+claim `historyComplete` or `eligibilityComplete`.
 
 ## Selection contract
 
-The requested organization, mailbox, venue, subject, unit and currency must
-match every supplied fact. Values are nonnegative safe integers in the selected
-currency's minor units; no floating point comparison or currency/unit conversion
-is performed. Facts carry source/evidence/approval/authority IDs, approval time
-and expiry, confidence, visibility, validity, condition and explicit supersession.
-The foundation requires shared visibility, configured authority and confidence
-at least 0.95; these are necessary inputs, not independent authority verification.
+The requested organization, mailbox, venue, audience, subject, unit, currency,
+minor-unit convention, tax treatment and minimum quantity must match all history
+nodes. Values are nonnegative safe integers in the selected currency's minor
+units; no floating-point comparison or implicit currency/unit conversion occurs.
+
+Inputs separate immutable `PolicyHistoryNode` metadata from `PolicyEligibility`.
+Historical nodes contain only scoped identity, declaration time, declared validity,
+condition and supersession. They cannot contain amounts, quotes or source/private
+provenance. Currently eligible entries hold the price and current source/evidence/
+approval/authority proof; an unavailable entry contains only its node ID and a
+bounded reason. Current proof must match the historical declaration time and
+have confidence at least 0.95, an authorized authority and unexpired `eligibleUntil`.
+That lifetime must be the minimum current approval/authority/source-consent expiry,
+not the immutable policy `validUntil`.
+
+`planPolicyHistory` identifies applicable nodes using metadata only. Repository
+callers can then avoid loading irrelevant or withheld historical prices. A plan is
+not permission or a reusable eligibility snapshot. The caller must retain one
+consistent database snapshot and relevant locks through planning, current eligibility
+loading and final selection. `selectPolicy` recomputes applicability and checks all
+applicable unsuperseded nodes; it never trusts a supplied prior plan.
+
+Both completeness assertions are required for final selection. `eligibilityComplete`
+permits omitted irrelevant ancestors/future/past-exception values; a missing
+applicable entry always requires review. The repository must preserve full bounded
+ancestry even when a historical source or authority is no longer accessible.
 
 Resolve explicit revision chains within the same condition before comparing
 conditions. Missing predecessors, cycles, branches, backwards effective dates
@@ -60,10 +79,12 @@ alternative interpretation of today/tonight requires a separate explicit policy
 contract. The caller must supply the authoritative venue configuration; this
 component does not discover it from email text.
 
-Limits: 1,000 facts, 100 authorities, 100 occurrences and 366 schedule dates.
+Limits: 1,000 history nodes, 1,000 eligibility entries, 100 authorities, 100
+occurrences and 366 schedule dates.
 Incomplete inputs, unknown occurrences, malformed records and capacity exhaustion
 return a structured review reason. A selected result returns exact value/unit/
-currency, trading date, occurrence, chosen fact/source/evidence/approval IDs,
+currency, tax, quantity, decimal convention, trading date, occurrence, chosen
+fact/source/evidence/approval IDs,
 schedule evidence, occurrence evidence and the priority reason. No prose answer
 or permission to send is generated.
 
@@ -79,6 +100,18 @@ years, future approvals/successors and input-order-independent provenance.
 Independent review identified stale approval falling through to a cheaper price
 and calendar extremes throwing. Both were fixed and regression-tested; final
 focused review found no remaining blocker. This is partial K02 implementation.
-K01 event capture, authoritative fact promotion/review/persistence, schedule
+K01 runtime event capture, authoritative fact promotion/review/persistence, schedule
 integration, retention, category/budget gates and source-visible draft UI remain
 unfinished. Production remains the qualified manual-mail W23 release.
+
+The current split contract has seventeen grouped policy/history tests, including
+all prior date/price scenarios plus withheld predecessor values, future/effective
+successors, multi-hop ancestry, unavailable applicable exceptions, declared-end
+fallback, irrelevant past events, direct cycles/cross-condition history, missing
+eligibility, metadata-only planning and non-disclosing diagnostics. Unknown fields
+in history/unavailable records are rejected instead of silently carrying private
+content. Independent final review found no remaining blocker.
+
+This remains disconnected: no persisted approval or live selection loader exists.
+Owner-only source sharing does not authorize derived staff-facing policy use; a
+separate scoped, revocable sender consent is required before that integration.

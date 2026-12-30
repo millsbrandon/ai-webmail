@@ -1,10 +1,82 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	type PolicyFact,
-	type PolicyInput,
-	selectPolicy,
+	type PolicyInput as EvidenceInput,
+	type PolicyCondition,
+	type PolicyScope,
+	selectPolicy as selectEvidencePolicy,
 } from "./policy-selection";
+
+type PolicyFact = PolicyScope & {
+	id: string;
+	sourceId: string;
+	evidenceId: string;
+	authorityId: string;
+	approvalId: string;
+	approvedAt: string;
+	status: "approved" | "revoked";
+	visibility: "shared" | "private";
+	confidence: number;
+	valueMinor: number;
+	validFrom: string;
+	validUntil: string;
+	approvedUntil: string;
+	supersedes: string | null;
+	condition: PolicyCondition;
+};
+type PolicyInput = Omit<
+	EvidenceInput,
+	"history" | "eligibility" | "historyComplete" | "eligibilityComplete"
+> & { facts: PolicyFact[]; factsComplete: boolean };
+const selectPolicy = (input: PolicyInput) => {
+	const { facts: _facts, factsComplete: _complete, ...base } = input;
+	return selectEvidencePolicy({
+		...base,
+		historyComplete: input.factsComplete,
+		eligibilityComplete: true,
+		history: input.facts.map((f) => ({
+			organizationId: f.organizationId,
+			mailboxId: f.mailboxId,
+			venueId: f.venueId,
+			audience: f.audience,
+			subject: f.subject,
+			unit: f.unit,
+			currency: f.currency,
+			currencyMinorDigits: f.currencyMinorDigits,
+			tax: f.tax,
+			minimumQuantity: f.minimumQuantity,
+			id: f.id,
+			declaredAt: f.approvedAt,
+			validFrom: f.validFrom,
+			validUntil: f.validUntil,
+			supersedes: f.supersedes,
+			condition: f.condition,
+		})),
+		eligibility: input.facts.map((f) =>
+			f.status === "revoked" || f.visibility !== "shared"
+				? {
+						nodeId: f.id,
+						state: "unavailable" as const,
+						reason:
+							f.status === "revoked"
+								? ("approval_revoked" as const)
+								: ("source_withdrawn" as const),
+					}
+				: {
+						nodeId: f.id,
+						state: "eligible" as const,
+						valueMinor: f.valueMinor,
+						sourceId: f.sourceId,
+						evidenceId: f.evidenceId,
+						authorityId: f.authorityId,
+						approvalId: f.approvalId,
+						approvedAt: f.approvedAt,
+						eligibleUntil: f.approvedUntil,
+						confidence: f.confidence,
+					},
+		),
+	});
+};
 
 const scope = {
 	organizationId: "org",
