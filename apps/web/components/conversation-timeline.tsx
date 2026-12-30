@@ -20,6 +20,9 @@ type Message = {
 		complete: boolean;
 	};
 };
+
+import { emptyInboxRoute, inboxHref } from "../lib/inbox-route";
+
 type Props = {
 	organizationId: string;
 	mailboxId: string;
@@ -31,6 +34,7 @@ type Props = {
 	correcting: boolean;
 	onCorrecting: (value: boolean) => void;
 	onSelect: (messageId: string) => void;
+	onOpenConversation: (conversationId: string) => void;
 	previewId: string;
 	onPreviewChange: (id: string) => void;
 	onDownload: (index: number, name: string, messageId: string) => void;
@@ -294,6 +298,30 @@ export function ConversationTimeline(props: Props) {
 					<AppIcon name="RefreshCw" />
 				</button>
 			</header>
+			{view?.conversationId && (
+				<a
+					href={inboxHref({
+						...emptyInboxRoute,
+						mailboxId,
+						conversationId: view.conversationId,
+					})}
+					aria-disabled={props.disabled || props.correcting}
+					onClick={(event) => {
+						if (
+							event.metaKey ||
+							event.ctrlKey ||
+							event.shiftKey ||
+							event.altKey
+						)
+							return;
+						event.preventDefault();
+						if (!props.disabled && !props.correcting && view.conversationId)
+							props.onOpenConversation(view.conversationId);
+					}}
+				>
+					Open stable conversation link
+				</a>
+			)}
 			{notice && <p role="status">{notice}</p>}
 			{view && view.readiness !== "complete" && (
 				<p className="conversation-notice" role="status">

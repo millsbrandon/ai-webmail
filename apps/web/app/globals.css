@@ -2850,3 +2850,73 @@ input:focus-visible {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
+
+.conversation-entry {
+	min-width: 0;
+	overflow: auto;
+	padding: 16px;
+	background: var(--surface);
+	overflow-wrap: anywhere;
+}
+.conversation-entry header,
+.conversation-entry nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+.stored-inbox .conversation-entry h2 {
+	flex: 1 1 180px;
+	margin: 0;
+}
+.conversation-entry ol {
+	list-style: none;
+	padding: 0;
+}
+.stored-inbox .conversation-entry li {
+	border-bottom: 1px solid var(--border-decorative);
+}
+.conversation-entry-message {
+	display: grid;
+	gap: 6px;
+	width: 100%;
+	text-align: start;
+	overflow-wrap: anywhere;
+	padding: 12px;
+}
+.conversation-entry-control {
+	min-height: 44px;
+	max-width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var(--border-control);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--text);
+	overflow-wrap: anywhere;
+}
+.conversation-entry-control:hover:not(:disabled) {
+	background: var(--surface-muted);
+}
+.conversation-entry-control:disabled {
+	opacity: 0.55;
+}
+.conversation-entry .conversation-entry-message {
+	border: 0;
+	border-radius: 0;
+	padding: 14px 8px;
+	font-size: 14px;
+}
+.conversation-entry-subject {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: 15px;
+}
+.conversation-entry-meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-muted);
+	font-size: 13px;
+}

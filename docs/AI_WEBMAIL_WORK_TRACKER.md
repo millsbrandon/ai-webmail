@@ -2487,3 +2487,34 @@ integration run passed 79 tests; no backend/schema changes followed that run.
 `npm run test:e2e` passed 33 with one existing opt-in skip. No new migration or
 dependency was introduced. Staged/tree and full-history secret scans are required
 before the remote checkpoint.
+
+### W18 — Stable conversation entry checkpoint
+
+PR76 (`6ee7400115629dfc859067e5fd6d9fd5ddab7a33`) exact push CI 52716722524
+passed. Its validated URL/history foundation is extended with mailbox-scoped
+`conversation` URLs. Conflicting provider-message IDs and non-inbox view selectors
+are rejected. Merged aliases replace the current URL with the canonical identity.
+A paged logical-message entry allows an explicit message choice into the existing
+reader; it does not silently choose a reply target or mark metadata-only views
+read. The reader exposes the stable conversation link. Removal of a folder copy
+still resolves the conversation and another available copy. Missing/revoked scopes
+clear content; no persistent mail cache or new backend/migration was introduced.
+
+The real-HTTP synthetic fixture covers 52-message pagination, stale-folder-token
+409 recovery, alias replacement, duplicate-copy deletion, explicit selection,
+foreign mailbox denial and revocation. Widths 280/320/390/768/1440 passed in both
+themes with long content, no horizontal overflow, >=44px controls and 320px axe
+checks/screenshots. Review caught an invalid empty first-page revision token and
+undersized unthemed controls; both were fixed and tested. Full browser regression
+passed 34 with one existing opt-in performance skip; the focused UI test passed
+after the final styling change. Typecheck, lint, web/worker builds and 104 unit
+tests passed. Existing 79-test integration evidence applies to unchanged backend
+services; no new integration run is claimed. Evidence:
+`docs/evidence/W18-conversation-routes/`.
+
+W18 remains active, 12/40 complete. Next: unified authorized views, conversation
+list/count semantics and sign-in return navigation, then release qualification.
+These two navigation checkpoints are not yet deployed. No provider/customer-data,
+external-send or paid integration gates changed.
+Independent final source/screenshot review found no remaining blocker for this
+increment; the reviewer did not rerun tests.
