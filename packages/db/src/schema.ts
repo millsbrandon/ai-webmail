@@ -3,6 +3,7 @@ import {
 	bigint,
 	boolean,
 	check,
+	customType,
 	foreignKey,
 	index,
 	integer,
@@ -17,6 +18,9 @@ import {
 } from "drizzle-orm/pg-core";
 
 const app = pgSchema("app");
+const bytes = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType: () => "bytea",
+});
 
 export const systemSettings = app.table("system_settings", {
 	key: text("key").primaryKey(),
@@ -887,6 +891,181 @@ export const moveRecoveries = app.table(
 		check(
 			"move_recovery_mode",
 			sql`(${t.mode}='source' AND ${t.candidateId} IS NULL AND ${t.candidateUid} IS NULL) OR (${t.mode}='destination' AND ${t.candidateId} IS NOT NULL AND ${t.candidateUid} IS NOT NULL AND ${t.candidateUid} BETWEEN 1 AND 4294967295)`,
+		),
+	],
+);
+
+// Independent of drafts: sending/discarding a draft must not erase provider evidence.
+export const draftMirrorHeads = app.table(
+	"draft_mirror_heads",
+	{
+		draftId: uuid("draft_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		path: text("path").notNull(),
+		desiredVersion: integer("desired_version").notNull(),
+		desiredState: text("desired_state")
+			.$type<"present" | "removed">()
+			.notNull()
+			.default("present"),
+		desiredActorId: uuid("desired_actor_id").notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		unique("draft_mirror_head_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.draftId,
+		),
+		check(
+			"draft_mirror_head_version",
+			sql`${t.desiredVersion} BETWEEN 1 AND 2147483646`,
+		),
+		check(
+			"draft_mirror_head_state",
+			sql`${t.desiredState} IN ('present','removed')`,
+		),
+		check(
+			"draft_mirror_head_path",
+			sql`length(${t.path}) BETWEEN 1 AND 1024 AND ${t.path} !~ E'[\\r\\n]'`,
+		),
+	],
+);
+
+export type DraftProviderCopy = {
+	path: string;
+	uid: number;
+	uidValidity: number;
+	size: number;
+	contentHash: string;
+};
+export type DraftProviderPreflight = {
+	path: string;
+	uidValidity: number;
+	startUidNext: number;
+	size: number;
+	contentHash: string;
+};
+export const draftMirrorAttempts = app.table(
+	"draft_mirror_attempts",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		draftId: uuid("draft_id").notNull(),
+		kind: text("kind").$type<"append" | "retire">().notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id").notNull(),
+		path: text("path").notNull(),
+		state: text("state")
+			.$type<
+				| "queued"
+				| "submitting"
+				| "verification_pending"
+				| "completed"
+				| "unknown"
+				| "conflict"
+				| "failed"
+				| "cancelled"
+			>()
+			.notNull()
+			.default("queued"),
+		raw: bytes("raw"),
+		contentHash: text("content_hash"),
+		size: integer("size"),
+		// For append, the optional previous copy; for retirement, its exact target.
+		targetCopy: jsonb("target_copy").$type<DraftProviderCopy>(),
+		preflight: jsonb("preflight").$type<DraftProviderPreflight>(),
+		acknowledged: jsonb("acknowledged").$type<DraftProviderCopy>(),
+		reason: text("reason"),
+		dueAt: timestamp("due_at", { withTimezone: true }).notNull().defaultNow(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.draftId],
+			foreignColumns: [
+				draftMirrorHeads.organizationId,
+				draftMirrorHeads.mailboxId,
+				draftMirrorHeads.draftId,
+			],
+		}).onDelete("cascade"),
+		check(
+			"draft_mirror_attempt_version",
+			sql`${t.version} BETWEEN 1 AND 2147483646`,
+		),
+		check(
+			"draft_mirror_attempt_path",
+			sql`length(${t.path}) BETWEEN 1 AND 1024 AND ${t.path} !~ E'[\\r\\n]'`,
+		),
+		check(
+			"draft_mirror_attempt_state",
+			sql`${t.state} IN ('queued','submitting','verification_pending','completed','unknown','conflict','failed','cancelled')`,
+		),
+		check(
+			"draft_mirror_attempt_payload",
+			sql`(${t.kind}='append' AND ${t.raw} IS NOT NULL AND ${t.size} IS NOT NULL AND ${t.size} BETWEEN 1 AND 41943040 AND octet_length(${t.raw})=${t.size} AND ${t.contentHash} IS NOT NULL AND ${t.contentHash} ~ '^[a-f0-9]{64}$') OR (${t.kind}='retire' AND ${t.raw} IS NULL AND ${t.size} IS NULL AND ${t.contentHash} IS NULL AND ${t.targetCopy} IS NOT NULL)`,
+		),
+		check(
+			"draft_mirror_attempt_receipt",
+			sql`(${t.kind}='append' AND (${t.state} NOT IN ('verification_pending','completed') OR ${t.acknowledged} IS NOT NULL)) OR (${t.kind}='retire' AND ${t.acknowledged} IS NULL)`,
+		),
+
+		check(
+			"draft_mirror_target_valid",
+			sql`${t.targetCopy} IS NULL OR app.draft_copy_valid(${t.targetCopy},${t.path})`,
+		),
+		check(
+			"draft_mirror_ack_valid",
+			sql`${t.acknowledged} IS NULL OR (app.draft_copy_valid(${t.acknowledged},${t.path}) AND ${t.acknowledged}->>'contentHash'=${t.contentHash} AND (${t.acknowledged}->>'size')::integer=${t.size})`,
+		),
+		check(
+			"draft_mirror_preflight_valid",
+			sql`(${t.preflight} IS NULL AND (${t.kind}='retire' OR ${t.state} IN ('queued','failed','cancelled','conflict'))) OR (${t.preflight} IS NOT NULL AND ${t.kind}='append' AND app.draft_copy_valid(jsonb_build_object('path',${t.preflight}->'path','uid',${t.preflight}->'startUidNext','uidValidity',${t.preflight}->'uidValidity','size',${t.preflight}->'size','contentHash',${t.preflight}->'contentHash'),${t.path}) AND ${t.preflight}->>'contentHash'=${t.contentHash} AND (${t.preflight}->>'size')::integer=${t.size})`,
+		),
+		check(
+			"draft_mirror_ack_matches_preflight",
+			sql`${t.acknowledged} IS NULL OR (${t.preflight} IS NOT NULL AND ${t.acknowledged}->'uidValidity'=${t.preflight}->'uidValidity' AND (${t.acknowledged}->>'uid')::bigint >= (${t.preflight}->>'startUidNext')::bigint)`,
+		),
+
+		uniqueIndex("draft_mirror_one_append_version")
+			.on(t.organizationId, t.mailboxId, t.draftId, t.version)
+			.where(
+				sql`${t.kind}='append' AND ${t.state} NOT IN ('failed','cancelled')`,
+			),
+		uniqueIndex("draft_mirror_one_retirement")
+			.on(
+				t.organizationId,
+				t.mailboxId,
+				t.draftId,
+				t.path,
+				sql`(((${t.targetCopy}->>'uidValidity')::numeric)::bigint)`,
+				sql`(((${t.targetCopy}->>'uid')::numeric)::bigint)`,
+			)
+			.where(
+				sql`${t.kind}='retire' AND ${t.state} NOT IN ('failed','cancelled')`,
+			),
+		uniqueIndex("draft_mirror_one_active_attempt")
+			.on(t.organizationId, t.mailboxId, t.draftId)
+			.where(
+				sql`${t.state} IN ('queued','submitting','verification_pending','unknown','conflict')`,
+			),
+		index("draft_mirror_due").on(
+			t.organizationId,
+			t.mailboxId,
+			t.state,
+			t.dueAt,
 		),
 	],
 );

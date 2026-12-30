@@ -74,3 +74,29 @@ retains Bcc in private serialized MIME. The existing outbound-send path retains
 its separate tested Bcc handling. Snapshot bytes must be stored once per attempt;
 MIME boundaries can differ if rendered again. Local serialization does not enable
 provider writes or establish live interoperability.
+
+## Durable ledger foundation
+
+Migrations 0026–0029 add a mirror head and immutable append/retirement attempts.
+They remain disconnected from live save/send/discard and provider processing.
+The head keeps latest desired version/actor and a monotonic removed state; it has
+no foreign key to the deletable draft row. Attempts retain their original actor,
+version, MIME bytes, exact target and write-once preflight/acknowledgement evidence.
+
+Creation is scoped to the head's organization, mailbox, draft and exact path.
+Append creation requires its present desired version and actor. Retirement
+requires an exact copy acknowledged by a completed append. Only queued attempts
+without submission evidence can be inserted. One active attempt per draft blocks
+new work during uncertainty; accepted append versions and retirement provider
+identities are unique. UID/epoch keys are numeric, so JSON numeric formatting
+cannot bypass retirement uniqueness. Copy evidence checks reject missing JSON
+fields, fractional or out-of-range identities and mismatched byte/hash metadata.
+
+Database guards are not mailbox authorization. Upcoming services must check
+current grants, lock draft then head then attempt consistently, and fence each
+completion by attempt ID/state. A definitive pre-submit failure can release an
+active slot; an ambiguous provider response cannot. Send intent and removal state
+must commit together, without making mirror cleanup part of SMTP retries.
+Payload retention and cleanup remain explicit unfinished work; do not accumulate
+unbounded snapshots or enable this ledger in production before budgets and
+recovery controls are implemented.

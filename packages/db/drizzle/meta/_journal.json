@@ -183,6 +183,34 @@
 			"when": 1798599451044,
 			"tag": "0025_unusual_sersi",
 			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1798601630570,
+			"tag": "0026_woozy_nuke",
+			"breakpoints": true
+		},
+		{
+			"idx": 27,
+			"version": "7",
+			"when": 1798601681925,
+			"tag": "0027_orange_sabretooth",
+			"breakpoints": true
+		},
+		{
+			"idx": 28,
+			"version": "7",
+			"when": 1798601903487,
+			"tag": "0028_wise_johnny_blaze",
+			"breakpoints": true
+		},
+		{
+			"idx": 29,
+			"version": "7",
+			"when": 1798601965276,
+			"tag": "0029_freezing_wolfpack",
+			"breakpoints": true
 		}
 	]
 }

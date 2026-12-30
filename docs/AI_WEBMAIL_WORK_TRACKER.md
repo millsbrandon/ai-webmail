@@ -1669,3 +1669,34 @@ This remains disconnected preparation: no migration, provider mutation, live
 activation or completed Drafts interoperability claim. Next is the durable head
 and immutable attempt history, with consistent lock order, generation fencing,
 atomic send/discard tombstones and separate cleanup state. Production stays PR49.
+
+### W19 — Durable mirror ledger foundation
+
+PR52 `357c3a92061300ccfd227ab2c05efa9bdcabb18f` passed exact push CI
+`52671658799`. Continue on `feat/W19-draft-mirror-ledger` with separate desired
+heads and immutable provider attempts. Draft deletion does not cascade away
+provider evidence. Heads cannot regress or resurrect removed drafts; attempts
+retain actor/version/bytes/target and write-once submission evidence. Initial
+creation requires queued state, matching scope/path and current desired append
+actor/version. Retirement can target only a verified completed app copy.
+
+Independent review identified initial-state/path gaps and JSON numeric formatting
+bypassing a text uniqueness key. Creation guards and canonical numeric indexes
+now close those gaps, with regressions. Re-review found no remaining blocker for
+this disconnected foundation. Database tests cover concurrent queue creation,
+cross-scope rejection, altered evidence, malformed/null/fractional identities,
+wrong mapping, durable tombstones, source draft deletion, transition/replay
+rejection, untracked/duplicate retirement and numeric identity equivalence.
+
+Migrations 0026–0029 passed on the existing isolated test DB and from scratch in
+a separate temporary DB (all 30 migrations); scratch DB removed. A generated
+expression-index parenthesis error was fixed before successful migration and
+publication. Schema generation reports no drift. Lint/typecheck, 77 unit and
+55 integration tests and both builds pass. Browser tests were not repeated for
+this nonvisual, disconnected schema increment; PR52's full suite is recorded
+above. Source/staged secret scans precede publication.
+
+No live schema change or worker/web hook is included. Next: scoped bounded
+services, atomic save/send/discard integration, exact-attempt fencing, recovery
+and visible status before enabling provider drafts. Production remains PR49
+with 26 migrations; W19 is still the sole active implementation task.
