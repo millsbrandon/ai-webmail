@@ -372,6 +372,13 @@
 			"when": 1798631777695,
 			"tag": "0052_puzzling_thunderbolt_ross",
 			"breakpoints": true
+		},
+		{
+			"idx": 53,
+			"version": "7",
+			"when": 1798633213576,
+			"tag": "0053_colorful_manta",
+			"breakpoints": true
 		}
 	]
 }

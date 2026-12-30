@@ -1748,3 +1748,76 @@ export const manualReviewProofs = app.table(
 		),
 	],
 );
+
+// Internal submission evidence; never a queue or permission to retry SMTP.
+export const reviewedSubmissionAttempts = app.table(
+	"reviewed_submission_attempts",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull().unique(),
+		payloadDigest: text("payload_digest").notNull(),
+		mimeDigest: text("mime_digest").notNull(),
+		sender: text("sender").notNull(),
+		envelope: jsonb("envelope").$type<string[]>().notNull(),
+		preparedAt: timestamp("prepared_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		unique("reviewed_attempt_scope").on(t.organizationId, t.mailboxId, t.id),
+		foreignKey({
+			name: "reviewed_attempt_review",
+			columns: [t.organizationId, t.mailboxId, t.intentId],
+			foreignColumns: [
+				manualReviewProofs.organizationId,
+				manualReviewProofs.mailboxId,
+				manualReviewProofs.intentId,
+			],
+		}).onDelete("cascade"),
+		check(
+			"reviewed_attempt_digests",
+			sql`${t.payloadDigest} ~ '^[a-f0-9]{64}$' and ${t.mimeDigest} ~ '^[a-f0-9]{64}$'`,
+		),
+		check(
+			"reviewed_attempt_envelope",
+			sql`jsonb_typeof(${t.envelope})='array' and jsonb_array_length(${t.envelope}) between 1 and 50`,
+		),
+	],
+);
+export const submissionAcknowledgements = app.table(
+	"submission_acknowledgements",
+	{
+		attemptId: uuid("attempt_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		state: text("state", {
+			enum: ["accepted", "partial", "rejected"],
+		}).notNull(),
+		accepted: jsonb("accepted").$type<string[]>().notNull(),
+		rejected: jsonb("rejected").$type<string[]>().notNull(),
+		observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+		recordedAt: timestamp("recorded_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		foreignKey({
+			name: "submission_ack_attempt",
+			columns: [t.organizationId, t.mailboxId, t.attemptId],
+			foreignColumns: [
+				reviewedSubmissionAttempts.organizationId,
+				reviewedSubmissionAttempts.mailboxId,
+				reviewedSubmissionAttempts.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"submission_ack_state",
+			sql`${t.state} in ('accepted','partial','rejected')`,
+		),
+		check("submission_ack_time", sql`${t.recordedAt} >= ${t.observedAt}`),
+		check(
+			"submission_ack_recipients",
+			sql`jsonb_typeof(${t.accepted})='array' and jsonb_typeof(${t.rejected})='array' and jsonb_array_length(${t.accepted})+jsonb_array_length(${t.rejected}) between 1 and 50`,
+		),
+	],
+);

@@ -3098,3 +3098,46 @@ churn was restored because this increment changes no UI. History scan passed
 Independent final review found no remaining blocker. Next: immutable prepared
 submission and exact adapter acknowledgement evidence, still synthetic and
 unreachable from live transport until integration review.
+
+
+### W25 prepared submission and acknowledgement evidence — 30 December 2026
+
+PR93 `20f2701afd5f2a4b2c7890cd98ba22c0eedc6d2e` passed exact push
+[CI 52747118222](https://github.com/millsbrandon/ai-webmail/actions/runs/52747118222).
+The next disconnected worker helpers bind one immutable immediate-manual attempt
+to the exact reviewed payload, rendered MIME, configured sender and complete
+envelope. Current grants/credentials and undo/proof validity are rechecked;
+scheduled/conditional paths remain excluded. Only a newly committed attempt
+returns raw bytes; retries/crashes never authorize another submission.
+
+The acknowledgement recorder accepts internal adapter evidence against that
+attempt, requires complete disjoint accepted/rejected coverage and original local
+observation time, and distinguishes full/partial/rejected results. Conflicting
+receipts cannot overwrite history. Late recording after session/grant/credential
+changes or source deletion documents a past action without granting send access.
+Sent reconciliation and delivery remain separate. No actual SMTP hook is wired.
+
+Independent review found a nested-transaction boundary: a savepoint could return
+bytes before the outer commit. Preparation now requires a root PostgreSQL pool,
+constructs its own transaction and rejects transaction handles. Cheap initial
+time checks plus a final post-render check prevent expired claims. A test-only
+pool proxy pauses the final real clock query until expiry; tests confirm no claim
+or attempt is created. Final independent review found no remaining blocker.
+
+Synthetic tests cover racing claims, exact MIME identity and Bcc privacy,
+malformed/missing/overlapping acknowledgement recipients, scope/time/hash errors,
+exact/conflicting retries, cancellation/schedule/content/proof guards, logout
+versus grant loss, late recording after deletion/rotation and simulated proof
+storage rollback without resubmission. All 54 fresh/upgraded migrations pass.
+W25 remains the sole active task, 15/40; production remains W23/48 migrations.
+Real adapter wiring and runtime acceptance are not implied. Final validation
+and publication evidence follows.
+
+Final validation: 131 unit tests, 92 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 54
+fresh/upgraded migrations passed. Historical screenshots were restored; no UI
+change is claimed. History secret scan passed 120 commits; staged scan and exact
+remote tree verification precede publication. Independent final review is clear.
+Next: persisted learning authorization/rules and exact-context category decisions,
+with bounded complete snapshots and immediate revocation semantics. Manual review
+provenance must remain distinct from an unsupported claim of human authorship.
