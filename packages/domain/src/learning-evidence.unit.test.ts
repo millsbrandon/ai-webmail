@@ -59,7 +59,8 @@ const fixture = () => {
 				direction: "outbound",
 				payloadDigest: digest,
 				contextId: "question",
-				contextRevision: 3,
+				contextDecisionVersion: 3,
+				contextEvidenceDigest: "d".repeat(64),
 				origin: "human",
 				privacy: "potential_shared_policy",
 				reviewId: "review",
@@ -71,7 +72,8 @@ const fixture = () => {
 				...scope,
 				id: "category",
 				contextId: "question",
-				contextRevision: 3,
+				contextDecisionVersion: 3,
+				contextEvidenceDigest: "d".repeat(64),
 				category: "customer",
 				confidence: 1,
 				active: true,
@@ -230,7 +232,13 @@ test("business and uncertain categories, missing proof and scope/permission chan
 			s.categories[0].confidence = 0.5;
 		},
 		(s: LearningState) => {
-			s.categories[0].contextRevision = 2;
+			s.categories[0].contextDecisionVersion = 2;
+		},
+		(s: LearningState) => {
+			s.categories[0].contextEvidenceDigest = "e".repeat(64);
+		},
+		(s: LearningState) => {
+			s.sources[0].contextEvidenceDigest = "invalid";
 		},
 		(s: LearningState) => {
 			s.reviews = [];
@@ -443,4 +451,31 @@ test("new event IDs cannot recapture the same immutable source revision", () => 
 	assert.equal(evaluateLearningEvent(event, state).reason, "duplicate");
 	state.events[0].payloadDigest = "c".repeat(64);
 	assert.equal(evaluateLearningEvent(event, state).reason, "event_conflict");
+});
+
+test("newer legal or revoked decisions cannot be hidden by an old customer decision version", () => {
+	for (const active of [true, false]) {
+		const { event, state } = fixture();
+		state.categories.push({
+			...state.categories[0],
+			id: "newer-decision",
+			contextDecisionVersion: 4,
+			category: "legal",
+			active,
+		});
+		assert.equal(
+			evaluateLearningEvent(event, state).reason,
+			"category_unavailable",
+		);
+	}
+	const { event, state } = fixture();
+	state.categories.push({
+		...state.categories[0],
+		id: "conflicting-same-version",
+		active: false,
+	});
+	assert.equal(
+		evaluateLearningEvent(event, state).reason,
+		"category_unavailable",
+	);
 });

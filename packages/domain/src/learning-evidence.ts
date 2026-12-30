@@ -59,7 +59,8 @@ export type LearningState = {
 			direction: "inbound" | "outbound";
 			payloadDigest: string;
 			contextId: string;
-			contextRevision: number;
+			contextDecisionVersion: number;
+			contextEvidenceDigest: string;
 			origin:
 				| "human"
 				| "ai_assisted"
@@ -74,7 +75,8 @@ export type LearningState = {
 	categories: Array<
 		ScopedRecord & {
 			contextId: string;
-			contextRevision: number;
+			contextDecisionVersion: number;
+			contextEvidenceDigest: string;
 			category: LearningCategory;
 			confidence: number;
 			active: boolean;
@@ -306,8 +308,9 @@ export function evaluateLearningEvent(
 		source.direction !== event.direction ||
 		source.payloadDigest !== fingerprint.digest ||
 		!id(source.contextId) ||
-		!Number.isSafeInteger(source.contextRevision) ||
-		source.contextRevision < 1
+		!hash(source.contextEvidenceDigest) ||
+		!Number.isSafeInteger(source.contextDecisionVersion) ||
+		source.contextDecisionVersion < 1
 	)
 		return excluded("source_mismatch");
 	const old =
@@ -331,15 +334,31 @@ export function evaluateLearningEvent(
 		return evidence("duplicate");
 	}
 	const now = instant(state.now);
-	const categories = state.categories.filter(
-		(c) =>
-			scopeMatches(c, event) &&
-			c.contextId === source.contextId &&
-			c.contextRevision === source.contextRevision &&
-			c.active === true,
+	const contextCategories = state.categories.filter(
+		(c) => scopeMatches(c, event) && c.contextId === source.contextId,
 	);
 	if (
+		contextCategories.some(
+			(c) =>
+				!Number.isSafeInteger(c.contextDecisionVersion) ||
+				c.contextDecisionVersion < 1,
+		)
+	)
+		return excluded("category_unavailable");
+	const newestDecisionVersion = Math.max(
+		0,
+		...contextCategories.map((c) => c.contextDecisionVersion),
+	);
+	const categories = contextCategories.filter((c) => c.active === true);
+	if (
 		categories.length !== 1 ||
+		source.contextDecisionVersion !== newestDecisionVersion ||
+		categories[0].contextDecisionVersion !== source.contextDecisionVersion ||
+		contextCategories.filter(
+			(c) => c.contextDecisionVersion === newestDecisionVersion,
+		).length !== 1 ||
+		!hash(categories[0].contextEvidenceDigest) ||
+		categories[0].contextEvidenceDigest !== source.contextEvidenceDigest ||
 		!Number.isFinite(instant(categories[0].expiresAt)) ||
 		instant(categories[0].expiresAt) <= now ||
 		!Number.isFinite(categories[0].confidence) ||
