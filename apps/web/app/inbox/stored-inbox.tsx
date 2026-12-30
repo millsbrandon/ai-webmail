@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConversationEntry } from "../../components/conversation-entry";
 import {
 	ConversationTimeline,
 	MessageRecipients,
@@ -224,6 +225,17 @@ export function StoredInbox() {
 				</section>
 			) : !boxes || !navigation.ready ? (
 				<p role="status">{catalogNotice || "Opening inbox…"}</p>
+			) : box && route.conversationId ? (
+				<ConversationEntry
+					key={`${viewSession}:${box.organizationId}:${box.id}:${route.conversationId}`}
+					organizationId={box.organizationId}
+					mailboxId={box.id}
+					conversationId={route.conversationId}
+					refresh={validatedRevision}
+					request={api}
+					navigate={navigate}
+					onDenied={unavailable}
+				/>
 			) : box ? (
 				<Mailbox
 					key={`${viewSession}:${box.organizationId}:${box.id}:${box.canSend}`}
@@ -391,7 +403,7 @@ function Mailbox({
 	);
 	const id = route.messageId;
 	const setId = useCallback(
-		(messageId: string) => navigate({ messageId }),
+		(messageId: string) => navigate({ messageId, conversationId: "" }),
 		[navigate],
 	);
 	const [preview, setPreview] = useState({ sourceId: "", logicalId: "" });
@@ -1338,6 +1350,9 @@ function Mailbox({
 							<p role="status">Opening message…</p>
 						)}
 						<ConversationTimeline
+							onOpenConversation={(conversationId) =>
+								navigate({ conversationId, messageId: "", view: "inbox" })
+							}
 							key={`conversation:${id}`}
 							organizationId={organizationId}
 							mailboxId={mailboxId}

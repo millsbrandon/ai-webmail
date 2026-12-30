@@ -8,6 +8,7 @@ export type InboxRoute = {
 	labelId: string;
 	offset: number;
 	messageId: string;
+	conversationId: string;
 	view: "inbox" | "drafts" | "outgoing";
 };
 export const emptyInboxRoute: InboxRoute = {
@@ -20,6 +21,7 @@ export const emptyInboxRoute: InboxRoute = {
 	labelId: "",
 	offset: 0,
 	messageId: "",
+	conversationId: "",
 	view: "inbox",
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -41,12 +43,14 @@ export function parseInboxRoute(search: string): {
 		"label",
 		"offset",
 		"message",
+		"conversation",
 		"view",
 	])
 		if (values.getAll(key).length > 1) invalid = true;
 	for (const [key, field] of [
 		["mailbox", "mailboxId"],
 		["message", "messageId"],
+		["conversation", "conversationId"],
 		["label", "labelId"],
 	] as const) {
 		const value = values.get(key);
@@ -92,7 +96,13 @@ export function parseInboxRoute(search: string): {
 			invalid = true;
 		else route.view = view;
 	}
-	if ((route.messageId || route.labelId) && !route.mailboxId) invalid = true;
+	if (
+		(route.messageId || route.labelId || route.conversationId) &&
+		!route.mailboxId
+	)
+		invalid = true;
+	if (route.conversationId && (route.messageId || route.view !== "inbox"))
+		invalid = true;
 	return { route, invalid };
 }
 export function inboxHref(route: InboxRoute) {
@@ -105,6 +115,7 @@ export function inboxHref(route: InboxRoute) {
 	if (route.labelId) values.set("label", route.labelId);
 	if (route.offset) values.set("offset", String(route.offset));
 	if (route.messageId) values.set("message", route.messageId);
+	if (route.conversationId) values.set("conversation", route.conversationId);
 	if (route.view !== "inbox") values.set("view", route.view);
 	return `/inbox${values.size ? `?${values}` : ""}`;
 }

@@ -40,3 +40,20 @@ test("malformed or duplicate route fields fail closed instead of choosing anothe
 		assert.equal(parseInboxRoute(search).invalid, true, search);
 	assert.equal(parseInboxRoute("?utm_source=fixture").invalid, false);
 });
+
+test("stable conversation routes are mailbox scoped and cannot select a conflicting copy", () => {
+	const mailboxId = "11111111-1111-4111-8111-111111111111",
+		conversationId = "22222222-2222-4222-8222-222222222222";
+	const route = { ...emptyInboxRoute, mailboxId, conversationId };
+	assert.deepEqual(parseInboxRoute(inboxHref(route).slice(6)), {
+		route,
+		invalid: false,
+	});
+	for (const suffix of [
+		`?conversation=${conversationId}`,
+		`?mailbox=${mailboxId}&conversation=${conversationId}&message=${conversationId}`,
+		`?mailbox=${mailboxId}&conversation=${conversationId}&view=drafts`,
+		`?mailbox=${mailboxId}&conversation=${conversationId}&conversation=${conversationId}`,
+	])
+		assert.equal(parseInboxRoute(suffix).invalid, true);
+});
