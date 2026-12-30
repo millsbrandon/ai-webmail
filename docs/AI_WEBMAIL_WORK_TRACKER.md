@@ -3224,3 +3224,45 @@ clear. Next prerequisite: explicit source privacy assessment and authorized
 sharing of selected content, preserving sender-private outbox boundaries before
 trusted snapshot assembly and candidate persistence. SMTP acceptance alone must
 never establish shared-policy suitability.
+
+
+### W25 source privacy assessment and selected sharing — 30 December 2026
+
+PR96 `c848d96c7dd65e87a185224f03b142446cdd9bb7` passed exact push
+[CI 52754064758](https://github.com/millsbrandon/ai-webmail/actions/runs/52754064758).
+Original senders can now explicitly assess an exact reviewed and fully accepted
+reply, selecting a bounded Unicode fragment. Separate owner sharing defaults off;
+current owner plus mailbox access exposes only that fragment and minimal provenance.
+Owner status never permits reading another sender's private outbox. See the
+[source privacy contract](SOURCE_PRIVACY_ASSESSMENT.md).
+
+Current policy/category identities, final payload, review, submission attempt and
+complete acknowledgement bind each assessment. Sharing uses the latest revision
+and current permission/evidence/expiry checks. Withdrawal survives learning/send
+permission loss, expired policy and source deletion; both history limits reserve
+a terminal withdrawal. Old receipts do not restore sharing. Selected text is an
+authorized privacy judgement, not proof of factual authority or absence of PII.
+
+Independent reviewer found no remaining blocker after the bounded source preflight
+and actual lock-wait/capacity tests. Tests revoke owner role and mailbox grants
+while a request waits, exercise both terminal limits and verify default-private,
+exact Unicode selection, source change, partial acceptance, replacement bindings,
+expired assessment and source loss. Generated migration foreign keys initially
+preceded prerequisite unique constraints; ordering was corrected before applying
+0056. Generated JSON formatting and an unsupported TypeScript string API were
+also corrected before final validation.
+
+W25 remains sole active task, 15/40 complete. Production remains W23/48 migrations.
+No runtime learning, extraction, candidate promotion, model call or live send is
+activated. Next: complete trusted evidence assembly and transactional candidate
+capture, retaining current source privacy and authorization checks. Final
+regression/publication results follow.
+
+Final validation: 133 unit tests, 95 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 57
+fresh/upgraded migrations passed. Historical screenshot churn was restored; no UI
+change is claimed. History secret scan passed 123 commits; staged scan and exact
+remote tree verification precede publication. Independent final review is clear.
+Next increment combines trusted assembly and capture in one transaction, avoiding
+a transferable stale eligibility snapshot; candidate revisions must bind exact
+assessment/fragment identities and never gain authority merely by capture.

@@ -241,6 +241,101 @@ export function learningFingerprint(value: LearningPayload) {
 		envelope: recipients.envelope,
 	};
 }
+/** Complete recipient rule matching only; caller must separately verify the actual reviewer and source proofs. */
+export function learningRecipientRules(
+	scope: LearningScope,
+	inputRules: LearningState["rules"],
+	now: number,
+	envelope: string[],
+) {
+	if (
+		!scope ||
+		!id(scope.organizationId) ||
+		!id(scope.mailboxId) ||
+		!Array.isArray(inputRules) ||
+		inputRules.length > 100 ||
+		!Number.isFinite(now) ||
+		!Array.isArray(envelope) ||
+		envelope.length < 1 ||
+		envelope.length > 50 ||
+		new Set(envelope).size !== envelope.length ||
+		envelope.some((a) => typeof a !== "string" || address(a) !== a) ||
+		inputRules.some(
+			(r) =>
+				!r ||
+				!id(r.id) ||
+				!id(r.organizationId) ||
+				!id(r.mailboxId) ||
+				typeof r.active !== "boolean",
+		) ||
+		new Set(inputRules.map((r) => r.id)).size !== inputRules.length
+	)
+		return { status: "blocked", reason: "invalid_input" } as const;
+	const scopedRules = inputRules.filter(
+		(r) => scopeMatches(r, scope) && r.active === true,
+	);
+	if (
+		scopedRules.some(
+			(r) =>
+				!["allow", "deny"].includes(r.effect) ||
+				!["all_customer", "contact", "domain"].includes(r.target) ||
+				typeof r.subdomains !== "boolean" ||
+				typeof r.value !== "string" ||
+				r.value.length > 254 ||
+				(r.target === "all_customer" && r.value !== "") ||
+				(r.target === "contact" && !address(r.value)) ||
+				(r.target === "domain" && !address(`rule@${r.value}`)) ||
+				!Array.isArray(r.reviewerIds) ||
+				r.reviewerIds.length > 100 ||
+				!r.reviewerIds.every(id) ||
+				!Number.isFinite(instant(r.expiresAt)) ||
+				instant(r.expiresAt) <= now,
+		)
+	)
+		return { status: "blocked", reason: "rule_missing" } as const;
+	const rules = inputRules.filter(
+		(r) =>
+			scopeMatches(r, scope) &&
+			r.active === true &&
+			Number.isFinite(instant(r.expiresAt)) &&
+			instant(r.expiresAt) > now,
+	);
+	const matches = (r: LearningState["rules"][number], recipient: string) => {
+		if (r.target === "all_customer") return true;
+		if (r.target === "contact") {
+			const a = address(r.value);
+			return (
+				a !== null &&
+				(r.effect === "deny"
+					? a.toLowerCase() === recipient.toLowerCase()
+					: a === recipient)
+			);
+		}
+		if (r.target === "domain") {
+			const a = address(`rule@${r.value}`);
+			if (!a) return false;
+			const domain = a.slice(a.lastIndexOf("@") + 1),
+				actual = recipient.slice(recipient.lastIndexOf("@") + 1);
+			return (
+				actual === domain || (r.subdomains && actual.endsWith(`.${domain}`))
+			);
+		}
+		return false;
+	};
+	const recipientRules: LearningState["rules"][] = [];
+	for (const recipient of envelope) {
+		if (rules.some((r) => r.effect === "deny" && matches(r, recipient)))
+			return { status: "blocked", reason: "rule_denied" } as const;
+		const permit = rules.filter(
+			(r) => r.effect === "allow" && matches(r, recipient),
+		);
+		if (!permit.length)
+			return { status: "blocked", reason: "rule_missing" } as const;
+		recipientRules.push(permit);
+	}
+	return { status: "allowed", matches: recipientRules } as const;
+}
+
 /** Pure evaluation over trusted repository snapshots, never email-supplied permission/proof objects. */
 export function evaluateLearningEvent(
 	event: LearningEvent,
@@ -387,66 +482,14 @@ export function evaluateLearningEvent(
 		state.categories.some((c) => typeof c.active !== "boolean")
 	)
 		return excluded("invalid_input");
-	const scopedRules = state.rules.filter(
-		(r) => scopeMatches(r, event) && r.active === true,
+	const recipientRules = learningRecipientRules(
+		event,
+		state.rules,
+		now,
+		fingerprint.envelope,
 	);
-	if (
-		scopedRules.some(
-			(r) =>
-				!["allow", "deny"].includes(r.effect) ||
-				!["all_customer", "contact", "domain"].includes(r.target) ||
-				typeof r.subdomains !== "boolean" ||
-				typeof r.value !== "string" ||
-				r.value.length > 254 ||
-				(r.target === "all_customer" && r.value !== "") ||
-				(r.target === "contact" && !address(r.value)) ||
-				(r.target === "domain" && !address(`rule@${r.value}`)) ||
-				!Array.isArray(r.reviewerIds) ||
-				r.reviewerIds.length > 100 ||
-				!r.reviewerIds.every(id) ||
-				!Number.isFinite(instant(r.expiresAt)) ||
-				instant(r.expiresAt) <= now,
-		)
-	)
-		return excluded("rule_missing");
-	const rules = state.rules.filter(
-		(r) =>
-			scopeMatches(r, event) &&
-			r.active === true &&
-			Number.isFinite(instant(r.expiresAt)) &&
-			instant(r.expiresAt) > now,
-	);
-	const matches = (r: LearningState["rules"][number], recipient: string) => {
-		if (r.target === "all_customer") return true;
-		if (r.target === "contact") {
-			const a = address(r.value);
-			return (
-				a !== null &&
-				(r.effect === "deny"
-					? a.toLowerCase() === recipient.toLowerCase()
-					: a === recipient)
-			);
-		}
-		if (r.target === "domain") {
-			const a = address(`rule@${r.value}`);
-			if (!a) return false;
-			const domain = a.slice(a.lastIndexOf("@") + 1),
-				actual = recipient.slice(recipient.lastIndexOf("@") + 1);
-			return (
-				actual === domain || (r.subdomains && actual.endsWith(`.${domain}`))
-			);
-		}
-		return false;
-	};
-	const allowed = new Set<string>();
-	for (const recipient of fingerprint.envelope) {
-		if (rules.some((r) => r.effect === "deny" && matches(r, recipient)))
-			return excluded("rule_denied");
-		const permit = rules.filter(
-			(r) => r.effect === "allow" && matches(r, recipient),
-		);
-		if (!permit.length) return excluded("rule_missing");
-	}
+	if (recipientRules.status === "blocked")
+		return excluded(recipientRules.reason);
 	const review = state.reviews.find(
 		(r) => r.id === source.reviewId && scopeMatches(r, event),
 	);
@@ -463,27 +506,19 @@ export function evaluateLearningEvent(
 		instant(review.expiresAt) <= instant(review.reviewedAt)
 	)
 		return excluded("review_mismatch");
-	// Every recipient needs a permitting rule for this actual human reviewer.
+	// Every recipient needs a permitting rule for this actual reviewer.
 	if (
-		fingerprint.envelope.some(
-			(recipient) =>
-				!rules.some(
-					(r) =>
-						r.effect === "allow" &&
-						matches(r, recipient) &&
-						Array.isArray(r.reviewerIds) &&
-						r.reviewerIds.includes(review.reviewerId),
-				),
+		recipientRules.matches.some(
+			(rules) => !rules.some((r) => r.reviewerIds.includes(review.reviewerId)),
 		)
 	)
 		return excluded("rule_missing");
-	for (const r of rules)
-		if (
-			r.effect === "allow" &&
-			r.reviewerIds.includes(review.reviewerId) &&
-			fingerprint.envelope.some((recipient) => matches(r, recipient))
-		)
-			allowed.add(r.id);
+	const allowed = new Set(
+		recipientRules.matches
+			.flat()
+			.filter((r) => r.reviewerIds.includes(review.reviewerId))
+			.map((r) => r.id),
+	);
 	const acceptance = state.acceptances.find(
 		(a) => a.id === source.acceptanceId && scopeMatches(a, event),
 	);

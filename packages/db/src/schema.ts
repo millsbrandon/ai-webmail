@@ -1858,6 +1858,7 @@ export const learningPolicyRevisions = app.table(
 			.default(sql`clock_timestamp()`),
 	},
 	(t) => [
+		unique("learning_policy_scope_id").on(t.organizationId, t.mailboxId, t.id),
 		unique("learning_policy_version").on(
 			t.organizationId,
 			t.mailboxId,
@@ -1905,6 +1906,7 @@ export const contextCategoryDecisions = app.table(
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 	},
 	(t) => [
+		unique("context_category_scope_id").on(t.organizationId, t.mailboxId, t.id),
 		unique("context_category_version").on(
 			t.organizationId,
 			t.mailboxId,
@@ -1927,6 +1929,100 @@ export const contextCategoryDecisions = app.table(
 		check(
 			"context_category_value",
 			sql`${t.category} in ('customer','legal','licensing','vendor','billing','employee','business_operations','spam','bounce','mailing_list','sensitive','uncertain')`,
+		),
+	],
+);
+
+export const sourcePrivacyAssessments = app.table(
+	"source_privacy_assessments",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		privacy: text("privacy", {
+			enum: ["potential_shared_policy", "private", "evidence_only", "revoked"],
+		}).notNull(),
+		shareWithOwners: boolean("share_with_owners").notNull().default(false),
+		terminal: boolean("terminal").notNull().default(false),
+		payloadDigest: text("payload_digest").notNull(),
+		bodyDigest: text("body_digest").notNull(),
+		attemptId: uuid("attempt_id").notNull(),
+		policyId: uuid("policy_id").notNull(),
+		policyVersion: integer("policy_version").notNull(),
+		categoryDecisionId: uuid("category_decision_id").notNull(),
+		categoryDecisionVersion: integer("category_decision_version").notNull(),
+		contextId: uuid("context_id").notNull(),
+		contextEvidenceDigest: text("context_evidence_digest").notNull(),
+		selectionStart: integer("selection_start"),
+		selectionEnd: integer("selection_end"),
+		selectedText: text("selected_text"),
+		selectedDigest: text("selected_digest"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		unique("source_privacy_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.intentId,
+			t.version,
+		),
+		foreignKey({
+			name: "source_privacy_review",
+			columns: [t.organizationId, t.mailboxId, t.intentId],
+			foreignColumns: [
+				manualReviewProofs.organizationId,
+				manualReviewProofs.mailboxId,
+				manualReviewProofs.intentId,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "source_privacy_attempt",
+			columns: [t.organizationId, t.mailboxId, t.attemptId],
+			foreignColumns: [
+				reviewedSubmissionAttempts.organizationId,
+				reviewedSubmissionAttempts.mailboxId,
+				reviewedSubmissionAttempts.id,
+			],
+		}),
+		foreignKey({
+			name: "source_privacy_policy",
+			columns: [t.organizationId, t.mailboxId, t.policyId],
+			foreignColumns: [
+				learningPolicyRevisions.organizationId,
+				learningPolicyRevisions.mailboxId,
+				learningPolicyRevisions.id,
+			],
+		}),
+		foreignKey({
+			name: "source_privacy_category",
+			columns: [t.organizationId, t.mailboxId, t.categoryDecisionId],
+			foreignColumns: [
+				contextCategoryDecisions.organizationId,
+				contextCategoryDecisions.mailboxId,
+				contextCategoryDecisions.id,
+			],
+		}),
+		check(
+			"source_privacy_identity",
+			sql`${t.version}>0 and ${t.policyVersion}>0 and ${t.categoryDecisionVersion}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and ${t.payloadDigest} ~ '^[a-f0-9]{64}$' and ${t.bodyDigest} ~ '^[a-f0-9]{64}$' and ${t.contextEvidenceDigest} ~ '^[a-f0-9]{64}$'`,
+		),
+		check(
+			"source_privacy_state",
+			sql`${t.privacy} in ('potential_shared_policy','private','evidence_only','revoked') and (not ${t.terminal} or ${t.privacy}='revoked') and (not ${t.shareWithOwners} or ${t.privacy}='potential_shared_policy') and (${t.privacy}='revoked' or ${t.expiresAt}>${t.createdAt})`,
+		),
+		check(
+			"source_privacy_selection",
+			sql`(${t.privacy}='potential_shared_policy' and ${t.selectionStart} is not null and ${t.selectionEnd} is not null and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000 and ${t.selectedText} is not null and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectedDigest} is not null and ${t.selectedDigest} ~ '^[a-f0-9]{64}$') or (${t.privacy}<>'potential_shared_policy' and ${t.selectionStart} is null and ${t.selectionEnd} is null and ${t.selectedText} is null and ${t.selectedDigest} is null)`,
 		),
 	],
 );
