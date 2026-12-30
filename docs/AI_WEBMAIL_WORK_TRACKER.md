@@ -1528,3 +1528,35 @@ Fresh isolated migration check: all 26 migrations apply; scratch database remove
 Independent recovery source, screenshot and runbook review reports no remaining
 blocking finding for this scope. Exceptional independent-history combination
 remains explicitly manual/unimplemented; activation is still pending.
+
+
+### W39 — Folder-move and owner-recovery activation
+
+Published PR47 commit `cc03a875b0fbd9fddd68fdb882aa9d4254a26fe8` and verified
+exact push CI `52667333100` success. PR46 fixture-isolation correction
+`818ffb88158fe47a33c7858cdd3b76ff924a2755` also passed exact push CI `52666958713`.
+The source tree is deployed to the existing server; all 26 migrations applied.
+A current private database backup and pre-switch backup passed archive listing.
+Linux web/worker builds passed before switching the active units. Public and
+loopback health checks passed and both services are active. Native move processing
+is explicitly enabled on web and worker; AI/WhatsApp/SMS gates are unchanged.
+
+Owned-mailbox qualification appended one uniquely identified synthetic MIME
+fixture directly to the owned test Inbox (no SMTP send), moved it to the existing
+Sent folder and back, and verified fresh provider source absence/destination
+presence after each move. Repeated identical HTTP queue requests produced one
+intent per move. The app UUID and raw-message hash remained stable. Authenticated
+public HTTPS checks verified a byte-exact 48-byte attachment, shared label,
+internal note and personal unread marker after both moves. The fixture remains
+in Inbox for inspection; no provider message was expunged. Temporary scoped
+member/session/grants and synthetic label/note were removed; audit and completed
+move evidence remain. The remote verification script was removed. No temporary
+SSH key was added, and no customer mailbox was accessed.
+
+Activation does not resolve exceptional independent-history combination or
+physical-device/large-mailbox acceptance. W18 remains the sole active task while
+provider flag/freshness qualification and remaining workflow checks continue.
+Moving requires explicit mailbox delete permission; owner status alone does not
+bypass it. Recovery additionally requires owner role. Retain the current compatible
+worker/schema on rollback while unresolved moves exist, as documented in
+`docs/MOVE_RECOVERY.md`.
