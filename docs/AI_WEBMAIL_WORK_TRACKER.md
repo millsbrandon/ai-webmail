@@ -15,7 +15,7 @@ override the explicitly authorized test deployment.
 W14 and W17. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is the sole active implementation task.
+feasibility gates. W15 folder synchronization and W19 durable composer are in review; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is in review; W18 mailbox labels is the sole active implementation task.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -89,9 +89,9 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
-| W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
+| W18 | Build search, labels, folders and per-user read state | in_progress | D022 preview and D026 scoped cache search, counts and personal marks tested. Persistent labels, folder moves and live flag reconciliation pending | A01,A02 |
 | W19 | Build composer and draft version/sync | review | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
-| W20 | Build internal notes, attribution and assignment | in_progress | No internal content in customer MIME; actor recorded | A02,A07 |
+| W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
@@ -1312,3 +1312,22 @@ No schema migration or provider write is needed for this increment.
 Final independent light/dark active-filter screenshot review found no clipping
 or unreadable controls. Web/worker production builds pass. Staged/history secret
 scans pass; release activation follows exact-commit CI and verified backup.
+
+### W39 — Assigned-mail release activation
+
+[PR #41](https://github.com/millsbrandon/ai-webmail/pull/41), commit
+`2582a517ceca676f3a6a2e841277de26bd2d47ae`, passed exact-commit
+[push CI](https://github.com/millsbrandon/ai-webmail/actions/runs/52584602488).
+Verified backups, Linux builds and service-user access preceded activation;
+no new migration was required. Both services and public/loopback health pass.
+Authenticated public HTTPS verifies internal activity and assigned-filter counts
+against scoped database assignments. No mail was sent or activity written.
+Temporary verification session revoked; remote verification script removed.
+
+W20 returns to review with per-message internal activity and assigned filtering
+available on the public test host. W18 becomes the sole active implementation
+item: persistent mailbox-scoped labels, safe naming and bounded membership,
+backend capability enforcement, list filtering and narrow-screen controls.
+Labels are shared application metadata; provider keyword interoperability,
+provider moves and broader W18 acceptance remain separately open. No customer
+mail or additional live provider mutations are authorized by this sequence.
