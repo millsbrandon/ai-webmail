@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createDatabase } from "@ai-webmail/db/client";
+import * as schema from "@ai-webmail/db/schema";
 import {
 	drafts,
 	mailboxes,
@@ -12,6 +13,7 @@ import {
 	users,
 } from "@ai-webmail/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { draftOperation } from "./drafts";
 
 test("draft reservations fence tabs, expiry, delayed generations, scoped access and reviewed send retries", async () => {
@@ -202,14 +204,39 @@ test("draft reservations fence tabs, expiry, delayed generations, scoped access 
 			1,
 		);
 		// Schema refuses partial leases; legacy rows can acquire before editing.
-		const legacy = randomUUID();
+		const legacy = randomUUID(),
+			legacyToken = randomUUID();
 		await db.insert(drafts).values({
 			id: legacy,
 			organizationId,
 			mailboxId,
 			authorId: owner,
 			editorId: owner,
-			content,
+			content: {
+				...content,
+				attachments: [
+					{
+						name: "large.txt",
+						type: "text/plain",
+						size: 1024 * 1024,
+						data: Buffer.alloc(1024 * 1024, 65).toString("base64"),
+					},
+				],
+			},
+		});
+
+		const leaseReads: { query: string; params: unknown[] }[] = [];
+		const observedDb = drizzle(pool, {
+			schema,
+			logger: {
+				logQuery(query, params) {
+					if (
+						query.includes('from "app"."drafts"') &&
+						query.includes("for update")
+					)
+						leaseReads.push({ query, params });
+				},
+			},
 		});
 		await assert.rejects(
 			db
@@ -223,11 +250,11 @@ test("draft reservations fence tabs, expiry, delayed generations, scoped access 
 		);
 		assert.equal(
 			(
-				await draftOperation(db, actor, mailboxId, {
+				await draftOperation(observedDb, actor, mailboxId, {
 					kind: "acquire_draft",
 					id: legacy,
 					version: 1,
-					leaseToken: randomUUID(),
+					leaseToken: legacyToken,
 					leaseRevision: (
 						await db.select().from(drafts).where(eq(drafts.id, legacy))
 					)[0].leaseRevision,
@@ -246,6 +273,29 @@ test("draft reservations fence tabs, expiry, delayed generations, scoped access 
 			).status,
 			409,
 		);
+		for (const kind of ["renew_draft", "release_draft"] as const)
+			assert.equal(
+				(
+					await draftOperation(observedDb, actor, mailboxId, {
+						kind,
+						id: legacy,
+						version: 1,
+						leaseToken: legacyToken,
+					})
+				).status,
+				200,
+			);
+		assert.equal(leaseReads.length, 3);
+		// Replay the actual recorded SELECT against this synthetic row to measure
+		// its PostgreSQL result envelope, not just the HTTP response projection.
+		for (const read of leaseReads) {
+			const returned = await pool.query(read.query, read.params);
+			assert.equal(returned.rowCount, 1);
+			assert.ok(
+				Buffer.byteLength(JSON.stringify(returned.rows)) < 2048,
+				"Lease read must stay bounded independently of 1MiB attachment",
+			);
+		}
 	} finally {
 		await db.delete(outbox).where(eq(outbox.organizationId, organizationId));
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
