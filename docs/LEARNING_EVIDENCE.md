@@ -89,3 +89,10 @@ all exact payload/review/acceptance, category, privacy and current authorization
 checks. Future repository assembly must not map an unknown author to `human`.
 See [persisted authorization prerequisites](LEARNING_AUTHORIZATION.md); their
 `rulesComplete` flag is not a complete full-evidence snapshot.
+
+Exact context binding now separates `contextDecisionVersion` from
+`contextEvidenceDigest`. Source and current category records must agree on both.
+Newer legal/revoked decisions and conflicting latest records cannot be hidden by
+selecting an older customer version. See [context evidence and decisions](CONTEXT_CATEGORY_DECISIONS.md).
+A category completeness assertion alone never establishes the other snapshot
+requirements or permission to learn, call a model, or send.

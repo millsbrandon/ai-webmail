@@ -3183,3 +3183,44 @@ exact remote tree verification precede publication. Independent final review is
 clear, including the documented terminal capacity boundary. Next: exact observed
 logical-context evidence and versioned category decisions, without inferring
 inbound direction or eligibility for an entire conversation.
+
+### W25 exact observed-context category decisions — 30 December 2026
+
+PR95 `18b1d18458cc7311703ae9ed26807b15aa296ce7` passed exact push
+[CI 52751555695](https://github.com/millsbrandon/ai-webmail/actions/runs/52751555695).
+The next disconnected reader fingerprints bounded complete cached representations
+of one observed logical message. It preserves exact copy/move identity while
+rejecting inconsistent/incomplete sources, old UID namespaces and unresolved
+moves. It never infers inbound direction or whole-conversation eligibility.
+See [evidence and category contract](CONTEXT_CATEGORY_DECISIONS.md).
+
+Owner decisions bind exact evidence and a separate decision version, with expiry,
+reason, actor and immutable receipts. Current owner/read access precedes replay;
+latest-only loading never falls back after expiry, revocation or source change.
+Unavailable source evidence does not prevent revocation. Per-context/mailbox
+history limits reserve one terminal revoke per existing context.
+
+Independent review highlighted that filtering pure category records by an old
+source version could hide newer legal or revoked decisions. The evaluator now
+checks all scoped-context records before requiring the sole current decision and
+matching contextEvidenceDigest/contextDecisionVersion. Regressions cover newer
+active legal, newer inactive revoked and conflicting latest records. Final focused
+review found no remaining blocker after actual global-cap and lock-wait grant
+revocation tests were added. Initial PostgreSQL FOR SHARE syntax required an
+explicit unqualified table alias; it was corrected before the passing tests.
+
+Fresh/upgraded isolated databases have 56 migrations; production remains W23/48.
+No real classifier, ingestion, model, candidate promotion or send route is enabled.
+W25 remains the sole active task, 15/40 complete. Full trusted evidence assembly
+and transactional candidate persistence remain next. Final regression/publication
+results follow.
+
+Final validation: 132 unit tests, 94 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 56
+fresh/upgraded migrations passed. Historical screenshot churn was restored;
+no UI change is claimed. History secret scan passed 122 commits; staged scan and
+exact remote tree verification precede publication. Final independent review is
+clear. Next prerequisite: explicit source privacy assessment and authorized
+sharing of selected content, preserving sender-private outbox boundaries before
+trusted snapshot assembly and candidate persistence. SMTP acceptance alone must
+never establish shared-policy suitability.

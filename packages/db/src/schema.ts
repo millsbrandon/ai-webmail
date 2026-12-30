@@ -1878,3 +1878,55 @@ export const learningPolicyRevisions = app.table(
 		),
 	],
 );
+
+export const contextCategoryDecisions = app.table(
+	"context_category_decisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		contextId: uuid("context_id").notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		status: text("status", { enum: ["active", "revoked"] }).notNull(),
+		category: text("category").notNull(),
+		terminal: boolean("terminal").notNull().default(false),
+		evidenceFormat: integer("evidence_format").notNull().default(1),
+		evidenceDigest: text("evidence_digest").notNull(),
+		sourceHash: text("source_hash").notNull(),
+		sourceSize: integer("source_size").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		unique("context_category_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.contextId,
+			t.version,
+		),
+		foreignKey({
+			name: "context_category_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"context_category_identity",
+			sql`${t.version}>0 and ${t.evidenceFormat}=1 and ${t.sourceSize} between 0 and 52428800 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and ${t.evidenceDigest} ~ '^[a-f0-9]{64}$' and ${t.sourceHash} ~ '^[a-f0-9]{64}$'`,
+		),
+		check(
+			"context_category_status",
+			sql`${t.status} in ('active','revoked') and (not ${t.terminal} or ${t.status}='revoked') and (${t.status}<>'revoked' or ${t.category}='uncertain') and (${t.status}<>'active' or ${t.expiresAt}>${t.createdAt})`,
+		),
+		check(
+			"context_category_value",
+			sql`${t.category} in ('customer','legal','licensing','vendor','billing','employee','business_operations','spam','bounce','mailing_list','sensitive','uncertain')`,
+		),
+	],
+);
