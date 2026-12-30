@@ -568,6 +568,147 @@ export const mailMessages = app.table(
 	],
 );
 
+// Conversation identity survives provider folder moves and UID replacement.
+// These tables retain identifiers and policy only, never duplicated mail bodies.
+export const conversations = app.table(
+	"conversations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		sealed: boolean("sealed").notNull().default(false),
+		mergedIntoId: uuid("merged_into_id"),
+		revision: bigint("revision", { mode: "number" }).notNull().default(1),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		unique("conversation_scope_id").on(t.organizationId, t.mailboxId, t.id),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.mergedIntoId],
+			foreignColumns: [t.organizationId, t.mailboxId, t.id],
+		}),
+		check(
+			"conversation_not_self_alias",
+			sql`${t.mergedIntoId} is null or ${t.mergedIntoId} <> ${t.id}`,
+		),
+		check("conversation_revision_valid", sql`${t.revision} > 0`),
+	],
+);
+
+export const conversationMessages = app.table(
+	"conversation_messages",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		conversationId: uuid("conversation_id").notNull(),
+		contentHash: text("content_hash").notNull(),
+		size: integer("size").notNull(),
+		headerEvidence: jsonb("header_evidence").$type<ThreadHeaderEvidence>(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		unique("conversation_message_scope_id").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("conversation_message_content").on(
+			t.organizationId,
+			t.mailboxId,
+			t.contentHash,
+			t.size,
+		),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.conversationId],
+			foreignColumns: [
+				conversations.organizationId,
+				conversations.mailboxId,
+				conversations.id,
+			],
+		}).onDelete("cascade"),
+		index("conversation_message_members").on(
+			t.organizationId,
+			t.mailboxId,
+			t.conversationId,
+		),
+		check(
+			"conversation_message_hash_valid",
+			sql`${t.contentHash} ~ '^[a-f0-9]{64}$' and ${t.size} >= 0`,
+		),
+	],
+);
+
+export const conversationCopies = app.table(
+	"conversation_copies",
+	{
+		messageId: uuid("message_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		logicalMessageId: uuid("logical_message_id").notNull(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.messageId],
+			foreignColumns: [
+				mailMessages.organizationId,
+				mailMessages.mailboxId,
+				mailMessages.id,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.logicalMessageId],
+			foreignColumns: [
+				conversationMessages.organizationId,
+				conversationMessages.mailboxId,
+				conversationMessages.id,
+			],
+		}).onDelete("cascade"),
+		index("conversation_copies_logical").on(
+			t.organizationId,
+			t.mailboxId,
+			t.logicalMessageId,
+		),
+	],
+);
+
+export const conversationState = app.table(
+	"conversation_state",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		revision: bigint("revision", { mode: "number" }).notNull().default(1),
+		inputDigest: text("input_digest").notNull().default(""),
+		status: text("status")
+			.$type<"pending" | "complete" | "limited" | "ambiguous">()
+			.notNull()
+			.default("pending"),
+		checkedAt: timestamp("checked_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.organizationId, t.mailboxId] }),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check("conversation_state_revision_valid", sql`${t.revision} > 0`),
+		check(
+			"conversation_state_status_valid",
+			sql`${t.status} in ('pending','complete','limited','ambiguous')`,
+		),
+	],
+);
+
 export const readMarks = app.table(
 	"read_marks",
 	{
