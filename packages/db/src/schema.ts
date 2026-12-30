@@ -4,6 +4,7 @@ import {
 	boolean,
 	check,
 	customType,
+	doublePrecision,
 	foreignKey,
 	index,
 	integer,
@@ -2359,6 +2360,153 @@ export const sourceConsentRevisions = app.table(
 		check(
 			"source_consent_revision_valid",
 			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and ((not ${t.granted} and ${t.assessmentId} is null and ${t.assessmentVersion} is null and ${t.fragmentDigest} is null and ${t.scope} is null and ${t.expiresAt} is null) or (${t.granted} and ${t.assessmentId} is not null and ${t.assessmentVersion} is not null and ${t.assessmentVersion}>0 and ${t.fragmentDigest} is not null and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.scope} is not null and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096 and ${t.expiresAt} is not null and ${t.expiresAt}>${t.createdAt}))`,
+		),
+	],
+);
+
+// Retain heads and node tombstones until mailbox deletion; private values may be removed.
+export const policyApprovalHeads = app.table(
+	"policy_approval_heads",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		scopeDigest: text("scope_digest").notNull(),
+		scope: jsonb("scope").$type<unknown>().notNull(),
+		version: integer("version").notNull(),
+		declaredCount: integer("declared_count").notNull(),
+		lastFactId: uuid("last_fact_id").notNull(),
+	},
+	(t) => [
+		unique("policy_approval_head_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("policy_approval_head_identity").on(
+			t.organizationId,
+			t.mailboxId,
+			t.scopeDigest,
+		),
+		foreignKey({
+			name: "policy_approval_head_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"policy_approval_head_valid",
+			sql`${t.version}>0 and ${t.declaredCount}>0 and ${t.declaredCount}<=100 and ${t.scopeDigest} ~ '^[a-f0-9]{64}$' and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096`,
+		),
+	],
+);
+export const policyApprovalNodes = app.table(
+	"policy_approval_nodes",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		headId: uuid("head_id").notNull(),
+		supersedes: uuid("supersedes"),
+		declaredAt: timestamp("declared_at", { withTimezone: true }).notNull(),
+		validFrom: timestamp("valid_from", { withTimezone: true }).notNull(),
+		validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
+		revoked: boolean("revoked").notNull().default(false),
+	},
+	(t) => [
+		unique("policy_approval_node_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		foreignKey({
+			name: "policy_approval_node_head",
+			columns: [t.organizationId, t.mailboxId, t.headId],
+			foreignColumns: [
+				policyApprovalHeads.organizationId,
+				policyApprovalHeads.mailboxId,
+				policyApprovalHeads.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"policy_approval_node_valid",
+			sql`${t.validFrom}<${t.validUntil} and ${t.declaredAt}<${t.validUntil} and (${t.supersedes} is null or ${t.supersedes}<>${t.id})`,
+		),
+	],
+);
+export const policyApprovalValues = app.table(
+	"policy_approval_values",
+	{
+		factId: uuid("fact_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		valueMinor: bigint("value_minor", { mode: "number" }).notNull(),
+		confidence: doublePrecision("confidence").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		proposalId: uuid("proposal_id").notNull(),
+		proposalRevisionId: uuid("proposal_revision_id").notNull(),
+		candidateRevisionId: uuid("candidate_revision_id").notNull(),
+		assessmentId: uuid("assessment_id").notNull(),
+		consentId: uuid("consent_id").notNull(),
+		authorityId: uuid("authority_id").notNull(),
+		sourceReviewerId: uuid("source_reviewer_id").notNull(),
+		approverId: uuid("approver_id")
+			.notNull()
+			.references(() => users.id),
+		timezone: text("timezone").notNull(),
+		cutoffMinute: integer("cutoff_minute").notNull(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		confirmation: text("confirmation").notNull(),
+	},
+	(t) => [
+		foreignKey({
+			name: "policy_approval_value_node",
+			columns: [t.organizationId, t.mailboxId, t.factId],
+			foreignColumns: [
+				policyApprovalNodes.organizationId,
+				policyApprovalNodes.mailboxId,
+				policyApprovalNodes.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"policy_approval_value_valid",
+			sql`${t.valueMinor} between 0 and 1000000000000 and ${t.confidence} between 0.95 and 1 and ${t.cutoffMinute} between 0 and 1439 and octet_length(${t.timezone}) between 1 and 100 and ${t.confirmation}='reviewed_default_policy_v1'`,
+		),
+	],
+);
+export const policyApprovalDecisions = app.table(
+	"policy_approval_decisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		headId: uuid("head_id").notNull(),
+		factId: uuid("fact_id").notNull(),
+		version: integer("version").notNull(),
+		action: text("action", { enum: ["approve", "revoke"] }).notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("policy_approval_decision_version").on(t.headId, t.version),
+		unique("policy_approval_decision_once").on(t.factId, t.action),
+		foreignKey({
+			name: "policy_approval_decision_head",
+			columns: [t.organizationId, t.mailboxId, t.headId],
+			foreignColumns: [
+				policyApprovalHeads.organizationId,
+				policyApprovalHeads.mailboxId,
+				policyApprovalHeads.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"policy_approval_decision_valid",
+			sql`${t.version}>0 and ${t.action} in ('approve','revoke') and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000`,
 		),
 	],
 );
