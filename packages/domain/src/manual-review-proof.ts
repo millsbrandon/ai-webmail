@@ -59,7 +59,8 @@ export function manualIntentFingerprint(
 				.digest("hex"),
 		})),
 	};
-	return learningFingerprint(payload);
+	const fingerprint = learningFingerprint(payload);
+	return fingerprint ? { ...fingerprint, payload } : null;
 }
 export type NewManualIntent = Pick<
 	typeof outbox.$inferSelect,

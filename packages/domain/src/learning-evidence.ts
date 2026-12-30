@@ -426,7 +426,6 @@ export function evaluateLearningEvent(
 			old.payloadDigest !== fingerprint.digest
 		)
 			return excluded("event_conflict");
-		return evidence("duplicate");
 	}
 	const now = instant(state.now);
 	const contextCategories = state.categories.filter(
@@ -558,6 +557,7 @@ export function evaluateLearningEvent(
 	)
 		return evidence("partial_acceptance");
 	if (acceptance.state !== "accepted") return excluded("acceptance_mismatch");
+	if (old) return evidence("duplicate");
 	return {
 		outcome: "candidate_eligible",
 		reason: "reviewed_and_accepted",

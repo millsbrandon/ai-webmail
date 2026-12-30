@@ -358,6 +358,15 @@ test("inbound, exact duplicates and conflicting reuse never cause candidate reca
 		outcome: "evidence_only",
 		reason: "duplicate",
 	});
+	state.grant.permissions = ["read"];
+	assert.equal(
+		evaluateLearningEvent(event, state).reason,
+		"learning_not_granted",
+	);
+	state.grant.permissions = ["read", "learn"];
+	state.categories[0].category = "legal";
+	assert.equal(evaluateLearningEvent(event, state).reason, "category_excluded");
+	state.categories[0].category = "customer";
 	state.events[0].sourceRevision = 1;
 	assert.equal(evaluateLearningEvent(event, state).reason, "event_conflict");
 	state.events = [];

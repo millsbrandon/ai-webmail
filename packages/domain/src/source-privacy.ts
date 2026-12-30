@@ -4,17 +4,14 @@ import {
 	mailboxes,
 	manualReviewProofs,
 	organizationMemberships,
-	outbox,
-	reviewedSubmissionAttempts,
 	sourcePrivacyAssessments,
-	submissionAcknowledgements,
 } from "@ai-webmail/db/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { loadContextCategory } from "./context-category";
 import { loadLearningAuthorization } from "./learning-authorization";
 import { learningRecipientRules } from "./learning-evidence";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
-import { manualIntentFingerprint } from "./manual-review-proof";
+import { loadConfirmedReply } from "./reviewed-source";
 import { selectSourceFragment } from "./source-selection";
 
 const uuid = (v: unknown): v is string =>
@@ -303,99 +300,17 @@ export async function changeSourcePrivacy(
 				!policy.expiresAt
 			)
 				return { status: 409 };
-			const sourceScope = and(
-				eq(outbox.organizationId, actor.organizationId),
-				eq(outbox.mailboxId, mailboxId),
-				eq(outbox.id, command.intentId),
-				eq(outbox.userId, actor.userId),
+			const source = await loadConfirmedReply(
+				tx,
+				actor,
+				mailboxId,
+				command.intentId,
+				box.address,
+				review,
 			);
-			// Lock and bound stored values before transferring body/base64 into memory.
-			const [bounds] = await tx
-				.select({
-					bodyBytes: sql<number>`octet_length(${outbox.body})`,
-					metadataBytes: sql<number>`octet_length(jsonb_build_array(${outbox.recipient},${outbox.cc},${outbox.bcc},${outbox.subject},${outbox.replyHeaders})::text)`,
-					attachmentCount: sql<number>`case when jsonb_typeof(${outbox.attachments})='array' then jsonb_array_length(${outbox.attachments}) else 1000000 end`,
-					attachmentBytes: sql<number>`octet_length(${outbox.attachments}::text)`,
-				})
-				.from(outbox)
-				.where(sourceScope)
-				.for("share");
-			if (
-				!bounds ||
-				bounds.bodyBytes > 400000 ||
-				bounds.metadataBytes > 256 * 1024 ||
-				bounds.attachmentCount > 20 ||
-				bounds.attachmentBytes > 36 * 1024 * 1024
-			)
+			if (!source || source.fingerprint.digest !== command.payloadDigest)
 				return { status: 409 };
-			const [row] = await tx
-				.select({
-					recipient: outbox.recipient,
-					cc: outbox.cc,
-					bcc: outbox.bcc,
-					subject: outbox.subject,
-					body: outbox.body,
-					attachments: outbox.attachments,
-					replyHeaders: outbox.replyHeaders,
-					replySourceLogicalId: outbox.replySourceLogicalId,
-				})
-				.from(outbox)
-				.where(sourceScope);
-			if (!row?.replySourceLogicalId) return { status: 409 };
-			const fingerprint = manualIntentFingerprint(row, review.sender);
-			if (
-				!fingerprint ||
-				fingerprint.digest !== command.payloadDigest ||
-				fingerprint.digest !== review.payloadDigest ||
-				review.sender !== box.address ||
-				review.revokedAt ||
-				review.origin !== "manual_reviewed" ||
-				JSON.stringify(fingerprint.envelope) !== JSON.stringify(review.envelope)
-			)
-				return { status: 409 };
-			const [attempt] = await tx
-				.select()
-				.from(reviewedSubmissionAttempts)
-				.where(
-					and(
-						eq(reviewedSubmissionAttempts.organizationId, actor.organizationId),
-						eq(reviewedSubmissionAttempts.mailboxId, mailboxId),
-						eq(reviewedSubmissionAttempts.intentId, command.intentId),
-					),
-				)
-				.for("share");
-			if (
-				!attempt ||
-				attempt.payloadDigest !== fingerprint.digest ||
-				attempt.sender !== review.sender ||
-				JSON.stringify(attempt.envelope) !==
-					JSON.stringify(fingerprint.envelope) ||
-				attempt.preparedAt < review.reviewedAt
-			)
-				return { status: 409 };
-			const [ack] = await tx
-				.select()
-				.from(submissionAcknowledgements)
-				.where(
-					and(
-						eq(submissionAcknowledgements.organizationId, actor.organizationId),
-						eq(submissionAcknowledgements.mailboxId, mailboxId),
-						eq(submissionAcknowledgements.attemptId, attempt.id),
-					),
-				)
-				.for("share");
-			if (
-				ack?.state !== "accepted" ||
-				!Array.isArray(ack.accepted) ||
-				!Array.isArray(ack.rejected) ||
-				ack.rejected.length ||
-				ack.accepted.length !== fingerprint.envelope.length ||
-				new Set(ack.accepted).size !== fingerprint.envelope.length ||
-				ack.accepted.some((a) => !fingerprint.envelope.includes(a)) ||
-				ack.observedAt < attempt.preparedAt ||
-				ack.observedAt >= review.expiresAt
-			)
-				return { status: 409 };
+			const { row, fingerprint, attempt, ack } = source;
 			const category = await loadContextCategory(
 				tx,
 				actor,
@@ -569,7 +484,15 @@ export async function readSharedSourceFragment(
 			version: assessment.version,
 			assessorId: assessment.actorId,
 			assessedAt: assessment.createdAt,
-			expiresAt: assessment.expiresAt,
+			expiresAt: new Date(
+				Math.min(
+					assessment.expiresAt.getTime(),
+					review.expiresAt.getTime(),
+					category.expiresAt?.getTime() ?? 0,
+					Date.parse(policy.expiresAt ?? ""),
+					...(policy.rules ?? []).map((r) => Date.parse(r.expiresAt)),
+				),
+			),
 		};
 	});
 }

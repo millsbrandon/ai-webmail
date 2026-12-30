@@ -1970,6 +1970,7 @@ export const sourcePrivacyAssessments = app.table(
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 	},
 	(t) => [
+		unique("source_privacy_scope_id").on(t.organizationId, t.mailboxId, t.id),
 		unique("source_privacy_version").on(
 			t.organizationId,
 			t.mailboxId,
@@ -2024,5 +2025,163 @@ export const sourcePrivacyAssessments = app.table(
 			"source_privacy_selection",
 			sql`(${t.privacy}='potential_shared_policy' and ${t.selectionStart} is not null and ${t.selectionEnd} is not null and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000 and ${t.selectedText} is not null and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectedDigest} is not null and ${t.selectedDigest} ~ '^[a-f0-9]{64}$') or (${t.privacy}<>'potential_shared_policy' and ${t.selectionStart} is null and ${t.selectionEnd} is null and ${t.selectedText} is null and ${t.selectedDigest} is null)`,
 		),
+	],
+);
+
+// Canonical accepted-send evidence and explicitly selected, pending-only candidate revisions.
+export const reviewedLearningEvents = app.table(
+	"reviewed_learning_events",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		sourceRevision: integer("source_revision").notNull().default(1),
+		payloadDigest: text("payload_digest").notNull(),
+		reviewerId: uuid("reviewer_id")
+			.notNull()
+			.references(() => users.id),
+		attemptId: uuid("attempt_id").notNull(),
+		observationId: uuid("observation_id").notNull(),
+		acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("reviewed_learning_scope_id").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("reviewed_learning_source").on(
+			t.organizationId,
+			t.mailboxId,
+			t.intentId,
+			t.sourceRevision,
+		),
+		foreignKey({
+			name: "reviewed_learning_review",
+			columns: [t.organizationId, t.mailboxId, t.intentId],
+			foreignColumns: [
+				manualReviewProofs.organizationId,
+				manualReviewProofs.mailboxId,
+				manualReviewProofs.intentId,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "reviewed_learning_attempt",
+			columns: [t.organizationId, t.mailboxId, t.attemptId],
+			foreignColumns: [
+				reviewedSubmissionAttempts.organizationId,
+				reviewedSubmissionAttempts.mailboxId,
+				reviewedSubmissionAttempts.id,
+			],
+		}),
+		foreignKey({
+			name: "reviewed_learning_observation",
+			columns: [t.organizationId, t.mailboxId, t.observationId],
+			foreignColumns: [
+				learningObservations.organizationId,
+				learningObservations.mailboxId,
+				learningObservations.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"reviewed_learning_identity",
+			sql`${t.sourceRevision}=1 and ${t.payloadDigest} ~ '^[a-f0-9]{64}$' and ${t.acceptedAt}<=${t.createdAt}`,
+		),
+	],
+);
+export const reviewedCandidateRevisions = app.table(
+	"reviewed_candidate_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		eventId: uuid("event_id").notNull(),
+		version: integer("version").notNull(),
+		assessmentId: uuid("assessment_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		state: text("state").notNull().default("pending_review"),
+		selectedText: text("selected_text").notNull(),
+		selectedDigest: text("selected_digest").notNull(),
+		selectionStart: integer("selection_start").notNull(),
+		selectionEnd: integer("selection_end").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("reviewed_candidate_scope_id").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("reviewed_candidate_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.eventId,
+			t.version,
+		),
+		unique("reviewed_candidate_assessment").on(
+			t.organizationId,
+			t.mailboxId,
+			t.eventId,
+			t.assessmentId,
+		),
+		foreignKey({
+			name: "reviewed_candidate_event",
+			columns: [t.organizationId, t.mailboxId, t.eventId],
+			foreignColumns: [
+				reviewedLearningEvents.organizationId,
+				reviewedLearningEvents.mailboxId,
+				reviewedLearningEvents.id,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "reviewed_candidate_assessment_fk",
+			columns: [t.organizationId, t.mailboxId, t.assessmentId],
+			foreignColumns: [
+				sourcePrivacyAssessments.organizationId,
+				sourcePrivacyAssessments.mailboxId,
+				sourcePrivacyAssessments.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"reviewed_candidate_pending",
+			sql`${t.state}='pending_review' and ${t.version}>0 and ${t.selectedDigest} ~ '^[a-f0-9]{64}$' and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000`,
+		),
+	],
+);
+export const reviewedCaptureReceipts = app.table(
+	"reviewed_capture_receipts",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		revisionId: uuid("revision_id").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		foreignKey({
+			name: "reviewed_capture_revision",
+			columns: [t.organizationId, t.mailboxId, t.revisionId],
+			foreignColumns: [
+				reviewedCandidateRevisions.organizationId,
+				reviewedCandidateRevisions.mailboxId,
+				reviewedCandidateRevisions.id,
+			],
+		}).onDelete("cascade"),
+		index("reviewed_capture_scope").on(t.organizationId, t.mailboxId),
+		check("reviewed_capture_hash", sql`${t.requestHash} ~ '^[a-f0-9]{64}$'`),
 	],
 );

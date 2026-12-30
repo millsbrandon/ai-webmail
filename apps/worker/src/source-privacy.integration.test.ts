@@ -7,6 +7,7 @@ import {
 	conversationCopies,
 	conversationMessages,
 	conversations,
+	learningObservations,
 	learningPolicyRevisions,
 	mailboxConnections,
 	mailboxes,
@@ -16,6 +17,9 @@ import {
 	organizationMemberships,
 	organizations,
 	outbox,
+	reviewedCandidateRevisions,
+	reviewedCaptureReceipts,
+	reviewedLearningEvents,
 	sourcePrivacyAssessments,
 	submissionAcknowledgements,
 	users,
@@ -27,6 +31,10 @@ import {
 	createManuallyReviewedIntent,
 	manualIntentFingerprint,
 } from "@ai-webmail/domain/manual-review-proof";
+import {
+	captureReviewedCandidate,
+	readReviewedCandidate,
+} from "@ai-webmail/domain/reviewed-capture";
 import {
 	changeSourcePrivacy,
 	readSharedSourceFragment,
@@ -304,6 +312,20 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			404,
 			"positive assessment alone stays private",
 		);
+		const privateCapture = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			assessmentId: first.operationId,
+			expectedVersion: 0,
+		};
+		assert.equal(
+			(await captureReviewedCandidate(db, actor, box, privateCapture)).status,
+			200,
+		);
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+			404,
+		);
 		const share = command(source.id, version, true);
 		const shared = await changeSourcePrivacy(db, actor, box, share);
 		assert.equal(shared.status, 200);
@@ -321,6 +343,272 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		assert(!JSON.stringify(visible).includes("hidden@example.test"));
 		assert(!("payloadDigest" in visible));
 		assert(!("selectionStart" in visible));
+		const captureA = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			assessmentId: shared.assessment.id,
+			expectedVersion: 1,
+		};
+		assert.equal(
+			(await captureReviewedCandidate(db, ownerActor, box, captureA)).status,
+			404,
+		);
+		const captured = await Promise.all([
+			captureReviewedCandidate(db, actor, box, captureA),
+			captureReviewedCandidate(db, actor, box, captureA),
+		]);
+		assert(captured.every((r) => r.status === 200));
+		assert.equal(captured.filter((r) => !r.replayed).length, 1);
+		const candidateA = await readReviewedCandidate(
+			db,
+			ownerActor,
+			box,
+			source.id,
+		);
+		assert.equal(candidateA.status, 200);
+		assert.equal(candidateA.fragment, selected);
+		assert.equal(candidateA.state, "pending_review");
+		assert(!JSON.stringify(candidateA).includes("Private"));
+		assert(!JSON.stringify(candidateA).includes("hidden@example.test"));
+		const fragmentB = Array.from(selected).slice(2).join("");
+		const selectB = {
+			...command(source.id, version, true),
+			selection: { start: start + 2, end, digest: hash(fragmentB) },
+		};
+		const assessedB = await changeSourcePrivacy(db, actor, box, selectB);
+		assert.equal(assessedB.status, 200);
+		assert(assessedB.assessment);
+		version = assessedB.assessment.version;
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+			404,
+			"new sharing cannot authorize old fragment",
+		);
+		const captureB = {
+			operationId: randomUUID(),
+			intentId: source.id,
+			assessmentId: assessedB.assessment.id,
+			expectedVersion: 2,
+		};
+		const recaptured = await captureReviewedCandidate(db, actor, box, captureB);
+		assert.equal(recaptured.status, 200);
+		assert.equal(recaptured.eventId, candidateA.eventId);
+		const candidateB = await readReviewedCandidate(
+			db,
+			ownerActor,
+			box,
+			source.id,
+		);
+		assert.equal(candidateB.fragment, fragmentB);
+		assert.equal(candidateB.version, 3);
+		assert.equal(
+			(await captureReviewedCandidate(db, actor, box, captureB)).status,
+			200,
+		);
+		assert.equal(
+			(await captureReviewedCandidate(db, actor, box, captureA)).status,
+			200,
+		);
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).fragment,
+			fragmentB,
+		);
+		assert.equal(
+			(
+				await captureReviewedCandidate(db, actor, box, {
+					...captureB,
+					operationId: randomUUID(),
+					expectedVersion: 3,
+				})
+			).status,
+			409,
+			"same assessment cannot duplicate capture under a new receipt",
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedLearningEvents)
+					.where(eq(reviewedLearningEvents.mailboxId, box))
+			).length,
+			1,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCandidateRevisions)
+					.where(eq(reviewedCandidateRevisions.mailboxId, box))
+			).length,
+			3,
+		);
+
+		// Capture waits behind a real withdrawal and must observe the new latest assessment.
+		let waitingCapture: ReturnType<typeof captureReviewedCandidate> | undefined;
+		await db.transaction(async (tx) => {
+			await tx.execute(
+				sql`select id from app.mailboxes where id=${box} for update`,
+			);
+			const pid = (
+				await tx.execute<{ pid: number }>(sql`select pg_backend_pid() pid`)
+			).rows[0].pid;
+			waitingCapture = captureReviewedCandidate(db, actor, box, {
+				...captureB,
+				operationId: randomUUID(),
+				expectedVersion: 3,
+			});
+			let waiting = false;
+			for (let i = 0; i < 200; i++) {
+				const r = await tx.execute<{ waiting: boolean }>(
+					sql`select exists(select 1 from pg_stat_activity where ${pid}=any(pg_blocking_pids(pid))) waiting`,
+				);
+				if (r.rows[0].waiting) {
+					waiting = true;
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert(waiting);
+			const withdrawnDuringWait = await changeSourcePrivacy(tx, actor, box, {
+				operationId: randomUUID(),
+				intentId: source.id,
+				expectedVersion: version,
+				action: "withdraw",
+				reason: "Synthetic withdrawal while capture waits",
+			});
+			assert.equal(withdrawnDuringWait.status, 200);
+			assert(withdrawnDuringWait.assessment);
+			version = withdrawnDuringWait.assessment.version;
+		});
+		assert(waitingCapture);
+		assert.equal((await waitingCapture).status, 409);
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+			404,
+		);
+		const restoreSharing = await changeSourcePrivacy(
+			db,
+			actor,
+			box,
+			command(source.id, version, true),
+		);
+		assert(restoreSharing.assessment);
+		version = restoreSharing.assessment.version;
+		assert.equal(
+			(
+				await captureReviewedCandidate(db, actor, box, {
+					operationId: randomUUID(),
+					intentId: source.id,
+					assessmentId: restoreSharing.assessment.id,
+					expectedVersion: 3,
+				})
+			).status,
+			200,
+		);
+		// A storage wait crossing expiry rolls back the event, observation and revision together.
+		const expiringSource = await prepare();
+		const expiry = new Date(Date.now() + 1200);
+		const expiringAssessment = await changeSourcePrivacy(db, actor, box, {
+			...command(expiringSource.id, 0, true),
+			expiresAt: expiry.toISOString(),
+		});
+		assert(expiringAssessment.assessment);
+		const expiryCommand = {
+			operationId: randomUUID(),
+			intentId: expiringSource.id,
+			assessmentId: expiringAssessment.assessment.id,
+			expectedVersion: 0,
+		};
+		const beforeExpiryRevisions = await db
+			.select({ id: reviewedCandidateRevisions.id })
+			.from(reviewedCandidateRevisions)
+			.where(eq(reviewedCandidateRevisions.mailboxId, box));
+		const blocker = await pool.connect();
+		let expiringCapture:
+			| ReturnType<typeof captureReviewedCandidate>
+			| undefined;
+		try {
+			await blocker.query("begin");
+			await blocker.query(
+				"insert into app.reviewed_capture_receipts(id,organization_id,mailbox_id,actor_id,request_hash,revision_id) values($1,$2,$3,$4,$5,$6)",
+				[
+					expiryCommand.operationId,
+					org,
+					box,
+					sender,
+					hash("held synthetic receipt"),
+					candidateB.revisionId,
+				],
+			);
+			const {
+				rows: [{ pid }],
+			} = await blocker.query("select pg_backend_pid() pid");
+			expiringCapture = captureReviewedCandidate(db, actor, box, expiryCommand);
+			let waiting = false;
+			const deadline = Date.now() + 900;
+			while (Date.now() < deadline) {
+				const {
+					rows: [r],
+				} = await blocker.query(
+					"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+					[pid],
+				);
+				if (r.waiting) {
+					waiting = true;
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert(
+				waiting,
+				"capture reached the actual receipt INSERT wait before expiry",
+			);
+			await new Promise((resolve) =>
+				setTimeout(resolve, Math.max(0, expiry.getTime() - Date.now() + 30)),
+			);
+			await blocker.query("rollback");
+			assert.equal((await expiringCapture).status, 409);
+		} finally {
+			await blocker.query("rollback");
+			await expiringCapture;
+			blocker.release();
+		}
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedLearningEvents)
+					.where(eq(reviewedLearningEvents.intentId, expiringSource.id))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(learningObservations)
+					.where(eq(learningObservations.sourceId, expiringSource.id))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCaptureReceipts)
+					.where(eq(reviewedCaptureReceipts.id, expiryCommand.operationId))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCandidateRevisions)
+					.where(eq(reviewedCandidateRevisions.mailboxId, box))
+			).length,
+			beforeExpiryRevisions.length,
+		);
 		assert.equal(
 			(await readSharedSourceFragment(db, actor, box, source.id)).status,
 			404,
@@ -463,6 +751,9 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			() => readSharedSourceFragment(db, ownerActor, box, source.id),
 			true,
 		);
+		await revokeWhileWaiting(sender, () =>
+			captureReviewedCandidate(db, actor, box, captureB),
+		);
 		const partial = await prepare();
 		await db
 			.update(submissionAcknowledgements)
@@ -478,6 +769,21 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			409,
 		);
 		await setCategory("legal");
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+			404,
+		);
+		assert.equal(
+			(
+				await captureReviewedCandidate(db, actor, box, {
+					...captureB,
+					operationId: randomUUID(),
+					expectedVersion: 3,
+				})
+			).status,
+			409,
+		);
+
 		assert.equal(
 			(await readSharedSourceFragment(db, ownerActor, box, source.id)).status,
 			404,
@@ -564,6 +870,29 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			})
 			.where(eq(learningPolicyRevisions.id, policyId));
 		await db.delete(outbox).where(eq(outbox.id, source.id));
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedLearningEvents)
+					.where(eq(reviewedLearningEvents.intentId, source.id))
+			).length,
+			1,
+			"outbox cleanup preserves accepted evidence",
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCandidateRevisions)
+					.where(
+						eq(reviewedCandidateRevisions.eventId, candidateA.eventId ?? ""),
+					)
+			).length,
+			4,
+			"outbox cleanup preserves explicit candidate history",
+		);
+
 		const withdraw = {
 			operationId: randomUUID(),
 			intentId: source.id,
@@ -576,6 +905,15 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		assert(withdrawn.assessment);
 		version = withdrawn.assessment.version;
 		assert.equal(withdrawn.assessment.selectedText, null);
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
+			404,
+		);
+		assert.equal(
+			(await captureReviewedCandidate(db, actor, box, captureB)).status,
+			403,
+		);
+
 		assert.equal(
 			(await readSharedSourceFragment(db, ownerActor, box, source.id)).status,
 			404,
@@ -738,6 +1076,239 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 				)
 			).status,
 			409,
+		);
+		// Defensive storage-limit fixtures seed history directly, independently of the privacy service's own limits.
+		const counts = async () => {
+			const r = await db.execute<{
+				events: number;
+				revisions: number;
+				receipts: number;
+				observations: number;
+			}>(sql`select
+            (select count(*)::int from ${reviewedLearningEvents} where mailbox_id=${box}) events,
+            (select count(*)::int from ${reviewedCandidateRevisions} where mailbox_id=${box}) revisions,
+            (select count(*)::int from ${reviewedCaptureReceipts} where mailbox_id=${box}) receipts,
+            (select count(*)::int from ${learningObservations} where mailbox_id=${box}) observations`);
+			return r.rows[0];
+		};
+		const historyTemplate = globalInitial.assessment;
+		const seedHistory = async (n: number) => {
+			const seeded = await prepare();
+			const assessment = {
+				...historyTemplate,
+				id: randomUUID(),
+				intentId: seeded.id,
+				attemptId: seeded.attempt.id,
+				version: 1,
+				createdAt: new Date(),
+			};
+			await db.insert(sourcePrivacyAssessments).values(assessment);
+			const capture = {
+				operationId: randomUUID(),
+				intentId: seeded.id,
+				assessmentId: assessment.id,
+				expectedVersion: 0,
+			};
+			const result = await captureReviewedCandidate(db, actor, box, capture);
+			assert.equal(result.status, 200);
+			assert(result.eventId);
+			const [revision] = await db
+				.select()
+				.from(reviewedCandidateRevisions)
+				.where(eq(reviewedCandidateRevisions.eventId, result.eventId));
+			assert(revision);
+			const moreAssessments = Array.from({ length: n - 1 }, (_, i) => ({
+				...assessment,
+				id: randomUUID(),
+				version: i + 2,
+				requestHash: hash(`candidate-history-${seeded.id}-${i}`),
+			}));
+			if (moreAssessments.length) {
+				await db.insert(sourcePrivacyAssessments).values(moreAssessments);
+				await db.insert(reviewedCandidateRevisions).values(
+					moreAssessments.map((a) => ({
+						...revision,
+						id: randomUUID(),
+						version: a.version,
+						assessmentId: a.id,
+					})),
+				);
+			}
+			return {
+				seeded,
+				assessment,
+				last: moreAssessments.at(-1) ?? assessment,
+				revision,
+				eventId: result.eventId,
+			};
+		};
+		const capHistory = await seedHistory(100);
+		const beyond = {
+			...capHistory.last,
+			id: randomUUID(),
+			version: 101,
+			requestHash: hash("defensive over-cap assessment"),
+		};
+		await db.insert(sourcePrivacyAssessments).values(beyond);
+		const beforeCap = await counts();
+		assert.equal(
+			(
+				await captureReviewedCandidate(db, actor, box, {
+					operationId: randomUUID(),
+					intentId: capHistory.seeded.id,
+					assessmentId: beyond.id,
+					expectedVersion: 100,
+				})
+			).status,
+			409,
+		);
+		assert.deepEqual(
+			await counts(),
+			beforeCap,
+			"per-event cap leaves every capture table unchanged",
+		);
+		assert.equal(
+			(
+				await changeSourcePrivacy(db, actor, box, {
+					operationId: randomUUID(),
+					intentId: capHistory.seeded.id,
+					expectedVersion: 101,
+					action: "withdraw",
+					reason: "Capture-cap privacy withdrawal",
+				})
+			).status,
+			200,
+		);
+		assert.equal(
+			(await readReviewedCandidate(db, ownerActor, box, capHistory.seeded.id))
+				.status,
+			404,
+		);
+		let retentionTarget = capHistory;
+		while ((await counts()).revisions < 1000) {
+			retentionTarget = await seedHistory(
+				Math.min(100, 1000 - (await counts()).revisions),
+			);
+		}
+		const blockedSource = await prepare();
+		const blockedAssessment = {
+			...retentionTarget.assessment,
+			id: randomUUID(),
+			intentId: blockedSource.id,
+			attemptId: blockedSource.attempt.id,
+			createdAt: new Date(),
+		};
+		await db.insert(sourcePrivacyAssessments).values(blockedAssessment);
+		const beforeGlobalCap = await counts();
+		assert.equal(
+			(
+				await captureReviewedCandidate(db, actor, box, {
+					operationId: randomUUID(),
+					intentId: blockedSource.id,
+					assessmentId: blockedAssessment.id,
+					expectedVersion: 0,
+				})
+			).status,
+			409,
+		);
+		assert.deepEqual(
+			await counts(),
+			beforeGlobalCap,
+			"mailbox cap leaves every capture table unchanged",
+		);
+		assert.equal(
+			(
+				await readReviewedCandidate(
+					db,
+					ownerActor,
+					box,
+					retentionTarget.seeded.id,
+				)
+			).status,
+			200,
+		);
+		assert.equal(
+			(
+				await changeSourcePrivacy(db, actor, box, {
+					operationId: randomUUID(),
+					intentId: retentionTarget.seeded.id,
+					expectedVersion: retentionTarget.last.version,
+					action: "withdraw",
+					reason: "Global capture-cap withdrawal",
+				})
+			).status,
+			200,
+		);
+		assert.equal(
+			(
+				await readReviewedCandidate(
+					db,
+					ownerActor,
+					box,
+					retentionTarget.seeded.id,
+				)
+			).status,
+			404,
+		);
+		// Deleting a retained assessment removes only its derived revision and receipt.
+		await db
+			.delete(sourcePrivacyAssessments)
+			.where(eq(sourcePrivacyAssessments.id, retentionTarget.assessment.id));
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCandidateRevisions)
+					.where(eq(reviewedCandidateRevisions.id, retentionTarget.revision.id))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCaptureReceipts)
+					.where(
+						eq(reviewedCaptureReceipts.revisionId, retentionTarget.revision.id),
+					)
+			).length,
+			0,
+		);
+		// Deleting retained observation evidence removes the complete derived event/candidate chain.
+		const [retainedEvent] = await db
+			.select()
+			.from(reviewedLearningEvents)
+			.where(eq(reviewedLearningEvents.id, capHistory.eventId));
+		assert(retainedEvent);
+		await db
+			.delete(learningObservations)
+			.where(eq(learningObservations.id, retainedEvent.observationId));
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedLearningEvents)
+					.where(eq(reviewedLearningEvents.id, capHistory.eventId))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCandidateRevisions)
+					.where(eq(reviewedCandidateRevisions.eventId, capHistory.eventId))
+			).length,
+			0,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(reviewedCaptureReceipts)
+					.where(eq(reviewedCaptureReceipts.revisionId, capHistory.revision.id))
+			).length,
+			0,
 		);
 	} finally {
 		await db.delete(organizations).where(eq(organizations.id, org));
