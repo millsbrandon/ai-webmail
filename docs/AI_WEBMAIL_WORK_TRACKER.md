@@ -14,11 +14,11 @@ views, scoped search/counts, bookmarkable routes and safe sign-in return are liv
 See the dated evidence below; older gate descriptions are historical and do not
 override the explicitly authorized test deployment.
 
-**14 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
-W14 and W16–W20. Partial implementations are not full task completion. Physical
+**15 / 40 tasks** have full recorded completion: W01, W05–W09, W11–W12,
+W14, W16–W20 and W23. Partial implementations are not full task completion. Physical
 passkey/device qualification, complete mail workflows, recovery/load evidence
 and release acceptance remain open. AI and WhatsApp remain disabled under their
-feasibility gates. W15 folder synchronization is in review; W19 manual composer/provider mirroring is complete under its recorded scope; W16 conversation storage/presentation and manual corrections are qualified; W18 unified views and bookmarkable navigation are qualified; W20 internal activity/assignment is qualified; W23 scheduling/follow-up safety is the sole active task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is qualified; W18 labels, folder moves, provider flags, unified counts/routes and sign-in return are qualified with their recorded bounds.
+feasibility gates. W15 folder synchronization is in review; W19 manual composer/provider mirroring is complete under its recorded scope; W16 conversation storage/presentation and manual corrections are qualified; W18 unified views and bookmarkable navigation are qualified; W20 internal activity/assignment is qualified; W23 scheduling/follow-up safety is qualified; W24 awaits actual owner/two-mailbox review; W25 disconnected synthetic knowledge foundation is the sole active task; W33 mobile-first qualification is in review; W34 freshness and performance is in review; W35 recovery qualification is in review; W20 internal activity and assignment is qualified; W18 labels, folder moves, provider flags, unified counts/routes and sign-in return are qualified with their recorded bounds.
 
 Documentation deliverables: design playbook and this tracker authored; document checks are separate from implementation progress.
 
@@ -106,18 +106,18 @@ Gate status: MANUAL OWNED-MAILBOX DELIVERY VERIFIED; FULL WORKFLOW ACCEPTANCE OP
 |---|---|---|---|---|
 | W21 | Implement reviewed send intents and outbox | review | Atomic idempotency, fixed From, stale/revoked approval rejection | A02,A06,A07 |
 | W22 | Implement SMTP and Sent reconciliation | review | Accepted/unknown/failure states; no blind retry after ambiguous acceptance | A06,A15 |
-| W23 | Implement schedule, undo and follow-up cancellation | in_progress | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
-| W24 | Owner reviews working shared inbox flow | todo | Real owned-recipient send, both mailbox identity/permission scenarios | A01,A02,A15 |
+| W23 | Implement schedule, undo and follow-up cancellation | done | Undo only before SMTP; replies cancel queued follow-ups | A06,A07 |
+| W24 | Owner reviews working shared inbox flow | blocked | Real owned-recipient send, both mailbox identity/permission scenarios | A01,A02,A15 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
 
 ## G6 — Knowledge and AI assistance
 Entry: G5 complete; G0 subscription proof mandatory for real AI.
-Gate status: NOT STARTED. Reviewer/date: —
+Gate status: DISCONNECTED SYNTHETIC W25 ONLY under D022 below. G5 exit and real AI feasibility remain open; no live ingestion/model activation is authorized.
 
 | ID | Task | Status | Required completion evidence | Acceptance |
 |---|---|---|---|---|
-| W25 | Build approved FAQ/template ingestion and scoped retrieval | todo | SSRF prevention, freshness, source permissions and current-policy precedence | A08 |
+| W25 | Build approved FAQ/template ingestion and scoped retrieval | in_progress | SSRF prevention, freshness, source permissions and current-policy precedence | A08 |
 | W26 | Implement AI adapter and bounded jobs | todo | Quota/auth stop, escaped structured output, manual mail unaffected | A08,A13 |
 | W27 | Build draft/summary/rewrite/source review UI | todo | Sources/diff/uncertainty visible; edits invalidate approval | A07,A08 |
 | W28 | Evaluate customer/privacy/prompt-injection fixtures | todo | Document factual accuracy failures; no unsupported auto-send | A08 |
@@ -2901,3 +2901,50 @@ scope assessment found no further substantive W23 feature gap once exact CI and
 owned public work-state qualification pass, while retaining conditional delivery's
 fake-transport positive evidence and polling-race limits. This is not W24 owner
 acceptance or closure of W21/W22's broader approval gates.
+
+### W23 work views live qualification and completion — 30 December 2026
+
+[PR87](https://github.com/millsbrandon/ai-webmail/pull/87), exact commit
+`987ed41004c958f5b8f2e8c1cf2490b523465d2a`, passed all exact push
+[CI checks](https://github.com/millsbrandon/ai-webmail/actions/runs/52736932636).
+Archive SHA-256 `d2822f9e4eb94a70043d6e0906ba0c9d675ec9b5f8b790f296ddab77e39aef9c`
+matched on the existing server. Verified pre-build/pre-switch database archives,
+unit rollback copies and locked Linux builds preceded activation. Both services
+are active on this release with all 48 migrations; loopback/public health passed.
+
+Authenticated public HTTPS qualification selected one untouched conversation in
+the owned test mailbox, marked its one stored member Needs reply, repeated the
+exact operation, verified one receipt and the scoped filtered list, then cleared
+the exact resulting revision. Existing send states and armed count were unchanged.
+Worker processing was paused for this check and resumed afterward. Zero SMTP
+sends and zero provider writes; clear/history rows remain intentionally. The
+temporary session was revoked/audited and remote script removed. No temporary
+SSH key was added or used.
+
+Independent final source/screenshot review and completion-scope review found no
+remaining substantive W23 gap. W23 is done: 15/40. Positive conditional dispatch
+remains fake-transport evidence; live preview proves fail-closed handling and
+provider arrivals after the last poll can race SMTP. This does not close W21/W22
+AI-approval scope, W24 actual owner acceptance or physical-device gates.
+
+### W24 review packet and independent W25 sequence — 30 December 2026
+
+[Owner review checklist](OWNER_REVIEW.md) consolidates prior live delivery and
+attachment evidence, synthetic multi-user isolation tests, actual owner actions
+and the missing second isolated mailbox scenario. Metadata-only inspection
+verified one active owner with a manager grant on the configured owned test
+mailbox. No account or grant was changed. The owner guide's obsolete draft/move
+claims were corrected; independent documentation review found no blocker.
+W24 remains blocked on the owner's actual review outcome and second approved
+isolated mailbox/identity scenario. These are specific evidence gaps, not a
+request for ceremonial deployment permission.
+
+D022: Under the owner's continued autonomous implementation direction and
+explicit K01–K05 requirements, permit local synthetic W25 engineering while W24
+awaits those inputs. G5 exit remains open. The first increment is bounded
+plain-text FAQ/template records and deterministic scoped retrieval, source
+approval/revision metadata, stale/revoked exclusion, current-policy precedence
+and isolation tests. No live ingestion/customer data, external URL fetching,
+model calls, billing, auto-send or knowledge-feature activation. Real sources
+and SSRF-safe ingestion remain separate acceptance work. Independent reviewer
+accepted this narrow sequence; only W25 is in progress.

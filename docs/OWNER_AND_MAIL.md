@@ -49,9 +49,10 @@ mail. The inventory cap and malformed or incomplete provider responses preserve
 the previous cache and show a sync failure. Provider moves, deletions and folder removals are reflected on subsequent syncs.
 A failed folder retains its prior cache; successfully polled folders can advance.
 Folder cache removal happens only after a complete successful inventory cycle.
-Personal read marks remain local. Creating, moving or deleting provider mail from
-the app and editing provider drafts remain unfinished. Use the isolated test
-mailbox for release qualification.
+Personal read marks remain local and separate from provider flags. Synced stars
+and explicit folder moves are available under their server gates; uncertain moves
+require recovery review rather than blind repetition. See [move recovery](MOVE_RECOVERY.md).
+Use only the isolated owned test mailbox for release qualification.
 
 ## Saved drafts
 
@@ -65,15 +66,23 @@ Confirmed access revocation clears the private view.
 
 **Discard draft** removes the saved copy after confirmation. Sending atomically
 queues the saved version and removes it from the draft list; retries use the
-same send ID. Drafts are currently app-local: provider Drafts remain readable
-through the Folder menu, but app drafts are not yet mirrored to IMAP.
+same send ID. PostgreSQL is the shared draft authority. Owner-configured provider Drafts
+mirroring is qualified and enabled for the owned test mailbox. It mirrors only
+tracked app drafts and detects changed or missing provider copies; unresolved
+conflicts require explicit owner recovery. An editing reservation and version
+comparison protect shared changes. See [provider draft behavior](DRAFT_PROVIDER_SYNC.md).
 
 ## Sending and attachments
 
 Compose with the selected mailbox as From. Add up to 20 files totaling 25 MiB;
 the provider's own encoded-message limit also applies. Sending creates a durable
 request; repeated submission of the same request cannot enqueue another copy.
-Open Outgoing to cancel during the ten-second undo window and track status.
+Open Outgoing to cancel before submission and track status. Immediate sends have
+a ten-second undo window. Explicit scheduled sends are bounded to 90 days and
+show timezone/UTC before confirmation. Scheduled replies can optionally require
+unchanged conversation evidence; incomplete or stale proof holds dispatch.
+Cancelled intents can be restored as fresh drafts for another manual review.
+See [follow-up safety](FOLLOWUP_SAFETY_DESIGN.md).
 SMTP acceptance does not prove delivery to the recipient. `sent_copy_failed`
 means submission succeeded but the Sent copy could not be confirmed.
 `delivery_unknown` requires checking the provider before sending another copy;
@@ -83,6 +92,16 @@ unknown instead of being resubmitted.
 Attachments are downloaded with authorization checks and forced download
 headers. No antivirus verdict is implied. HTML is not rendered in the reader.
 Operational reports expose counts and sync timing, not cross-mailbox contents.
+
+## Staff work views
+
+Use **Needs reply** and **Waiting** from the mailbox navigation or Work view
+filter. Expand **Staff work state** in a conversation to mark its currently
+stored messages. New arrivals stay unset. Mixed states survive conversation
+split/merge until staff resolve them. Waiting also shows your own armed follow-ups;
+**Clear/Done** changes manual state without cancelling a scheduled send.
+
+For the remaining hands-on acceptance, see the [owner review checklist](OWNER_REVIEW.md).
 
 ## Operator deployment
 

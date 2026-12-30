@@ -2,7 +2,8 @@
 
 Explicit owner scope addition, 28 December 2026. These are required future
 acceptance criteria, not enabled integrations or evidence of completion.
-W34 mailbox freshness continues first. AI feasibility/cost gates and separate
+The current work sequence is defined by the tracker; D022 permits only a
+disconnected synthetic W25 foundation while owner workflow review remains open. AI feasibility/cost gates and separate
 live notification approval remain in force. No other competitive-audit proposals
 are authorized by this addition.
 
@@ -108,8 +109,8 @@ Provider references to verify before design/activation:
 
 ## Dependency and review gate
 
-Finish current safe W34 checkpoint, then reconcile K01–K05 with existing W20–W32
-knowledge/rules/AI gates. Implement deterministic scoped schemas and fixtures
+Reconcile K01–K05 with existing W20–W32 knowledge/rules/AI gates and the
+tracker’s explicit independent-work decisions. Implement deterministic scoped schemas and fixtures
 before extraction or notification adapters; category/human-review/cost controls
 must precede any model or automatic-send integration. All five require independent
 review of code, evidence and acceptance tests. No completion claim from this
