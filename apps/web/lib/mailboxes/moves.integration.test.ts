@@ -20,8 +20,10 @@ import { createSession } from "../auth/sessions";
 import { queryInbox } from "./inbox";
 
 test("move HTTP controls enforce gates, shared status, actor cancellation and scope", async () => {
-	const url = new URL(process.env.DATABASE_URL ?? "");
+	const originalDatabaseUrl = process.env.DATABASE_URL;
+	const url = new URL(originalDatabaseUrl ?? "");
 	url.pathname = "/webmail_test";
+	process.env.DATABASE_URL = url.href;
 	const { db, pool } = createDatabase(url.href);
 	const organizationId = randomUUID(),
 		mailboxId = randomUUID(),
@@ -91,6 +93,7 @@ test("move HTTP controls enforce gates, shared status, actor cancellation and sc
 			uidValidity: 1,
 			uid: 1,
 			size: 100,
+			contentHash: "a".repeat(64),
 			flags: [],
 			importReason: "initial_history",
 			subject: "Public fixture",
@@ -245,5 +248,7 @@ test("move HTTP controls enforce gates, shared status, actor cancellation and sc
 		await pool.end();
 		await globalThis.webmailDatabase?.pool.end();
 		globalThis.webmailDatabase = undefined;
+		if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+		else process.env.DATABASE_URL = originalDatabaseUrl;
 	}
 });
