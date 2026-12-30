@@ -24,6 +24,7 @@ type Row = {
 	subject: string;
 	receivedAt: string;
 	unread: boolean;
+	starred?: boolean;
 	attachmentCount: number;
 	moveState?: string | null;
 };
@@ -268,6 +269,7 @@ function Mailbox({
 	const [query, setQuery] = useState("");
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [assignedToMe, setAssignedToMe] = useState(false);
+	const [starredOnly, setStarredOnly] = useState(false);
 	const [labelId, setLabelId] = useState("");
 	const [labels, setLabels] = useState<Array<{ id: string; name: string }>>([]);
 	const [page, setPage] = useState({ offset: 0 });
@@ -382,6 +384,7 @@ function Mailbox({
 					query,
 					unreadOnly,
 					assignedToMe,
+					starredOnly,
 					labelId: labelId || undefined,
 					offset: page.offset,
 					kind: "list",
@@ -410,6 +413,7 @@ function Mailbox({
 		query,
 		unreadOnly,
 		assignedToMe,
+		starredOnly,
 		labelId,
 		page,
 		refresh,
@@ -804,6 +808,21 @@ function Mailbox({
 					>
 						Assigned to me
 					</button>
+					<button
+						type="button"
+						className={
+							starredOnly ? "button button-primary" : "button button-secondary"
+						}
+						aria-pressed={starredOnly}
+						disabled={internalEditing}
+						onClick={() => {
+							changeFilter();
+							setStarredOnly(!starredOnly);
+						}}
+					>
+						<AppIcon name="Star" size={16} />
+						Starred
+					</button>
 					<label className="label-filter">
 						Label in this folder
 						<select
@@ -828,6 +847,12 @@ function Mailbox({
 							))}
 						</select>
 					</label>
+					{starredOnly && (
+						<p className="assigned-filter-hint">
+							Starred in your mail provider, in this folder. Updates appear
+							after sync; other filters still apply.
+						</p>
+					)}
 					{assignedToMe && (
 						<p className="assigned-filter-hint">
 							Assigned to you in this folder. Search and unread filters still
@@ -878,6 +903,12 @@ function Mailbox({
 										<span className="mail-thread-subject">
 											{row.subject || "(No subject)"}
 										</span>
+										{row.starred && (
+											<span className="mail-attachment-count">
+												<AppIcon name="Star" size={14} />
+												Starred
+											</span>
+										)}
 										{row.moveState && (
 											<span className="mail-move-summary">
 												{moveStatus(row.moveState)}
@@ -1202,6 +1233,12 @@ function Mailbox({
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>
+								{detail.starred && (
+									<p className="mail-attachment-count">
+										<AppIcon name="Star" size={16} />
+										Starred in your mail provider
+									</p>
+								)}
 								<p>
 									{detail.sender} ·{" "}
 									{new Date(detail.receivedAt).toLocaleString()}

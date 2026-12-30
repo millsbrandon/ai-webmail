@@ -286,7 +286,7 @@ async function handle(request: NextRequest) {
 			return result ? reply(200, result) : reply(400);
 		}
 
-		const { assignedToMe, labelId } = parsed.value;
+		const { assignedToMe, labelId, starredOnly } = parsed.value;
 		let result: Awaited<ReturnType<typeof queryInbox>>;
 		if (
 			kind === "list" &&
@@ -300,6 +300,7 @@ async function handle(request: NextRequest) {
 			query.trim().split(/\s+/).length <= 20 &&
 			typeof unreadOnly === "boolean" &&
 			(assignedToMe === undefined || typeof assignedToMe === "boolean") &&
+			(starredOnly === undefined || typeof starredOnly === "boolean") &&
 			(labelId === undefined || uuid(labelId)) &&
 			typeof offset === "number" &&
 			Number.isSafeInteger(offset) &&
@@ -312,6 +313,7 @@ async function handle(request: NextRequest) {
 				query,
 				unreadOnly,
 				assignedToMe: assignedToMe === true,
+				starredOnly: starredOnly === true,
 				labelId: labelId as string | undefined,
 				offset,
 			});

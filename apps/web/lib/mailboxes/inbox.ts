@@ -45,6 +45,7 @@ type Query =
 			query: string;
 			unreadOnly: boolean;
 			assignedToMe?: boolean;
+			starredOnly?: boolean;
 			labelId?: string;
 			offset: number;
 			path?: string;
@@ -94,6 +95,7 @@ export function queryInbox(
 				eq(readMarks.messageId, messages.id),
 			);
 			const unread = sql<boolean>`coalesce(${readMarks.unread},not (${messages.flags} ? ${"\\seen"}))`;
+			const starred = sql<boolean>`${messages.flags} ? ${"\\flagged"}`;
 			const fields = {
 				id: messages.id,
 				sender: messages.sender,
@@ -104,6 +106,7 @@ export function queryInbox(
 					string | null
 				>`(select ${mailMoves.state} from ${mailMoves} where ${mailMoves.organizationId}=${actor.organizationId} and ${mailMoves.mailboxId}=${mailboxId} and ${mailMoves.messageId}=${messages.id} and ${mailMoves.state} in ('queued','submitting','reconcile','unknown') order by ${mailMoves.createdAt} desc, ${mailMoves.id} desc limit 1)`,
 				unread,
+				starred,
 			};
 			if (query.kind === "mark") {
 				const [row] = await tx
@@ -168,6 +171,7 @@ export function queryInbox(
 				scope,
 				eq(messages.path, query.path ?? "INBOX"),
 				query.unreadOnly ? unread : undefined,
+				query.starredOnly ? starred : undefined,
 				query.labelId
 					? sql`exists (select 1 from ${messageLabels} where ${messageLabels.organizationId}=${actor.organizationId} and ${messageLabels.mailboxId}=${mailboxId} and ${messageLabels.messageId}=${messages.id} and ${messageLabels.labelId}=${query.labelId})`
 					: undefined,
