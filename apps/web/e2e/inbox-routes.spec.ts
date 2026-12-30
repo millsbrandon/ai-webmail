@@ -332,6 +332,72 @@ test("authorized inbox URLs survive reload/history and preserve open edits", asy
 		await expect(
 			page.getByRole("combobox", { name: "Mailbox", exact: true }),
 		).toHaveValue(a);
+		await page
+			.getByRole("combobox", { name: "Mailbox", exact: true })
+			.selectOption("all");
+		await expect(
+			page.getByRole("heading", { name: "All mailboxes", exact: true }),
+		).toBeVisible();
+		await expect(page.locator(".unified-counts")).toHaveText(
+			"53 results · 53 unread · 2 mailboxes",
+		);
+		await expect(page.locator(".unified-conversation")).toHaveCount(50);
+		await page
+			.getByRole("button", { name: "More results", exact: true })
+			.click();
+		await expect(page.locator(".unified-conversation")).toHaveCount(3);
+		await page.reload();
+		await expect(page.locator(".unified-conversation")).toHaveCount(3);
+		await page.getByLabel("All folders", { exact: true }).check();
+		await expect(page.locator(".unified-counts")).toHaveText(
+			"54 results · 54 unread · 2 mailboxes",
+		);
+		await page
+			.getByLabel("Search conversations", { exact: true })
+			.fill("Route message 60");
+		await expect(page.locator(".unified-conversation")).toHaveCount(1);
+		const unifiedUrl = page.url();
+		await page.locator(".unified-conversation").click();
+		await expect(page.locator(".mail-message-body")).toContainText(
+			"Route body 60",
+		);
+		await page.goBack();
+		await expect(page).toHaveURL(unifiedUrl);
+		await expect(page.locator(".unified-conversation")).toHaveCount(1);
+		await page.getByLabel("Search conversations", { exact: true }).fill("");
+		await expect(page.locator(".unified-counts")).toHaveText(
+			"54 results · 54 unread · 2 mailboxes",
+		);
+		await page.getByLabel("Starred", { exact: true }).check();
+		await expect(
+			page.getByText("No matching conversations.", { exact: true }),
+		).toBeVisible();
+		await page.getByLabel("Starred", { exact: true }).uncheck();
+		await expect(page.locator(".unified-conversation")).toHaveCount(50);
+		const unifiedEvidence = resolve("../../docs/evidence/W18-unified-inbox");
+		await mkdir(unifiedEvidence, { recursive: true });
+		for (const width of [280, 320, 390, 768, 1440])
+			for (const colorScheme of ["light", "dark"] as const) {
+				await page.setViewportSize({ width, height: 820 });
+				await page.emulateMedia({ colorScheme });
+				expect(
+					await page.evaluate(
+						() => document.documentElement.scrollWidth <= innerWidth,
+					),
+				).toBe(true);
+				if (width === 320) {
+					expect(
+						(
+							await new AxeBuilder({ page })
+								.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+								.analyze()
+						).violations,
+					).toEqual([]);
+					await page.screenshot({
+						path: resolve(unifiedEvidence, `unified-320-${colorScheme}.png`),
+					});
+				}
+			}
 		await page.goto(`/inbox?mailbox=${b}`);
 		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
 		await db

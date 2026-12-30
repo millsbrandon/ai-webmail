@@ -2920,3 +2920,36 @@ input:focus-visible {
 	color: var(--text-muted);
 	font-size: 13px;
 }
+.unified-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	margin-block: 16px;
+}
+.unified-filter {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+}
+.unified-filter:has(input[type="search"]) {
+	display: grid;
+	flex: 1 1 100%;
+	min-width: 0;
+}
+.unified-controls input[type="search"] {
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-control);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+}
+.unified-controls input[type="checkbox"] {
+	width: 20px;
+	height: 20px;
+}

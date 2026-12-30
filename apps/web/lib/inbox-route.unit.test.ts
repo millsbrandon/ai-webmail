@@ -57,3 +57,25 @@ test("stable conversation routes are mailbox scoped and cannot select a conflict
 	])
 		assert.equal(parseInboxRoute(suffix).invalid, true);
 });
+
+test("unified conversation routes never carry a conflicting mailbox or target", () => {
+	const route = {
+		...emptyInboxRoute,
+		unified: true,
+		allFolders: true,
+		view: "conversations" as const,
+		query: "needle",
+		offset: 50,
+	};
+	assert.deepEqual(parseInboxRoute(inboxHref(route).slice(6)), {
+		route,
+		invalid: false,
+	});
+	for (const query of [
+		"?unified=1",
+		"?unified=1&view=conversations&mailbox=11111111-1111-4111-8111-111111111111",
+		"?unified=true&view=conversations",
+		"?all=false",
+	])
+		assert.equal(parseInboxRoute(query).invalid, true);
+});

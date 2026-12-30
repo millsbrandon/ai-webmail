@@ -146,7 +146,7 @@ test("synced stars refresh filtered counts and reader without changing personal 
 		await page.getByRole("button", { name: "Starred", exact: true }).click();
 		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
 		await expect(page.locator(".mail-result-count")).toContainText(
-			"1 results · 0 unread",
+			"1 message · 0 unread",
 		);
 		const evidence = resolve("../../docs/evidence/W18-provider-flags");
 		await mkdir(evidence, { recursive: true });

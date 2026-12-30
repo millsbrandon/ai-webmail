@@ -1,5 +1,7 @@
 export type InboxRoute = {
 	mailboxId: string;
+	unified: boolean;
+	allFolders: boolean;
 	folder: string;
 	query: string;
 	unread: boolean;
@@ -9,10 +11,12 @@ export type InboxRoute = {
 	offset: number;
 	messageId: string;
 	conversationId: string;
-	view: "inbox" | "drafts" | "outgoing";
+	view: "inbox" | "drafts" | "outgoing" | "conversations";
 };
 export const emptyInboxRoute: InboxRoute = {
 	mailboxId: "",
+	unified: false,
+	allFolders: false,
 	folder: "INBOX",
 	query: "",
 	unread: false,
@@ -35,6 +39,8 @@ export function parseInboxRoute(search: string): {
 	let invalid = search.length > 4096;
 	for (const key of [
 		"mailbox",
+		"unified",
+		"all",
 		"folder",
 		"q",
 		"unread",
@@ -90,9 +96,24 @@ export function parseInboxRoute(search: string): {
 			invalid = true;
 		else route.offset = n;
 	}
+	for (const [key, field] of [
+		["unified", "unified"],
+		["all", "allFolders"],
+	] as const) {
+		const value = values.get(key);
+		if (value !== null) {
+			if (value !== "1") invalid = true;
+			else route[field] = true;
+		}
+	}
 	const view = values.get("view");
 	if (view !== null) {
-		if (view !== "inbox" && view !== "drafts" && view !== "outgoing")
+		if (
+			view !== "inbox" &&
+			view !== "drafts" &&
+			view !== "outgoing" &&
+			view !== "conversations"
+		)
 			invalid = true;
 		else route.view = view;
 	}
@@ -103,11 +124,23 @@ export function parseInboxRoute(search: string): {
 		invalid = true;
 	if (route.conversationId && (route.messageId || route.view !== "inbox"))
 		invalid = true;
+	if (
+		route.unified &&
+		(route.mailboxId ||
+			route.messageId ||
+			route.conversationId ||
+			route.labelId ||
+			route.view !== "conversations")
+	)
+		invalid = true;
+	if (route.allFolders && route.view !== "conversations") invalid = true;
 	return { route, invalid };
 }
 export function inboxHref(route: InboxRoute) {
 	const values = new URLSearchParams();
 	if (route.mailboxId) values.set("mailbox", route.mailboxId);
+	if (route.unified) values.set("unified", "1");
+	if (route.allFolders) values.set("all", "1");
 	if (route.folder !== "INBOX") values.set("folder", route.folder);
 	if (route.query) values.set("q", route.query);
 	for (const flag of ["unread", "assigned", "starred"] as const)

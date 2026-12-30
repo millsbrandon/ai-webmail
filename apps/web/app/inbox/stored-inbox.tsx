@@ -14,6 +14,7 @@ import {
 	isNavigationLocked,
 	navigationBlockedEvent,
 } from "../../components/navigation-guard";
+import { UnifiedInbox } from "../../components/unified-inbox";
 import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
@@ -141,9 +142,22 @@ export function StoredInbox() {
 		return () => task.abort();
 	}, [catalogRevision]);
 	useEffect(() => {
-		if (navigation.ready && !navigation.invalid && boxes?.length && !selected)
+		if (
+			navigation.ready &&
+			!navigation.invalid &&
+			boxes?.length &&
+			!selected &&
+			!route.unified
+		)
 			navigate({ mailboxId: boxes[0].id }, "replace");
-	}, [navigation.ready, navigation.invalid, boxes, selected, navigate]);
+	}, [
+		navigation.ready,
+		navigation.invalid,
+		boxes,
+		selected,
+		navigate,
+		route.unified,
+	]);
 	const box = boxes?.find((b) => b.id === selected);
 	return (
 		<main className="stored-inbox" id="webmail">
@@ -185,15 +199,20 @@ export function StoredInbox() {
 				>
 					<AppIcon name="UserRoundCheck" />
 				</a>
-				{box && !failed && (
+				{(box || route.unified) && !failed && (
 					<select
 						aria-label="Mailbox"
 						disabled={editing}
-						value={selected}
+						value={route.unified ? "all" : selected}
 						onChange={(e) =>
-							navigate({ ...emptyInboxRoute, mailboxId: e.target.value })
+							navigate(
+								e.target.value === "all"
+									? { ...emptyInboxRoute, unified: true, view: "conversations" }
+									: { ...emptyInboxRoute, mailboxId: e.target.value },
+							)
 						}
 					>
+						<option value="all">All mailboxes</option>
 						{boxes?.map((b) => (
 							<option key={b.id} value={b.id}>
 								{b.address}
@@ -225,6 +244,18 @@ export function StoredInbox() {
 				</section>
 			) : !boxes || !navigation.ready ? (
 				<p role="status">{catalogNotice || "Opening inbox…"}</p>
+			) : route.view === "conversations" && (route.unified || box) ? (
+				<UnifiedInbox
+					key={`${viewSession}:${selected}:${boxes
+						.map((box) => box.id)
+						.sort()
+						.join(",")}`}
+					route={route}
+					navigate={navigate}
+					refresh={validatedRevision}
+					request={api}
+					onDenied={unavailable}
+				/>
 			) : box && route.conversationId ? (
 				<ConversationEntry
 					key={`${viewSession}:${box.organizationId}:${box.id}:${route.conversationId}`}
@@ -808,6 +839,21 @@ function Mailbox({
 							</option>
 						))}
 					</select>
+					<button
+						type="button"
+						className="mail-nav-action"
+						disabled={compose || preparing || internalEditing || correcting}
+						onClick={() =>
+							navigate({
+								view: "conversations",
+								messageId: "",
+								conversationId: "",
+								offset: 0,
+							})
+						}
+					>
+						Conversations
+					</button>
 					{box.canSend && (
 						<>
 							<button
@@ -859,7 +905,7 @@ function Mailbox({
 					)}
 					<span className="mail-result-count" aria-live="polite">
 						{list
-							? `${list.counts.total} results · ${list.counts.unread} unread`
+							? `${list.counts.total} ${list.counts.total === 1 ? "message" : "messages"} · ${list.counts.unread} unread`
 							: tooManyTerms
 								? "Use up to 20 search terms."
 								: "Loading…"}

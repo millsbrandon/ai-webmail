@@ -114,7 +114,7 @@ const mailboxSelection = {
 
 function scopedMailboxes(
 	db: WebmailDatabase,
-	actor: MailboxActor,
+	actor: { userId: string; organizationId?: string },
 	capability: MailboxCapability,
 	mailboxId?: string,
 ) {
@@ -141,7 +141,9 @@ function scopedMailboxes(
 		.innerJoin(users, eq(users.id, mailboxMemberships.userId))
 		.where(
 			and(
-				eq(mailboxes.organizationId, actor.organizationId),
+				actor.organizationId
+					? eq(mailboxes.organizationId, actor.organizationId)
+					: undefined,
 				eq(mailboxMemberships.userId, actor.userId),
 				eq(users.status, "active"),
 				eq(mailboxes.status, "active"),
@@ -183,4 +185,16 @@ export async function getAccessibleMailbox(
 	const query = scopedMailboxes(db, actor, capability, mailboxId).limit(1);
 	const rows = await (lockForTransaction ? query.for("share") : query);
 	return rows[0] ? summarizeMailbox(rows[0]) : undefined;
+}
+
+/** Reuse the same grant/active-account rules for a cross-organization inbox. */
+export async function listReadableMailboxesForUser(
+	db: WebmailDatabase,
+	userId: string,
+	lockForTransaction = false,
+) {
+	const query = scopedMailboxes(db, { userId }, "read").orderBy(mailboxes.id);
+	return (await (lockForTransaction ? query.for("share") : query)).map(
+		summarizeMailbox,
+	);
 }

@@ -235,6 +235,22 @@ test("stable conversation links follow aliases, survive copy removal and require
 			.click();
 		await expect(page).toHaveURL(`http://localhost:3100${stable}`);
 		await expect(page.locator(".conversation-entry-message")).toHaveCount(50);
+		await page
+			.getByRole("combobox", { name: "Mailbox", exact: true })
+			.selectOption("all");
+		await expect(page.locator(".unified-counts")).toHaveText(
+			"1 result · 1 unread · 1 mailbox",
+		);
+		await expect(page.locator(".unified-conversation")).toHaveCount(1);
+		await expect(page.locator(".unified-conversation")).toContainText(
+			"51 matching messages · 51 folder copies",
+		);
+		await page.getByLabel("All folders", { exact: true }).check();
+		await expect(page.locator(".unified-conversation")).toContainText(
+			"52 matching messages · 52 folder copies",
+		);
+		await page.locator(".unified-conversation").click();
+		await expect(page).toHaveURL(`http://localhost:3100${stable}`);
 		await page.goto(`/inbox?mailbox=${foreign}&conversation=${canonical}`);
 		await expect(
 			page.getByRole("heading", { name: "Mailbox unavailable", exact: true }),
