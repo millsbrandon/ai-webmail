@@ -390,6 +390,21 @@ function Mailbox({
 	const [outgoingLoading, setOutgoingLoading] = useState(false);
 	const [outgoingError, setOutgoingError] = useState("");
 	const [cancelStatus, setCancelStatus] = useState("");
+	const redraftOperations = useRef(new Map<string, string>());
+	const restoration = useRef<AbortController | null>(null);
+	const restoreContext = JSON.stringify([route, compose, draftId]);
+	const currentRestoreContext = useRef(restoreContext);
+	currentRestoreContext.current = restoreContext;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: changing navigation invalidates the in-flight restoration.
+	useEffect(
+		() => () => {
+			restoration.current?.abort();
+			restoration.current = null;
+		},
+		[restoreContext],
+	);
+	const [restoring, setRestoring] = useState<string | null>(null);
+	const [restoreStatus, setRestoreStatus] = useState("");
 	const [cancelling, setCancelling] = useState<string | null>(null);
 	const [outgoing, setOutgoing] = useState<
 		Array<{
@@ -1172,6 +1187,7 @@ function Mailbox({
 							</button>
 						</nav>
 						{cancelStatus && <p role="status">{cancelStatus}</p>}
+						{restoreStatus && <p role="status">{restoreStatus}</p>}
 						{outgoingError && (
 							<p role="alert">
 								{outgoingError}{" "}
@@ -1247,6 +1263,72 @@ function Mailbox({
 													: "Undo send"}
 										</button>
 									)}
+									{row.state === "cancelled" && box.canSend && (
+										<button
+											type="button"
+											disabled={restoring !== null}
+											onClick={async () => {
+												setRestoring(row.id);
+												setRestoreStatus("");
+												const task = new AbortController();
+												restoration.current = task;
+												const startedContext = restoreContext;
+												const operationId =
+													redraftOperations.current.get(row.id) ??
+													crypto.randomUUID();
+												redraftOperations.current.set(row.id, operationId);
+												try {
+													const result = await api<{
+														id: string;
+														notice: string;
+													}>(task.signal, {
+														organizationId,
+														mailboxId,
+														kind: "redraft_cancelled",
+														id: row.id,
+														operationId,
+													});
+													if (
+														task.signal.aborted ||
+														currentRestoreContext.current !== startedContext
+													)
+														return;
+													redraftOperations.current.delete(row.id);
+													setDraftId(result.id);
+													setExistingDraft(true);
+													setInitialDraft(undefined);
+													setDraftNotice(result.notice);
+													setShowOutgoing(false);
+													setShowDrafts(false);
+													setCompose(true);
+													setRefresh((r) => r + 1);
+												} catch (error) {
+													if (
+														task.signal.aborted ||
+														currentRestoreContext.current !== startedContext
+													)
+														return;
+													if (
+														error instanceof InboxRequestError &&
+														error.status === 409
+													)
+														redraftOperations.current.delete(row.id);
+													setRestoreStatus(
+														error instanceof InboxRequestError &&
+															error.status === 409
+															? error.message
+															: "Draft restoration could not be confirmed. Retry Create new draft to safely check the same request.",
+													);
+												} finally {
+													setRestoring(null);
+												}
+											}}
+										>
+											{restoring === row.id
+												? "Restoring draft…"
+												: "Create new draft"}
+										</button>
+									)}
 									{row.state === "partially_sent" && row.deliveryResult && (
 										<div>
 											<p>
@@ -1297,6 +1379,8 @@ function Mailbox({
 								<button
 									type="button"
 									onClick={() => {
+										setDraftNotice("");
+										setInitialDraft(undefined);
 										setDraftId(draft.id);
 										setExistingDraft(true);
 										setShowDrafts(false);

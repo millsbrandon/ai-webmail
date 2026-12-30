@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
+	conversationCopies,
+	conversationMessages,
 	draftMirrorAttempts,
 	draftMirrorHeads,
 	drafts,
@@ -425,9 +427,14 @@ export async function draftOperation(
 					? row.content.replyToMessageId
 					: undefined;
 		let replyHeaders = null;
+		let replySourceLogicalId: string | null = null;
 		if (sourceId && operation.kind !== "discard_draft") {
 			const [source] = await tx
-				.select({ headers: mailMessages.replyHeaders })
+				.select({
+					headers: mailMessages.replyHeaders,
+					contentHash: mailMessages.contentHash,
+					size: mailMessages.size,
+				})
 				.from(mailMessages)
 				.where(
 					and(
@@ -446,6 +453,29 @@ export async function draftOperation(
 					},
 				};
 			replyHeaders = outgoingReply(source.headers);
+			if (operation.kind === "send_draft" && replyHeaders) {
+				const [copy] = await tx
+					.select({ id: conversationMessages.id })
+					.from(conversationCopies)
+					.innerJoin(
+						conversationMessages,
+						and(
+							eq(conversationMessages.id, conversationCopies.logicalMessageId),
+							eq(conversationMessages.organizationId, actor.organizationId),
+							eq(conversationMessages.mailboxId, mailboxId),
+						),
+					)
+					.where(
+						and(
+							eq(conversationCopies.messageId, sourceId),
+							eq(conversationCopies.organizationId, actor.organizationId),
+							eq(conversationCopies.mailboxId, mailboxId),
+							eq(conversationMessages.contentHash, source.contentHash ?? ""),
+							eq(conversationMessages.size, source.size),
+						),
+					);
+				replySourceLogicalId = copy?.id ?? null;
+			}
 		}
 		if (operation.kind === "save_draft") {
 			const [sent] = await tx
@@ -542,6 +572,7 @@ export async function draftOperation(
 				cc: row.content.cc ?? "",
 				bcc: row.content.bcc ?? "",
 				replyHeaders,
+				replySourceLogicalId,
 				subject: row.content.subject,
 				body: row.content.body,
 				attachments: row.content.attachments,

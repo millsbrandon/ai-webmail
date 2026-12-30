@@ -22,6 +22,7 @@ import { internalActivity } from "../../../lib/mailboxes/internal-activity";
 import { labelOperation } from "../../../lib/mailboxes/labels";
 import { recoveryOperation } from "../../../lib/mailboxes/move-recovery";
 import { moveOperation } from "../../../lib/mailboxes/moves";
+import { redraftCancelled } from "../../../lib/mailboxes/redrafts";
 import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
@@ -365,6 +366,21 @@ async function handle(request: NextRequest) {
 			});
 			return reply(result.status, result.data);
 		}
+		if (
+			kind === "redraft_cancelled" &&
+			uuid(id) &&
+			uuid(parsed.value.operationId)
+		) {
+			const result = await redraftCancelled(
+				db,
+				actor,
+				mailboxId,
+				id as string,
+				parsed.value.operationId as string,
+			);
+			return reply(result.status, result.data);
+		}
+
 		if (kind === "followup_preview" && uuid(id)) {
 			const result = await previewFollowup(db, actor, mailboxId, id as string);
 			return reply(result.status, result.data);
