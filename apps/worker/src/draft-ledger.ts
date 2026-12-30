@@ -137,6 +137,7 @@ export async function prepareDraftMirror(
 		if (
 			!head ||
 			head.detachedAt !== null ||
+			head.providerConflict !== null ||
 			head.path !== path ||
 			head.desiredState !== "present" ||
 			head.desiredVersion > draft.version ||
@@ -350,6 +351,7 @@ export async function beginDraftAppend(
 			draft.editorId !== live.actorId ||
 			!head ||
 			head.detachedAt !== null ||
+			head.providerConflict !== null ||
 			head.desiredState !== "present" ||
 			head.desiredVersion !== live.version ||
 			head.desiredActorId !== live.actorId ||
@@ -480,7 +482,7 @@ export async function queueDraftRetirement(
 			.from(heads)
 			.where(headKey(account, draftId))
 			.for("update");
-		if (!head || head.detachedAt) return false;
+		if (!head || head.detachedAt || head.providerConflict) return false;
 		// Avoid generating cancelled cleanup attempts on every poll after revocation.
 		// This read only decides whether to queue; begin rechecks under grant locks.
 		if (
@@ -619,6 +621,7 @@ export async function beginDraftRetirement(
 			live.mailboxAddress !== account.user ||
 			!head ||
 			head.detachedAt !== null ||
+			head.providerConflict !== null ||
 			head.path !== live.path
 		) {
 			await tx

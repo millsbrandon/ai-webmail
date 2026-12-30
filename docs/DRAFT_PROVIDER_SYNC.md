@@ -289,3 +289,35 @@ periodic external-edit detection, broad provider support, send-time interoperabi
 or physical mail-client behavior. External edits are currently checked before
 replacement/retirement; continuous observation of unchanged copies remains open.
 Keep the global draft gate off until that acceptance is reviewed.
+
+
+## Periodic read-only observation
+
+Migration 0035 stores the checked attempt/version, observation timestamp/outcome,
+next due time and sticky conflict reason. The gated worker observes at most one
+due current-version completed copy per mailbox pass, reserving a 60-second retry
+before connecting. Selection excludes detached/removed/conflicting heads and
+active attempts. Current account and compose access are required; results are
+fenced again under head locking after the network request. A newer save or removal
+makes an older observation obsolete. Empty/not-due scans make no connection.
+
+The inspection surface exposes no provider mutation. Exact folder/epoch/UID,
+bytes, size and Draft/not-Deleted flags must match. Changed/missing copies or
+folder/epoch identity problems become sticky owner-review conflicts. Network
+failure remains unavailable, never deletion evidence. Conflicts survive saves and
+block app sends, preparation, final append/retirement callbacks and cleanup. Owner
+detachment is the explicit recovery; it retains the conflict history and copies.
+
+Composer confirmation states when the copy was checked. After two minutes it is
+shown as due for another check, and transport unavailability is explicit. These
+are observations at an instant: a send can precede detection of an external edit.
+There is no atomic transaction between the app and a separate provider/client.
+One-copy-per-pass bounds provider load, so many drafts can take longer to recheck.
+Unavailable/overdue checks alone do not prohibit a manually reviewed app send;
+a detected conflict does. No automatic provider overwrite or replay follows.
+
+Rollback after a detected conflict must retain compatible send protection as well
+as the worker/schema; merely disabling provider processing does not make an old
+web server that ignores conflicts safe. Keep the current compatible release while
+resolving those heads. Owned-provider external-edit qualification remains separate
+from the local observation tests.

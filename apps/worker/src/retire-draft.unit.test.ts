@@ -96,6 +96,7 @@ test("inspection is read-only and distinguishes missing from changed epoch and u
 	});
 	assert.deepEqual(await inspectDraftCopy(f.client, identity()), {
 		state: "unavailable",
+		reason: "identity",
 	});
 	assert.ok(!f.calls.includes("delete"));
 	assert.ok(!f.calls.includes("writable"));
@@ -104,6 +105,7 @@ test("inspection is read-only and distinguishes missing from changed epoch and u
 	};
 	assert.deepEqual(await inspectDraftCopy(f.client, identity()), {
 		state: "unavailable",
+		reason: "transport",
 	});
 });
 test("unsupported, invalid, changed and denied copies cannot reach delete", async () => {

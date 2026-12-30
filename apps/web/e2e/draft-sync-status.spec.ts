@@ -192,7 +192,9 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 			.where(eq(attempts.id, attemptId));
 		await page.getByRole("button", { name: "Refresh sync status" }).click();
 		await expect(
-			page.getByText("Provider copy confirmed for this saved version."),
+			page.getByText(
+				"Provider copy matched this saved version at the last check.",
+			),
 		).toBeVisible();
 		await expect(
 			page.getByRole("button", { name: "Send", exact: true }),
@@ -200,6 +202,62 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Keep my draft text",
 		);
+
+		await db
+			.update(attempts)
+			.set({ updatedAt: new Date(Date.now() - 180000) })
+			.where(eq(attempts.id, attemptId));
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(
+			page.getByText(
+				"The provider copy is due for another check. Its current state is not confirmed.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		await db
+			.update(heads)
+			.set({
+				providerCheckedAt: new Date(),
+				providerCheckedAttemptId: attemptId,
+				providerCheckedVersion: 1,
+				providerCheckState: "unavailable",
+			})
+			.where(eq(heads.draftId, draftId));
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(
+			page.getByText(
+				"The latest provider check was unavailable. Your app draft is preserved.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		await db
+			.update(heads)
+			.set({ providerCheckedAt: new Date(), providerCheckState: "matching" })
+			.where(eq(heads.draftId, draftId));
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(
+			page.getByText(
+				"Provider copy matched this saved version at the last check.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		await expect(page.getByText(/Last provider check:/)).toBeVisible();
+		for (const theme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			await page.setViewportSize({ width: 320, height: 820 });
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			await page.screenshot({
+				path: resolve(
+					`../../docs/evidence/W19-draft-status/observation-320-${theme}.png`,
+				),
+				fullPage: true,
+			});
+		}
 
 		let release = () => {};
 		const gate = new Promise<void>((resolve) => {
@@ -228,7 +286,9 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 			.fill("My new edit stays here");
 		await expect(page.getByText(/Saved · v2/)).toBeVisible();
 		await expect(
-			page.getByText("Provider copy confirmed for this saved version."),
+			page.getByText(
+				"Provider copy matched this saved version at the last check.",
+			),
 		).toHaveCount(0);
 		release();
 

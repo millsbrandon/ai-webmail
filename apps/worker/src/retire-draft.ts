@@ -26,8 +26,10 @@ export interface DraftRetireClient {
 	>;
 	deleteExactUid(uid: string, options: { uid: true }): Promise<boolean>;
 }
+export type DraftInspectClient = Omit<DraftRetireClient, "deleteExactUid">;
 export type DraftInspection = {
 	state: "matching" | "missing" | "conflict" | "unavailable";
+	reason?: "identity" | "transport" | "invalid";
 };
 const validUid = (value: number) =>
 	Number.isSafeInteger(value) && value >= 1 && value <= 4294967295;
@@ -43,7 +45,7 @@ const valid = (copy: DraftCopy) =>
 	copy.size <= maxDraftCopyBytes &&
 	/^[a-f0-9]{64}$/.test(copy.contentHash);
 async function select(
-	client: DraftRetireClient,
+	client: DraftInspectClient,
 	copy: DraftCopy,
 	readOnly: boolean,
 ) {
@@ -63,7 +65,7 @@ async function select(
 	);
 }
 async function inspectSelected(
-	client: DraftRetireClient,
+	client: DraftInspectClient,
 	copy: DraftCopy,
 ): Promise<DraftInspection> {
 	const message = await client.fetchOne(
@@ -93,16 +95,17 @@ async function inspectSelected(
 // Read-only recovery never treats a missing folder/new epoch/network failure as
 // evidence of deletion. A missing exact UID in a verified epoch is distinct.
 export async function inspectDraftCopy(
-	client: DraftRetireClient,
+	client: DraftInspectClient,
 	input: DraftCopy,
 ): Promise<DraftInspection> {
 	const copy = Object.freeze({ ...input });
-	if (!valid(copy)) return { state: "unavailable" };
+	if (!valid(copy)) return { state: "unavailable", reason: "invalid" };
 	try {
-		if (!(await select(client, copy, true))) return { state: "unavailable" };
+		if (!(await select(client, copy, true)))
+			return { state: "unavailable", reason: "identity" };
 		return await inspectSelected(client, copy);
 	} catch {
-		return { state: "unavailable" };
+		return { state: "unavailable", reason: "transport" };
 	}
 }
 export type DraftRetirement =

@@ -17,6 +17,10 @@ class DraftRequestError extends Error {
 	}
 }
 const syncLabels: Record<DraftSyncStatus["state"], string> = {
+	check_due:
+		"The provider copy is due for another check. Its current state is not confirmed.",
+	check_unavailable:
+		"The latest provider check was unavailable. Your app draft is preserved.",
 	paused:
 		"Provider draft syncing is paused. Owner setup is needed to resume it.",
 	detached:
@@ -32,7 +36,7 @@ const syncLabels: Record<DraftSyncStatus["state"], string> = {
 	waiting: "Provider copy is waiting to sync.",
 	syncing:
 		"Checking the provider copy. Sending will be available when this finishes.",
-	synced: "Provider copy confirmed for this saved version.",
+	synced: "Provider copy matched this saved version at the last check.",
 	cleanup: "Provider draft cleanup is waiting. Your app draft is saved.",
 	review:
 		"Provider copy needs review. Sending is paused; your saved draft is preserved.",
@@ -600,6 +604,15 @@ export function LiveComposer({
 												? syncLabels[mirror.state]
 												: ""}
 							</p>
+							{!mirrorStale && !mirrorUnavailable && mirror?.checkedAt && (
+								<p className="draft-sync-message">
+									Last provider check:{" "}
+									<time dateTime={mirror.checkedAt}>
+										{new Date(mirror.checkedAt).toLocaleString()}
+									</time>
+									. Changes made elsewhere may appear after the next check.
+								</p>
+							)}
 							{(mirrorUnavailable || mirror?.blockSend) && (
 								<button
 									type="button"
