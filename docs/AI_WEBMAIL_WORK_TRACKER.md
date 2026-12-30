@@ -1730,3 +1730,30 @@ future deployment this code requires the ledger migrations from PR53. Next:
 bounded registration/attempt preparation and worker callbacks, followed by
 recovery/status UI and owned-provider qualification. Source/staged secret scans
 precede publication; W19 remains active.
+
+### W19 — Bounded worker preparation and cleanup lifecycle
+
+PR54 `2fcc74d39dd91fa8ae8035c695704a4dce236aaa` passed exact push CI
+`52673845559`. Continue on `feat/W19-draft-mirror-worker`. Scoped preparation
+captures immutable MIME/account/version/actor evidence, with quiet/rate/storage
+limits. Pre-append callbacks recheck current rights and exact attempt identity;
+late acknowledgements survive revocation/removal without authorizing new writes.
+
+Independent review found discard-during-replacement cleanup and indefinite raw
+retention gaps. A serialized continuation now drains every eligible verified copy,
+and migration 0031 permits one-way reclamation only after safe terminal evidence.
+A seven-day, 100-row bounded service preserves immutable receipts and unresolved
+bytes. Limits count resident bytes, not reclaimed historical sizes. Seven-day
+retention can still temporarily stop provider mirroring at capacity; documented
+as a visible status requirement for the upcoming UI. Re-review found no remaining
+blocker for this disconnected increment.
+
+Migrations 0030–0031 pass on the isolated DB and all 32 migrations pass from scratch
+in a temporary DB, subsequently removed. Schema generation reports no drift.
+Lint, typecheck, 77 unit tests and both builds pass. Focused database regressions
+cover concurrent registration, actor/account fencing, revocation, late completion,
+exact receipts, removed-head preservation, two-copy retirement continuation and
+safe reclamation/no byte restoration. All 57 integration tests pass. No UI behavior changed; browser tests were not repeated.
+Source/staged secret scans precede publication. Production remains PR49 with 26
+migrations; W19 remains active. Next: targeted retirement/reconciliation protocols,
+worker scheduling, recovery/status UI and owned-provider interoperability.

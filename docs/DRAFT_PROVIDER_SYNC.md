@@ -114,3 +114,39 @@ only queued appends; previously queued retirement remains available for cleanup.
 An exact retry of an already committed discard succeeds through its scoped
 removed head. A removed or missing mirrored draft cannot be recreated by a late
 save. These hooks do not register new mirrors or start provider processing.
+
+## Worker preparation and lifecycle callbacks
+
+The disconnected worker services now register an authorized, quiet app revision
+only in an existing explicitly selected folder. They persist one bounded MIME
+snapshot, coalesce through the head, and recheck the original actor's current
+compose grant, account address, draft/version and exact attempt before recording
+submission. Migration 0030 binds attempts to the account address; legacy unbound
+attempts are not automatically assigned an identity. Acknowledgements remain
+recordable after revocation or discard because losing evidence of an already
+performed write would be unsafe. Recording evidence grants no further write.
+
+Verified append completion queues retirement independently. A continuation selects
+one verified unretired copy at a time; it must run after each confirmed retirement
+and for removed heads. Thus discard during a replacement drains both the old and
+new copy. Queuing is only intent: the future retirement adapter must recheck
+current authority and exact provider evidence immediately before mutation.
+
+Preparation limits are three seconds of quiet, 30 seconds between mailbox append
+attempts, 120 attempts/hour, 100 MiB resident snapshots/mailbox and 500 MiB globally.
+Database locking serializes capacity checks. These limits can temporarily pause
+provider mirroring, including after a few large attachment revisions; app draft
+storage remains available. Migration 0031 permits only one-way byte reclamation
+for unsubmitted failed/cancelled attempts, or completed append copies with an
+exact completed retirement. Hashes, sizes, actors and provider receipts remain.
+The bounded reclamation service processes at most 100 records aged at least seven
+days, never unresolved attempts or still-existing provider copies. The future
+worker must schedule it; it is not currently an active retention job. Backup and
+broader mailbox retention policy remain separate open work.
+
+Database regressions cover concurrent preparation, denied viewers/account
+mismatches, altered attempt identity, preflight mismatch, permission revocation,
+late receipts, tombstones, two-copy cleanup after discard during replacement,
+reclamation age/safety, and blocked byte restoration. These services remain
+unwired: targeted retirement, reconciliation, scheduling, status/recovery UI and
+owned-provider qualification are required before enabling provider drafts.

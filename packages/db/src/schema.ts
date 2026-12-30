@@ -962,6 +962,7 @@ export const draftMirrorAttempts = app.table(
 		kind: text("kind").$type<"append" | "retire">().notNull(),
 		version: integer("version").notNull(),
 		actorId: uuid("actor_id").notNull(),
+		mailboxAddress: text("mailbox_address"),
 		path: text("path").notNull(),
 		state: text("state")
 			.$type<
@@ -977,6 +978,7 @@ export const draftMirrorAttempts = app.table(
 			.notNull()
 			.default("queued"),
 		raw: bytes("raw"),
+		rawReclaimedAt: timestamp("raw_reclaimed_at", { withTimezone: true }),
 		contentHash: text("content_hash"),
 		size: integer("size"),
 		// For append, the optional previous copy; for retirement, its exact target.
@@ -1015,7 +1017,7 @@ export const draftMirrorAttempts = app.table(
 		),
 		check(
 			"draft_mirror_attempt_payload",
-			sql`(${t.kind}='append' AND ${t.raw} IS NOT NULL AND ${t.size} IS NOT NULL AND ${t.size} BETWEEN 1 AND 41943040 AND octet_length(${t.raw})=${t.size} AND ${t.contentHash} IS NOT NULL AND ${t.contentHash} ~ '^[a-f0-9]{64}$') OR (${t.kind}='retire' AND ${t.raw} IS NULL AND ${t.size} IS NULL AND ${t.contentHash} IS NULL AND ${t.targetCopy} IS NOT NULL)`,
+			sql`(${t.kind}='append' AND ((${t.raw} IS NOT NULL AND ${t.rawReclaimedAt} IS NULL AND octet_length(${t.raw})=${t.size}) OR (${t.raw} IS NULL AND ${t.rawReclaimedAt} IS NOT NULL AND ${t.state} IN ('completed','cancelled','failed'))) AND ${t.size} IS NOT NULL AND ${t.size} BETWEEN 1 AND 41943040 AND ${t.contentHash} IS NOT NULL AND ${t.contentHash} ~ '^[a-f0-9]{64}$') OR (${t.kind}='retire' AND ${t.raw} IS NULL AND ${t.rawReclaimedAt} IS NULL AND ${t.size} IS NULL AND ${t.contentHash} IS NULL AND ${t.targetCopy} IS NOT NULL)`,
 		),
 		check(
 			"draft_mirror_attempt_receipt",
