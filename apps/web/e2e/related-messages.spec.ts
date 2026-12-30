@@ -521,6 +521,12 @@ test("conversation reader groups copies, expands bodies, refreshes and remains a
 		await expect(corrections.getByRole("status")).toContainText(
 			"could not be confirmed",
 		);
+		const pendingCorrectionUrl = page.url();
+		await page.evaluate(() => window.history.back());
+		await expect(
+			page.getByText(/Finish or close your current edit/),
+		).toBeVisible();
+		await expect(page).toHaveURL(pendingCorrectionUrl);
 		await timeline
 			.getByRole("button", { name: "Refresh conversation" })
 			.click();

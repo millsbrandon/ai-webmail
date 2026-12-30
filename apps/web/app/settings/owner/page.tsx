@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { requestCsrfToken } from "../../../lib/auth/csrf-client";
 
@@ -115,7 +116,8 @@ export default function OwnerSettings() {
 	return (
 		<main className="owner-settings">
 			<nav>
-				<a href="/inbox">← Inbox</a> · <a href="/login">Account and security</a>
+				<Link href="/inbox">← Inbox</Link> ·{" "}
+				<a href="/login">Account and security</a>
 			</nav>
 			<h1>Owner settings</h1>
 			<p>

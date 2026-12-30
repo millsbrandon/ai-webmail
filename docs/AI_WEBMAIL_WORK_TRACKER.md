@@ -2443,3 +2443,47 @@ cache, revocation and external-change revalidation. Keep synthetic preview route
 clearly separate. Continue with fixtures, browser back/forward/reload, direct-link
 permission denial, narrow-width and independent review evidence before deploying
 coherent increments. No provider/customer-data or paid integration gate changes.
+
+### W18 — Bookmarkable inbox navigation checkpoint
+
+Mailbox, folder, search, unread/starred/assigned filters, label, pagination,
+selected provider message and Drafts/Outgoing views now round-trip through bounded
+validated URLs. Reload and Back/Forward restore the view; search replaces the
+current entry while deliberate selections push. Malformed routes fail closed,
+message/label IDs require an explicit mailbox, and unavailable mailbox links show
+an explicit choice rather than silently selecting another mailbox. Scoped API
+grants remain authoritative. List/detail presentation is tied to its route key,
+preventing an old body or filter result from flashing under a new selection.
+
+Open composers, internal edits and unconfirmed conversation corrections block
+navigation. Shared indexed app history preserves the original destination entry;
+rapid queued Back traversals reconcile against the latest position. Restoration
+also blocks new navigation after editor close, with a bounded retry budget and
+explicit recovery notice if the browser refuses traversal. Full-document exits
+retain beforeunload protection. Pre-existing unindexed entries and physical
+browser behavior are not claimed qualified. No URL contains draft text/body or
+attachments, and no persistent private-mail cache was added.
+
+A mobile test exposed transient page overflow from the reader's 6px entry slide;
+the animation now fades without horizontal movement. Synthetic 320px light/dark
+screenshots and axe checks are in `docs/evidence/W18-inbox-routes/`. The full browser
+suite passed 33 tests with one existing opt-in performance skip, including rapid
+double/triple Back, Back/Forward, a refused restoration and close-during-recovery,
+original owner-page history preservation, revocation, sending/attachments and
+pending correction retry protection. Two older assertions were updated to the
+intentional persisted Outgoing view and explicit unavailable-mailbox behavior.
+Independent source and screenshot review found no remaining blocker after fixes;
+the reviewer did not execute tests. Initial failing/diagnostic runs are not
+acceptance evidence.
+
+W18 remains the sole task in progress; completion stays 12/40. Next implement
+canonical conversation/alias routes, authorized unified views and consistent
+conversation-level list/count semantics. This checkpoint changes no provider,
+customer-data, outbound-send or paid-integration gate and is not yet deployed.
+
+Checkpoint validation: `npm run typecheck`, `npm run lint`, `npm run build`,
+`npm run worker:build`, and `npm run test:unit` passed (103 unit tests). The
+integration run passed 79 tests; no backend/schema changes followed that run.
+`npm run test:e2e` passed 33 with one existing opt-in skip. No new migration or
+dependency was introduced. Staged/tree and full-history secret scans are required
+before the remote checkpoint.

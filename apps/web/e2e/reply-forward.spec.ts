@@ -258,7 +258,9 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 			})
 			.where(eq(outbox.id, queued.id));
 		await page.reload();
-		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
+		await expect(
+			page.getByRole("heading", { name: "Outgoing messages", exact: true }),
+		).toBeVisible();
 		await expect(
 			page.getByText("Rejected by provider: hidden@example.test", {
 				exact: true,
@@ -273,7 +275,9 @@ test("reply and forward preserve reviewed drafts, threading and explicit attachm
 			.set({ state: "queued", deliveryResult: null })
 			.where(eq(outbox.id, queued.id));
 		await page.reload();
-		await page.getByRole("button", { name: "Outgoing", exact: true }).click();
+		await expect(
+			page.getByRole("heading", { name: "Outgoing messages", exact: true }),
+		).toBeVisible();
 		await page.getByRole("button", { name: "Undo send" }).click();
 		await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Back to inbox" }).click();

@@ -2335,11 +2335,9 @@ input:focus-visible {
 @keyframes mail-open {
 	from {
 		opacity: 0.7;
-		transform: translateX(6px);
 	}
 	to {
 		opacity: 1;
-		transform: translateX(0);
 	}
 }
 .mail-forward-option {
@@ -2839,4 +2837,16 @@ input:focus-visible {
 	border: 1px solid var(--border-control);
 	border-radius: 6px;
 	font: inherit;
+}
+
+.inbox-navigation-notice {
+	grid-column: 1 / -1;
+	margin: 0;
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+
+.webmail-icon-link[aria-disabled="true"] {
+	opacity: 0.45;
+	cursor: not-allowed;
 }
