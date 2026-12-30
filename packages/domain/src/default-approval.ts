@@ -17,7 +17,7 @@ import {
 import { parseFactProposal } from "./fact-proposal";
 import { readFactProposal } from "./fact-proposal-store";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
-import { currencyMinorDigits } from "./price-qualifiers";
+import { priceProposalBase } from "./price-proposal";
 import { loadSourceConsent } from "./source-consent";
 
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -35,43 +35,9 @@ const digest = (v: string) => createHash("sha256").update(v).digest("hex");
 /** Narrow admission contract: factual approval never guesses unresolved extraction fields. */
 export function defaultApprovalProposal(input: unknown) {
 	const p = parseFactProposal(input);
-	if (
-		p?.category !== "price" ||
-		p.value.kind !== "money_exact" ||
-		p.condition.kind !== "default" ||
-		p.statementKind !== "general_policy" ||
-		p.attribution !== "sender_statement" ||
-		p.temporal.kind !== "absolute" ||
-		!p.temporal.timezone ||
-		p.temporal.cutoffMinute === null ||
-		p.tax === "unknown" ||
-		p.minimumQuantity === null ||
-		p.confidence < 0.95
-	)
+	if (p?.condition.kind !== "default" || p.statementKind !== "general_policy")
 		return null;
-	const digits = currencyMinorDigits(p.value.currency);
-	if (digits === null) return null;
-	const scope = parseDecisionScope({
-		venueId: p.venueId,
-		audience: p.audience,
-		subject: p.subject,
-		unit: p.unit,
-		currency: p.value.currency,
-		currencyMinorDigits: digits,
-		tax: p.tax,
-		minimumQuantity: p.minimumQuantity,
-		conditionKind: "default",
-	});
-	if (!scope) return null;
-	return {
-		scope,
-		valueMinor: p.value.minor,
-		confidence: p.confidence,
-		validFrom: p.temporal.validFrom,
-		validUntil: p.temporal.validUntil,
-		timezone: p.temporal.timezone,
-		cutoffMinute: p.temporal.cutoffMinute,
-	};
+	return priceProposalBase(p, "default");
 }
 export function parseDefaultApprovalCommand(v: unknown) {
 	if (

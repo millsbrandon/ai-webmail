@@ -3582,3 +3582,25 @@ restored because no UI changed. Independent final review is clear. W25 remains
 sole active task, 15/40 complete. Next is exact-date event/override approval
 with separate delegation/history identities and current calendar bindings.
 No runtime selection, model calls, provider writes or live sends were enabled.
+
+
+### W25 exact conditional interpretation contract — in progress
+
+No-event selection PR105 `e24cb472adda282f751f8f70a0e9f3900c7bbfb5` passed
+exact push [CI 52773737985](https://github.com/millsbrandon/ai-webmail/actions/runs/52773737985).
+The next coherent prerequisite is the pure [conditional contract](CONDITIONAL_POLICY.md):
+separate exact-date/occurrence/null history identities, event/override statement
+gates and full trading-window calendar validation. Default history hashes and
+default-approval checks remain compatible; common exact-price validation is
+extracted without changing its criteria. Eight new grouped pure tests plus the
+three default groups pass. Independent review is clear. No schema change,
+persisted conditional approval, event selection, model call or runtime activation
+is introduced. The same W25 task remains active while broad checks run.
+
+Validation: 170 unit and 97 integration tests passed; single-worker Chromium
+passed 39 with one existing skip. Lint, full typecheck and web/worker builds
+passed. No migration was added and fresh migration validation was not repeated;
+local schema remains 65, production W23/48. Generated historical screenshots
+were restored because no UI changed. Independent review is clear. W25 remains
+sole active task, 15/40 complete. Next is persisted condition/calendar binding
+using this contract; conditional storage and event selection remain unfinished.
