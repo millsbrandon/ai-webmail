@@ -372,12 +372,22 @@ function Mailbox({
 	const [drafts, setDrafts] = useState<
 		Array<{ id: string; subject: string; recipient: string }>
 	>([]);
+	const [outgoingPages, setOutgoingPages] = useState<Array<string | undefined>>(
+		[undefined],
+	);
+	const outgoingCursor = outgoingPages.at(-1);
+	const [outgoingNext, setOutgoingNext] = useState<string | null>(null);
+	const [outgoingLoading, setOutgoingLoading] = useState(false);
+	const [outgoingError, setOutgoingError] = useState("");
+	const [cancelStatus, setCancelStatus] = useState("");
+	const [cancelling, setCancelling] = useState<string | null>(null);
 	const [outgoing, setOutgoing] = useState<
 		Array<{
 			id: string;
 			recipient: string;
 			subject: string;
 			state: string;
+			scheduledAt?: string | null;
 			deliveryResult?: {
 				accepted: string[];
 				rejected: string[];
@@ -513,20 +523,32 @@ function Mailbox({
 	}, [box.canSend, organizationId, mailboxId, refresh, reportError]);
 	useEffect(() => {
 		const task = new AbortController();
-		api<{
-			rows: Array<{
-				id: string;
-				recipient: string;
-				subject: string;
-				state: string;
-			}>;
-		}>(task.signal, { organizationId, mailboxId, kind: "outgoing", refresh })
-			.then((r) => {
-				if (!task.signal.aborted) setOutgoing(r.rows);
+		setOutgoingLoading(true);
+		setOutgoingError("");
+		setOutgoing([]);
+		setOutgoingNext(null);
+		api<{ rows: typeof outgoing; next: string | null }>(task.signal, {
+			organizationId,
+			mailboxId,
+			kind: "outgoing",
+			refresh,
+			beforeId: outgoingCursor,
+		})
+			.then((result) => {
+				if (!task.signal.aborted) {
+					setOutgoing(result.rows);
+					setOutgoingNext(result.next);
+				}
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (!task.signal.aborted)
+					setOutgoingError("Outgoing messages could not be loaded. Try again.");
+			})
+			.finally(() => {
+				if (!task.signal.aborted) setOutgoingLoading(false);
+			});
 		return () => task.abort();
-	}, [organizationId, mailboxId, refresh]);
+	}, [organizationId, mailboxId, refresh, outgoingCursor]);
 	useEffect(() => {
 		const task = new AbortController();
 		api<{ folders: Array<{ path: string }> }>(task.signal, {
@@ -1118,7 +1140,37 @@ function Mailbox({
 						</button>
 					</header>
 					<div className="mail-thread-scroll">
-						{outgoing.length === 0 ? (
+						<nav aria-label="Outgoing pages">
+							<button
+								type="button"
+								disabled={outgoingPages.length === 1 || outgoingLoading}
+								onClick={() => setOutgoingPages((p) => p.slice(0, -1))}
+							>
+								Newer outgoing
+							</button>
+							<button
+								type="button"
+								disabled={!outgoingNext || outgoingLoading}
+								onClick={() => {
+									if (outgoingNext)
+										setOutgoingPages((p) => [...p, outgoingNext]);
+								}}
+							>
+								Older outgoing
+							</button>
+						</nav>
+						{cancelStatus && <p role="status">{cancelStatus}</p>}
+						{outgoingError && (
+							<p role="alert">
+								{outgoingError}{" "}
+								<button type="button" onClick={() => setRefresh((r) => r + 1)}>
+									Retry outgoing
+								</button>
+							</p>
+						)}
+						{outgoingLoading ? (
+							<p role="status">Loading outgoing messages…</p>
+						) : outgoing.length === 0 ? (
 							<p>No outgoing messages.</p>
 						) : (
 							outgoing.map((row) => (
@@ -1126,20 +1178,44 @@ function Mailbox({
 									<h3>{row.subject || "(No subject)"}</h3>
 									<p>To {row.recipient}</p>
 									<p>{row.state.replaceAll("_", " ")}</p>
+									{row.scheduledAt && (
+										<p>
+											Scheduled: {new Date(row.scheduledAt).toLocaleString()} (
+											{row.scheduledAt})
+										</p>
+									)}
 									{row.state === "queued" && (
 										<button
 											type="button"
+											disabled={cancelling !== null}
 											onClick={async () => {
-												await api(new AbortController().signal, {
-													organizationId,
-													mailboxId,
-													kind: "cancel",
-													id: row.id,
-												});
-												setRefresh((r) => r + 1);
+												setCancelling(row.id);
+												try {
+													const result = await api<{ cancelled: boolean }>(
+														new AbortController().signal,
+														{
+															organizationId,
+															mailboxId,
+															kind: "cancel",
+															id: row.id,
+														},
+													);
+													setRefresh((r) => r + 1);
+													setCancelStatus(
+														result.cancelled
+															? "Send cancelled. No message was submitted by this intent."
+															: "Cancellation was not applied. Submission may already have started; check delivery status.",
+													);
+												} catch {
+													setCancelStatus(
+														"Cancellation could not be confirmed. Refresh Outgoing before trying again.",
+													);
+												} finally {
+													setCancelling(null);
+												}
 											}}
 										>
-											Undo send
+											{row.scheduledAt ? "Cancel scheduled send" : "Undo send"}
 										</button>
 									)}
 									{row.state === "partially_sent" && row.deliveryResult && (
@@ -1219,7 +1295,10 @@ function Mailbox({
 						setCompose(false);
 						setRefresh((r) => r + 1);
 					}}
-					onSent={() => setRefresh((r) => r + 1)}
+					onSent={() => {
+						setOutgoingPages([undefined]);
+						setRefresh((r) => r + 1);
+					}}
 				/>
 			) : id ? (
 				<section className="mail-reader">

@@ -2688,3 +2688,28 @@ reply must derive from those lifecycle facts. Design and test with synthetic
 mail/fake transport before any activation. Preserve current idempotency,
 Sent-copy reconciliation and ambiguous-delivery no-retry behavior; do not enable
 AI auto-replies, paid notifications or external test recipients.
+
+
+### W23 reviewed manual scheduling increment — 30 December 2026
+
+W23 remains the sole task in progress (14/40 done). Explicit scheduled manual
+sending is implemented locally; conditional follow-ups, reply-driven
+cancellation and Waiting/Needs reply are not yet complete. See
+[evidence and rollback safeguards](evidence/W23-scheduled-send/README.md).
+
+Immutable UTC schedules are bounded to 90 days; both direct and draft enqueue
+paths compare retry identity before future validation. The composer resolves
+DST gaps/repeated times and shows timezone/GMT/UTC before confirmation. Queued
+cancellation, scoped Outgoing pagination, grant/account rechecks, ten-second
+undo and separate submission-age recovery preserve manual-send safety. The
+original 50-row cancellation visibility issue found by independent review was
+fixed and verified with 51 newer records in database and browser tests. Review
+of the final focused source/screenshots found no remaining blocker.
+
+Fresh and upgraded isolated databases have all 43 migrations. The full browser
+suite passed 36 tests with one existing skip; the final pagination scenario
+passed separately. All 108 unit and 83 integration tests passed, as did
+typecheck, lint and web/worker builds. No new live deployment or provider send is
+claimed by this record. Activation must fence older workers that ignore future
+schedules; rollback retains the migration and compatible worker, or stops
+sending until queued schedules are safely reconciled.

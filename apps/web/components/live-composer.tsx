@@ -3,8 +3,9 @@ import {
 	recipientFieldLimit,
 	recipientLists,
 } from "@ai-webmail/domain/mail-recipients";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { requestCsrfToken } from "../lib/auth/csrf-client";
+import { describeSendTime, localSendCandidates } from "../lib/local-send-time";
 import type { DraftSyncStatus } from "../lib/mailboxes/draft-sync-status";
 import type { MailDraft } from "../lib/mailboxes/drafts";
 import { DraftComparison } from "./draft-comparison";
@@ -73,6 +74,20 @@ export function LiveComposer({
 	const [content, setContent] = useState<MailDraft>(
 		existing ? blank : (initialContent ?? blank),
 	);
+	const [scheduleEnabled, setScheduleEnabled] = useState(false);
+	const [localTime, setLocalTime] = useState("");
+	const [scheduleChoice, setScheduleChoice] = useState("");
+	const scheduleCandidates = useMemo(
+		() => localSendCandidates(localTime),
+		[localTime],
+	);
+	const scheduledAt = scheduleEnabled
+		? scheduleCandidates.length === 1
+			? scheduleCandidates[0]
+			: scheduleCandidates.includes(scheduleChoice)
+				? scheduleChoice
+				: ""
+		: null;
 	const [showCopies, setShowCopies] = useState(false);
 	const [loaded, setLoaded] = useState(!existing);
 	const [status, setStatus] = useState("");
@@ -487,18 +502,33 @@ export function LiveComposer({
 			);
 			return;
 		}
+		if (
+			scheduleEnabled &&
+			(!scheduledAt ||
+				(!uncertain &&
+					(new Date(scheduledAt).getTime() <= Date.now() ||
+						new Date(scheduledAt).getTime() > Date.now() + 90 * 86400000)))
+		) {
+			setStatus(
+				"Choose a valid future time within 90 days, including which occurrence if the clock repeats.",
+			);
+			return;
+		}
 		setSending(true);
 		try {
 			if (!(await save())) return;
 			const result = await call({
 				kind: "send_draft",
+				scheduledAt,
 				version: version.current,
 			});
 			setUncertain(false);
 			setSent(true);
 			setStatus(
 				result.state === "queued"
-					? "Queued for delivery"
+					? scheduledAt
+						? "Scheduled for delivery"
+						: "Queued for delivery"
 					: result.state.replaceAll("_", " "),
 			);
 			onSent();
@@ -541,8 +571,9 @@ export function LiveComposer({
 				}}
 			>
 				<p>
-					From {address} · Drafts are saved in AI Webmail. Sending starts after
-					a 10-second undo window. Track delivery in Outgoing.
+					From {address} · Drafts are saved in AI Webmail. Submission starts no
+					earlier than the 10-second undo window and any chosen schedule. Track
+					delivery in Outgoing.
 				</p>
 				{!leaseHeld && loaded && (
 					<p role="status">
@@ -745,6 +776,63 @@ export function LiveComposer({
 							</li>
 						))}
 					</ul>
+					<label className="schedule-toggle">
+						<input
+							type="checkbox"
+							checked={scheduleEnabled}
+							onChange={(event) => setScheduleEnabled(event.target.checked)}
+						/>{" "}
+						Schedule this send
+					</label>
+					{scheduleEnabled && (
+						<div className="send-schedule">
+							<label>
+								Send date and time
+								<input
+									type="datetime-local"
+									value={localTime}
+									onChange={(event) => {
+										setLocalTime(event.target.value);
+										setScheduleChoice("");
+									}}
+								/>
+							</label>
+							<p>
+								Device timezone:{" "}
+								{Intl.DateTimeFormat().resolvedOptions().timeZone}. Choose
+								within 90 days. Scheduling is confirmed when you select Schedule
+								send; saving a draft saves its message only.
+							</p>
+							{localTime && scheduleCandidates.length === 0 && (
+								<p role="status">
+									This local time does not exist. Choose another time.
+								</p>
+							)}
+							{scheduleCandidates.length > 1 && (
+								<label>
+									This time occurs twice. Choose an occurrence
+									<select
+										value={scheduleChoice}
+										onChange={(event) => setScheduleChoice(event.target.value)}
+									>
+										<option value="">Choose an occurrence</option>
+										{scheduleCandidates.map((time) => (
+											<option key={time} value={time}>
+												{describeSendTime(time)} · {time}
+											</option>
+										))}
+									</select>
+								</label>
+							)}
+							{scheduledAt && (
+								<p role="status">
+									Scheduled for {describeSendTime(scheduledAt)} ({scheduledAt}).
+									Cancel in Outgoing before submission begins. Delivery may be
+									later if the server or provider is unavailable.
+								</p>
+							)}
+						</div>
+					)}
 				</fieldset>
 				<div className="live-compose-actions">
 					<button
@@ -762,7 +850,11 @@ export function LiveComposer({
 							discarding
 						}
 					>
-						{uncertain ? "Retry send confirmation" : "Send"}
+						{uncertain
+							? "Retry send confirmation"
+							: scheduleEnabled
+								? "Schedule send"
+								: "Send"}
 					</button>
 					<button
 						type="button"

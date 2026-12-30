@@ -312,7 +312,8 @@ async function handle(request: NextRequest) {
 			kind === "discard_draft" ||
 			kind === "send_draft"
 		) {
-			const { version, content, leaseToken, leaseRevision } = parsed.value;
+			const { version, content, leaseToken, leaseRevision, scheduledAt } =
+				parsed.value;
 			if (
 				(leaseToken !== undefined && typeof leaseToken !== "string") ||
 				(leaseRevision !== undefined && typeof leaseRevision !== "string")
@@ -347,6 +348,7 @@ async function handle(request: NextRequest) {
 									kind,
 									id: id as string,
 									version: version as number,
+									scheduledAt,
 								} as const);
 			const result = await draftOperation(db, actor, mailboxId, {
 				...operation,
@@ -361,6 +363,7 @@ async function handle(request: NextRequest) {
 				actor,
 				mailboxId,
 				kind === "cancel" ? (id as string) : undefined,
+				kind === "outgoing" ? parsed.value.beforeId : undefined,
 			);
 			return result ? reply(200, result) : reply(404);
 		}

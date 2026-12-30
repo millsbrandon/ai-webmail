@@ -8,6 +8,10 @@ import {
 	outbox,
 } from "@ai-webmail/db/schema";
 import { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
+import {
+	newSendScheduleAllowed,
+	parseSendSchedule,
+} from "@ai-webmail/domain/send-schedule";
 
 export { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
 
@@ -31,13 +35,16 @@ type Operation = (
 			id: string;
 			version: number;
 	  }
-) & { leaseToken?: string; leaseRevision?: string };
+) & { scheduledAt?: unknown; leaseToken?: string; leaseRevision?: string };
 export async function draftOperation(
 	db: WebmailDatabase,
 	actor: MailboxActor,
 	mailboxId: string,
 	operation: Operation,
 ) {
+	const scheduledAt = parseSendSchedule(operation.scheduledAt);
+	if (operation.kind === "send_draft" && scheduledAt === undefined)
+		return { status: 400, data: {} };
 	const leaseAction = [
 		"acquire_draft",
 		"renew_draft",
@@ -160,7 +167,11 @@ export async function draftOperation(
 		if (operation.kind === "send_draft") {
 			// A draft ID is also its stable send-intent ID. A lost response cannot send twice.
 			const [sent] = await tx
-				.select({ state: outbox.state })
+				.select({
+					state: outbox.state,
+					scheduledAt: outbox.scheduledAt,
+					userId: outbox.userId,
+				})
 				.from(outbox)
 				.where(
 					and(
@@ -169,7 +180,20 @@ export async function draftOperation(
 						eq(outbox.mailboxId, mailboxId),
 					),
 				);
-			if (sent) return { status: 200, data: sent };
+			if (sent)
+				return sent.scheduledAt?.getTime() === scheduledAt?.getTime() &&
+					sent.userId === actor.userId
+					? {
+							status: 200,
+							data: { state: sent.state, scheduledAt: sent.scheduledAt },
+						}
+					: {
+							status: 409,
+							data: {
+								error:
+									"This send intent was already reviewed with different scheduling or by another sender.",
+							},
+						};
 		}
 
 		// Database time is sampled after obtaining the draft lock. A waiting request
@@ -178,6 +202,14 @@ export async function draftOperation(
 			sql`select clock_timestamp() as now`,
 		);
 		const now = new Date(time.rows[0].now);
+		if (
+			operation.kind === "send_draft" &&
+			!newSendScheduleAllowed(scheduledAt ?? null, now)
+		)
+			return {
+				status: 400,
+				data: { error: "Choose a future time within 90 days." },
+			};
 		const active = !!row?.leaseExpiresAt && row.leaseExpiresAt > now;
 		const owns =
 			!!row &&
@@ -445,6 +477,8 @@ export async function draftOperation(
 				return { status: 400, data: {} };
 			await tx.insert(outbox).values({
 				id: row.id,
+				scheduledAt,
+				createdAt: sql`clock_timestamp()`,
 				...actor,
 				mailboxId,
 				recipient: row.content.recipient,

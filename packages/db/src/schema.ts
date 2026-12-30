@@ -764,6 +764,10 @@ export const outbox = app.table(
 		subject: text("subject").notNull(),
 		body: text("body").notNull(),
 		state: text("state").notNull().default("queued"),
+		scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+		submissionStartedAt: timestamp("submission_started_at", {
+			withTimezone: true,
+		}),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
