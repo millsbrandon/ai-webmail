@@ -384,3 +384,9 @@ is captured before blur so focus behavior cannot consume a Send/Close/Discard
 click. Tests pause browser timers to prove immediate blur persistence and exercise
 a single reviewed send after a null-target blur. Content-changing buttons retain
 their normal debounce; no intermediate blur save disables their click.
+
+Reservation queries return only metadata, without transferring attachment JSON
+to the web process on each heartbeat. A 1 MiB synthetic attachment fixture keeps
+the actual acquire/renew/release result envelopes below 2 KiB. PostgreSQL can still
+access/decompress JSON for the format predicate; this is a transfer-size bound,
+not a claim of constant database CPU work.

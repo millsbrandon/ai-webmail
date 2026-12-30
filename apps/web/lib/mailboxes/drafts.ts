@@ -126,7 +126,25 @@ export async function draftOperation(
 				: { status: 404, data: {} };
 		}
 
-		const [row] = await tx.select().from(drafts).where(key).for("update");
+		// Reservation heartbeats need only metadata. Never transfer attachment/base64
+		// content from PostgreSQL for an acquire/renew/release request.
+		const [row] = await tx
+			.select({
+				id: drafts.id,
+				version: drafts.version,
+				content: leaseAction ? sql<unknown>`NULL` : drafts.content,
+				leaseActorId: drafts.leaseActorId,
+				leaseTokenHash: drafts.leaseTokenHash,
+				leaseExpiresAt: drafts.leaseExpiresAt,
+				leaseRevision: drafts.leaseRevision,
+			})
+			.from(drafts)
+			.where(
+				leaseAction
+					? and(key, sql`${drafts.content}->>'format' = 'mail-v1'`)
+					: key,
+			)
+			.for("update");
 		if (operation.kind === "draft")
 			return row && validMailDraft(row.content)
 				? {
@@ -180,8 +198,7 @@ export async function draftOperation(
 			},
 		};
 		if (leaseAction) {
-			if (!row || !validMailDraft(row.content))
-				return { status: 404, data: {} };
+			if (!row) return { status: 404, data: {} };
 			if (operation.kind === "release_draft") {
 				if (!owns) return leaseConflict;
 				await tx.update(drafts).set({ leaseExpiresAt: now }).where(key);

@@ -2102,3 +2102,20 @@ simulate a null-target blur followed by one Send click and verify exact queued
 text. The final full browser suite again passed 32 with one opt-in skip; lint,
 types and both builds passed after this change. AI approval-hash invalidation
 remains explicitly gated under AI tasks; manual sends review the saved version.
+
+### W19 — Bounded reservation result payload
+
+Before activating PR64, review found that reservation acquire/renew/release read
+the entire saved JSON document, including attachments. `feat/W19-lease-query`
+projects only row identity/version and reservation metadata for those operations;
+content-changing operations retain their full checks. Mail-format scope and row
+locking remain enforced. A synthetic 1 MiB attachment regression records and
+replays each actual locked acquire/renew/release SELECT and verifies every returned
+row envelope stays under 2 KiB. This bounds PostgreSQL-to-application transfer;
+PostgreSQL may still access/decompress the JSON for the format predicate.
+
+Independent source review found no correctness blocker. Full integration (64),
+focused owner/comparison browser checks (2), lint/types and both builds passed;
+the expanded three-operation result-envelope check also passed. PR64's full
+32-browser/82-unit evidence remains applicable to unchanged behavior; exact
+follow-up CI must pass before deployment. No schema/dependency change in this fix.
