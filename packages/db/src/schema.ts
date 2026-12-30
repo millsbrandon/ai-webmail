@@ -2510,3 +2510,72 @@ export const policyApprovalDecisions = app.table(
 		),
 	],
 );
+
+export const calendarEvidenceHeads = app.table(
+	"calendar_evidence_heads",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		venueId: text("venue_id").notNull(),
+		version: integer("version").notNull(),
+		terminal: boolean("terminal").notNull().default(false),
+	},
+	(t) => [
+		unique("calendar_evidence_head_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("calendar_evidence_head_venue").on(
+			t.organizationId,
+			t.mailboxId,
+			t.venueId,
+		),
+		foreignKey({
+			name: "calendar_evidence_head_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"calendar_evidence_head_valid",
+			sql`${t.version}>0 and octet_length(${t.venueId}) between 1 and 128`,
+		),
+	],
+);
+export const calendarEvidenceRevisions = app.table(
+	"calendar_evidence_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		headId: uuid("head_id").notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		enabled: boolean("enabled").notNull().default(false),
+		configuration: jsonb("configuration").$type<unknown>(),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("calendar_evidence_revision_version").on(t.headId, t.version),
+		foreignKey({
+			name: "calendar_evidence_revision_head",
+			columns: [t.organizationId, t.mailboxId, t.headId],
+			foreignColumns: [
+				calendarEvidenceHeads.organizationId,
+				calendarEvidenceHeads.mailboxId,
+				calendarEvidenceHeads.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"calendar_evidence_revision_valid",
+			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and ((not ${t.enabled} and ${t.configuration} is null) or (${t.enabled} and ${t.configuration} is not null and jsonb_typeof(${t.configuration})='object' and octet_length(${t.configuration}::text)<=262144))`,
+		),
+	],
+);

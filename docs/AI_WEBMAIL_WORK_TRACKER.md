@@ -3512,3 +3512,41 @@ independent review is clear. W25 remains sole active task, 15/40 complete;
 production stays W23/48. Next is owner-attested authoritative calendar coverage
 with explicit no-event dates, bounded freshness and current attester permission.
 No model requests, provider writes, external sends or production changes.
+
+
+### W25 owner-attested calendar evidence — in progress
+
+Default approval PR103 `e04a4d3af4c9d97b4d19020329b1e2cfb86bdc00` passed
+exact push [CI 52769868398](https://github.com/millsbrandon/ai-webmail/actions/runs/52769868398).
+Calendar records now require explicit owner venue-authority and complete-coverage
+attestations, current mailbox read access, bounded 24-hour freshness and separate
+observation/review times. Each covered trading date states either no events or
+its full occurrence list; omitted dates stay unknown. Intervals must fit the
+venue timezone/cutoff, including overnight and DST boundaries. Overlap is
+rejected; multiple non-overlapping occurrences remain review-required in selection.
+
+Stable venue heads prevent expired, disabled or deleted current revisions from
+falling back to old coverage. Original attester authority is rechecked. Owner
+readers receive manual-attestation status, never a claim of independently verified
+source evidence. References are inert; no URL fetch, model or worker is enabled.
+The shared trading-calendar helper now memoizes boundaries only within one call.
+
+Migration 0063 was applied locally before independent review found the initial
+64-character venue limit incompatible with existing 128-character policy scopes.
+Additive migration 0064 aligns that limit; occurrence IDs retain their separate
+64-character bound. Local schema now has 65 migrations, production remains 48.
+Eight new grouped pure tests plus all seventeen existing policy/history groups
+and the synthetic calendar integration pass. The integration exercises actual
+read/attester/receipt lock waits, post-proof storage expiry rollback, replacements,
+partial retention, capacity shutdown and 128-character stored venue identities.
+Independent final review is clear; broad regression and publication follow.
+
+Validation: 160 unit and 97 integration tests passed; single-worker Chromium
+passed 39 with one existing skip. Lint, full typecheck, web/worker builds and
+fresh isolated 65-migration restore passed. Generated historical screenshots
+were restored; no UI change is claimed. [Calendar contract](CALENDAR_EVIDENCE.md)
+records the manual-authority, coverage, freshness and retention limits. Final
+independent review is clear. W25 remains sole active task, 15/40 complete;
+production remains W23/48. Next is owner-only transactional default selection
+restricted to explicit no-event dates; occurrence dates remain review-required
+until event/override approvals and exact calendar bindings exist.
