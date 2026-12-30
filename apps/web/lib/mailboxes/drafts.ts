@@ -166,6 +166,14 @@ export async function draftOperation(
 				},
 			};
 		if (mirror && !mirror.detachedAt && operation.kind === "send_draft") {
+			if (mirror.providerConflict)
+				return {
+					status: 409,
+					data: {
+						error:
+							"The provider draft changed or is missing. An owner must review it before sending. Your app draft is preserved.",
+					},
+				};
 			const [unresolved] = await tx
 				.select({ id: draftMirrorAttempts.id })
 				.from(draftMirrorAttempts)

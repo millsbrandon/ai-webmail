@@ -922,6 +922,20 @@ export const draftMirrorHeads = app.table(
 			.notNull()
 			.default("present"),
 		desiredActorId: uuid("desired_actor_id").notNull(),
+		nextProviderCheckAt: timestamp("next_provider_check_at", {
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+		providerCheckedAt: timestamp("provider_checked_at", { withTimezone: true }),
+		providerCheckedAttemptId: uuid("provider_checked_attempt_id"),
+		providerCheckedVersion: integer("provider_checked_version"),
+		providerCheckState: text("provider_check_state").$type<
+			"matching" | "unavailable" | null
+		>(),
+		providerConflict: text("provider_conflict").$type<
+			"changed" | "missing" | "identity" | null
+		>(),
 		detachedAt: timestamp("detached_at", { withTimezone: true }),
 		detachedBy: uuid("detached_by"),
 		detachRequestId: uuid("detach_request_id"),
@@ -934,6 +948,15 @@ export const draftMirrorHeads = app.table(
 			.defaultNow(),
 	},
 	(t) => [
+		check(
+			"draft_provider_observation",
+			sql`(${t.providerCheckedAt} IS NULL AND ${t.providerCheckedAttemptId} IS NULL AND ${t.providerCheckedVersion} IS NULL AND ${t.providerCheckState} IS NULL) OR (${t.providerCheckedAt} IS NOT NULL AND ${t.providerCheckedAttemptId} IS NOT NULL AND ${t.providerCheckedVersion} IS NOT NULL AND ${t.providerCheckedVersion} BETWEEN 1 AND ${t.desiredVersion} AND ${t.providerCheckState} IS NOT NULL AND ${t.providerCheckState} IN ('matching','unavailable'))`,
+		),
+		check(
+			"draft_provider_conflict",
+			sql`${t.providerConflict} IS NULL OR ${t.providerConflict} IN ('changed','missing','identity')`,
+		),
+
 		check(
 			"draft_mirror_detachment",
 			sql`(${t.detachedAt} IS NULL AND ${t.detachedBy} IS NULL AND ${t.detachRequestId} IS NULL AND ${t.detachVersion} IS NULL) OR (${t.detachedAt} IS NOT NULL AND ${t.detachedBy} IS NOT NULL AND ${t.detachRequestId} IS NOT NULL AND ${t.detachVersion} IS NOT NULL AND ${t.detachVersion} BETWEEN 1 AND ${t.desiredVersion})`,

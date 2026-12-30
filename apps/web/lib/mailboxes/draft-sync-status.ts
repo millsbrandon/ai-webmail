@@ -18,7 +18,10 @@ export type DraftSyncStatus = {
 		| "unavailable"
 		| "paused"
 		| "paused_review"
-		| "detached";
+		| "detached"
+		| "check_due"
+		| "check_unavailable";
+	checkedAt?: string;
 	blockSend: boolean;
 };
 // Caller must already hold current compose authorization for this exact scope.
@@ -35,6 +38,11 @@ export async function draftSyncStatus(
 			prepareState: heads.prepareState,
 			path: heads.path,
 			detachedAt: heads.detachedAt,
+			providerConflict: heads.providerConflict,
+			providerCheckedAt: heads.providerCheckedAt,
+			providerCheckedAttemptId: heads.providerCheckedAttemptId,
+			providerCheckedVersion: heads.providerCheckedVersion,
+			providerCheckState: heads.providerCheckState,
 		})
 		.from(heads)
 		.where(
@@ -46,6 +54,7 @@ export async function draftSyncStatus(
 		);
 	if (!head) return { state: "local", blockSend: false };
 	if (head.detachedAt) return { state: "detached", blockSend: false };
+	if (head.providerConflict) return { state: "review", blockSend: true };
 	if (head.state === "removed") return { state: "review", blockSend: true };
 	const key = and(
 		eq(attempts.organizationId, scope.organizationId),
@@ -100,18 +109,35 @@ export async function draftSyncStatus(
 	}
 	if (head.prepareState) return { state: head.prepareState, blockSend: false };
 	const [completed] = await db
-		.select({ version: attempts.version })
+		.select({
+			version: attempts.version,
+			id: attempts.id,
+			checkedAt: attempts.updatedAt,
+		})
 		.from(attempts)
 		.where(
 			and(key, eq(attempts.kind, "append"), eq(attempts.state, "completed")),
 		)
 		.orderBy(desc(attempts.version))
 		.limit(1);
+	if (completed?.version !== version || head.version !== version)
+		return { state: "waiting", blockSend: false };
+	const observed =
+		head.providerCheckedAttemptId === completed.id &&
+		head.providerCheckedVersion === version;
+	const checkedAt =
+		observed && head.providerCheckedAt
+			? head.providerCheckedAt
+			: completed.checkedAt;
+	if (observed && head.providerCheckState === "unavailable")
+		return {
+			state: "check_unavailable",
+			checkedAt: checkedAt.toISOString(),
+			blockSend: false,
+		};
 	return {
-		state:
-			completed?.version === version && head.version === version
-				? "synced"
-				: "waiting",
+		state: Date.now() - checkedAt.getTime() > 120000 ? "check_due" : "synced",
+		checkedAt: checkedAt.toISOString(),
 		blockSend: false,
 	};
 }

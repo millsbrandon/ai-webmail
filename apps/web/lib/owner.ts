@@ -176,7 +176,7 @@ export async function ownerOperation(
 					and(
 						eq(draftMirrorHeads.organizationId, organizationId),
 						sql`exists(select 1 from app.mailboxes b where b.organization_id=${organizationId} and b.id=${draftMirrorHeads.mailboxId} and b.status='active')`,
-						sql`(${draftMirrorHeads.detachedAt} is not null OR exists(select 1 from app.draft_mirror_attempts a where a.organization_id=${organizationId} and a.mailbox_id=${draftMirrorHeads.mailboxId} and a.draft_id=${draftMirrorHeads.draftId} and a.state in ('submitting','verification_pending','unknown','conflict')))`,
+						sql`(${draftMirrorHeads.detachedAt} is not null OR ${draftMirrorHeads.providerConflict} is not null OR exists(select 1 from app.draft_mirror_attempts a where a.organization_id=${organizationId} and a.mailbox_id=${draftMirrorHeads.mailboxId} and a.draft_id=${draftMirrorHeads.draftId} and a.state in ('submitting','verification_pending','unknown','conflict')))`,
 					),
 				)
 				.orderBy(

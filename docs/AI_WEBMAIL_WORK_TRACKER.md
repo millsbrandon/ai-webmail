@@ -1950,3 +1950,36 @@ old copies absent. No SMTP sends occurred. Original mailbox settings were restor
 temporary session/principal/grants removed and durable receipts retained. The
 worker restarted. Global provider draft processing remains disabled pending the
 remaining external-edit/observation acceptance; this is not full W19 completion.
+
+
+### W19 — Bounded read-only observation of completed provider drafts
+
+Continue on `feat/W19-draft-observation`, based on release evidence PR61
+`786bf2ad0a17815cdb29a33458c86f25308ae2a0`. One due current-version copy is
+checked read-only per mailbox pass under the shared lock, with durable backoff,
+explicit account/access checks and post-read version/actor/removal fencing.
+Migration 0035 records observation identity/time and sticky conflicts. Missing or
+changed exact copies and identity problems require owner review; transport failure
+is distinct. No automatic append, retirement or deletion is authorized by absence.
+Conflict guards cover preparation, final submissions, cleanup and manual sends.
+
+The composer shows the last observation time, overdue checks after two minutes,
+and unavailable checks. A successful observation is not continuous confirmation;
+another client can change the provider before the next check. This cannot guarantee
+atomic app/provider send consistency. Manual app sends remain available when only
+overdue/unavailable, but detected conflicts block until explicit owner detachment.
+
+Independent source review and actual light/dark 320px screenshot review found no
+blocking finding. Regression covers matching, 120 idle scans without connection,
+backoff, transport outage, body/flag changes, missing UID, epoch/folder mismatch,
+sticky conflicts across saves, send blocking, newer save/send result fencing,
+detached exclusion and revoked compose access. Browser checks cover timestamp,
+overdue/unavailable transitions, both-theme axe and narrow containment. Evidence:
+`docs/evidence/W19-draft-status/observation-320-{light,dark}.png`.
+
+Lint/typecheck, 82 unit, 63 integration and 31 Chromium tests pass (one opt-in skip),
+as do both builds. All 36 migrations pass from scratch in a removed temporary DB;
+schema generation reports no drift. Unrelated regenerated screenshots restored.
+Source/staged scans precede publication. Live remains PR60 with 35 migrations and
+provider drafts disabled. Next: exact CI, deployment and owned external-edit
+qualification before activation. W19 remains the sole active task.
