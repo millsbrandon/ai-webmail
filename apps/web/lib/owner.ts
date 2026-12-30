@@ -7,13 +7,14 @@ import {
 	invitations,
 	mailboxConnections,
 	mailboxes,
+	mailFolders,
 	organizationMemberships as members,
 	organizations,
 	outbox,
 	users,
 } from "@ai-webmail/db/schema";
 import { sealCredential } from "@ai-webmail/domain/credentials";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { writeAuditEvent } from "./auth/audit";
 import { hashToken } from "./auth/csrf";
 import { isValidEmail, normalizeEmail } from "./auth/invitations";
@@ -23,6 +24,7 @@ import {
 	SessionManagementError,
 } from "./auth/session-management";
 import { getActiveSession } from "./auth/sessions";
+import { configureDraftMirror } from "./mailboxes/draft-configuration";
 
 export async function ownerCatalog(db: WebmailDatabase, token: string) {
 	const session = await getActiveSession(db, token);
@@ -107,8 +109,85 @@ export async function ownerOperation(
 				.where(eq(auditEvents.organizationId, organizationId))
 				.orderBy(desc(auditEvents.createdAt))
 				.limit(50);
-			return { team, boxes, grants, delivery, sync, audit };
+
+			const composeGrant = and(
+				eq(access.organizationId, organizationId),
+				eq(access.userId, session.userId),
+				inArray(access.role, ["responder", "manager"]),
+			);
+			const draftMirrors = await tx
+				.select({
+					mailboxId: mailboxConnections.mailboxId,
+					enabled: mailboxConnections.draftMirrorEnabled,
+					path: mailboxConnections.draftMirrorPath,
+				})
+				.from(mailboxConnections)
+				.innerJoin(
+					access,
+					and(eq(access.mailboxId, mailboxConnections.mailboxId), composeGrant),
+				)
+				.where(
+					and(
+						eq(mailboxConnections.organizationId, organizationId),
+						sql`exists(select 1 from app.mailboxes b where b.organization_id=${organizationId} and b.id=${mailboxConnections.mailboxId} and b.status='active')`,
+					),
+				);
+			const draftFolders = await tx
+				.select({ mailboxId: mailFolders.mailboxId, path: mailFolders.path })
+				.from(mailFolders)
+				.innerJoin(
+					access,
+					and(eq(access.mailboxId, mailFolders.mailboxId), composeGrant),
+				)
+				.where(
+					and(
+						eq(mailFolders.organizationId, organizationId),
+						sql`upper(${mailFolders.path})<>'INBOX'`,
+						sql`exists(select 1 from app.mailboxes b where b.organization_id=${organizationId} and b.id=${mailFolders.mailboxId} and b.status='active')`,
+					),
+				)
+				.orderBy(mailFolders.path)
+				.limit(500);
+			return {
+				team,
+				boxes,
+				grants,
+				delivery,
+				sync,
+				audit,
+				draftMirrors,
+				draftFolders,
+				draftMirroringAvailable: process.env.MAIL_DRAFTS_ENABLED === "true",
+			};
 		}
+		if (input.kind === "draft_sync_config") {
+			if (
+				typeof input.mailboxId !== "string" ||
+				!/^[a-f0-9-]{36}$/i.test(input.mailboxId) ||
+				typeof input.enabled !== "boolean" ||
+				(input.path !== null && typeof input.path !== "string")
+			)
+				throw new SessionManagementError(
+					409,
+					"Choose the mailbox, folder and mirroring setting.",
+				);
+			const result = await configureDraftMirror(
+				tx,
+				{ organizationId, userId: session.userId },
+				input.mailboxId,
+				input.enabled,
+				input.path,
+			);
+			await writeAuditEvent(tx, {
+				actorUserId: session.userId,
+				actorSessionId: session.id,
+				organizationId,
+				action: "mailbox.configured",
+				targetId: input.mailboxId,
+			});
+			return result;
+		}
+
 		if (input.kind === "invite") {
 			const email =
 				typeof input.email === "string" ? normalizeEmail(input.email) : "";

@@ -1,5 +1,8 @@
 import type { createDatabase } from "@ai-webmail/db/client";
-import { draftMirrorAttempts as attempts } from "@ai-webmail/db/schema";
+import {
+	draftMirrorAttempts as attempts,
+	mailboxConnections,
+} from "@ai-webmail/db/schema";
 import { getAccessibleMailbox } from "@ai-webmail/domain/mailbox-access";
 import { and, eq, inArray, lte, or } from "drizzle-orm";
 import { appendDraftCopy, type DraftAppendClient } from "./append-draft";
@@ -55,6 +58,18 @@ export async function draftMirrorNext(
 			)
 		).rows[0].locked;
 		if (!locked) return;
+		const [setting] = await database.db
+			.select({ path: mailboxConnections.draftMirrorPath })
+			.from(mailboxConnections)
+			.where(
+				and(
+					eq(mailboxConnections.organizationId, account.organizationId),
+					eq(mailboxConnections.mailboxId, account.mailboxId),
+					eq(mailboxConnections.draftMirrorEnabled, true),
+				),
+			);
+		if (!setting?.path) return;
+
 		// With the exclusive session lock, surviving submitting work belongs to a
 		// stopped worker. Never assume that the provider failed to perform the write.
 		await database.db
@@ -98,7 +113,8 @@ export async function draftMirrorNext(
 		if (
 			!grant ||
 			grant.address !== account.user ||
-			job.mailboxAddress !== account.user
+			job.mailboxAddress !== account.user ||
+			job.path !== setting.path
 		) {
 			await database.db
 				.update(attempts)

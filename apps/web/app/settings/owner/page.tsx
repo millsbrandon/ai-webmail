@@ -3,6 +3,13 @@ import { useEffect, useState } from "react";
 import { requestCsrfToken } from "../../../lib/auth/csrf-client";
 
 type Overview = {
+	draftMirrors: Array<{
+		mailboxId: string;
+		enabled: boolean;
+		path: string | null;
+	}>;
+	draftFolders: Array<{ mailboxId: string; path: string }>;
+	draftMirroringAvailable: boolean;
 	team: Array<{
 		id: string;
 		email: string;
@@ -282,6 +289,97 @@ export default function OwnerSettings() {
 								Save connection
 							</button>
 						</form>
+					</section>
+
+					<section>
+						<h2>Provider draft copies</h2>
+						<p>
+							Choose the existing Drafts folder for each mailbox. AI Webmail
+							keeps the shared draft; mirrored copies let you see it in other
+							mail apps. Only copies created by AI Webmail are replaced or
+							cleaned up.
+						</p>
+						{!data.draftMirroringAvailable && (
+							<p>
+								Provider draft syncing is not enabled on this server yet. App
+								drafts continue to save normally.
+							</p>
+						)}
+						{!(data.draftMirrors ?? []).length && (
+							<p>
+								A saved mailbox connection and your own responder or manager
+								access are required.
+							</p>
+						)}
+						{(data.draftMirrors ?? []).map((setting) => {
+							const address =
+								data.boxes.find((box) => box.id === setting.mailboxId)
+									?.address ?? "Mailbox";
+							const folders = (data.draftFolders ?? []).filter(
+								(folder) => folder.mailboxId === setting.mailboxId,
+							);
+							return (
+								<article key={setting.mailboxId}>
+									<h3>{address}</h3>
+									<form
+										key={`${setting.mailboxId}/${setting.enabled}/${setting.path}`}
+										onSubmit={(event) => {
+											event.preventDefault();
+											const values = new FormData(event.currentTarget);
+											void action({
+												kind: "draft_sync_config",
+												mailboxId: setting.mailboxId,
+												enabled: values.get("enabled") === "true",
+												path: values.get("path") || null,
+											});
+										}}
+									>
+										<label>
+											Drafts folder for {address}
+											<select
+												name="path"
+												defaultValue={setting.path ?? ""}
+												disabled={busy}
+											>
+												<option value="">Choose an existing folder</option>
+												{setting.path &&
+													!folders.some(
+														(folder) => folder.path === setting.path,
+													) && (
+														<option value={setting.path}>
+															{setting.path} (unavailable)
+														</option>
+													)}
+												{folders.map((folder) => (
+													<option key={folder.path} value={folder.path}>
+														{folder.path}
+													</option>
+												))}
+											</select>
+										</label>
+										<label>
+											Draft mirroring for {address}
+											<select
+												name="enabled"
+												defaultValue={String(setting.enabled)}
+												disabled={busy}
+											>
+												<option value="false">Paused</option>
+												<option
+													value="true"
+													disabled={!data.draftMirroringAvailable}
+												>
+													Enabled
+												</option>
+											</select>
+										</label>
+										<button type="submit" disabled={busy}>
+											Save draft settings for {address}
+										</button>
+									</form>
+								</article>
+							);
+						})}
 					</section>
 					<section>
 						<h2>Sync and performance</h2>

@@ -2,10 +2,22 @@ import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
 	draftMirrorAttempts as attempts,
 	draftMirrorHeads as heads,
+	mailboxConnections,
 } from "@ai-webmail/db/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 export type DraftSyncStatus = {
-	state: "local" | "waiting" | "syncing" | "synced" | "cleanup" | "review";
+	state:
+		| "local"
+		| "waiting"
+		| "syncing"
+		| "synced"
+		| "cleanup"
+		| "review"
+		| "capacity"
+		| "incomplete_recipients"
+		| "unavailable"
+		| "paused"
+		| "paused_review";
 	blockSend: boolean;
 };
 // Caller must already hold current compose authorization for this exact scope.
@@ -16,7 +28,12 @@ export async function draftSyncStatus(
 	version: number,
 ): Promise<DraftSyncStatus> {
 	const [head] = await db
-		.select({ version: heads.desiredVersion, state: heads.desiredState })
+		.select({
+			version: heads.desiredVersion,
+			state: heads.desiredState,
+			prepareState: heads.prepareState,
+			path: heads.path,
+		})
 		.from(heads)
 		.where(
 			and(
@@ -48,6 +65,27 @@ export async function draftSyncStatus(
 			),
 		)
 		.limit(1);
+	const [setting] = await db
+		.select({
+			enabled: mailboxConnections.draftMirrorEnabled,
+			path: mailboxConnections.draftMirrorPath,
+		})
+		.from(mailboxConnections)
+		.where(
+			and(
+				eq(mailboxConnections.organizationId, scope.organizationId),
+				eq(mailboxConnections.mailboxId, scope.mailboxId),
+			),
+		);
+	if (
+		process.env.MAIL_DRAFTS_ENABLED !== "true" ||
+		!setting?.enabled ||
+		setting.path !== head.path
+	) {
+		const blocked = !!active && active.state !== "queued";
+		return { state: blocked ? "paused_review" : "paused", blockSend: blocked };
+	}
+
 	if (active) {
 		if (active.state === "unknown" || active.state === "conflict")
 			return { state: "review", blockSend: true };
@@ -57,6 +95,7 @@ export async function draftSyncStatus(
 			blockSend: false,
 		};
 	}
+	if (head.prepareState) return { state: head.prepareState, blockSend: false };
 	const [completed] = await db
 		.select({ version: attempts.version })
 		.from(attempts)

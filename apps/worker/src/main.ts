@@ -1,9 +1,9 @@
 import { setTimeout } from "node:timers/promises";
 import { createDatabase } from "@ai-webmail/db/client";
 import { runSyntheticPollCycle } from "@ai-webmail/domain/poll-queue";
-
+import { draftMirrorNext } from "./draft-queue";
+import { scheduleDraftMirrors } from "./draft-schedule";
 import { configuredAccounts, livePoll, pollAccount } from "./live-poll";
-
 import { moveNext } from "./move-queue";
 import { sendNext } from "./send-outbox";
 
@@ -31,6 +31,17 @@ try {
 				: account
 					? [account]
 					: []) {
+				if (process.env.MAIL_DRAFTS_ENABLED === "true") {
+					try {
+						await scheduleDraftMirrors(database, boundAccount);
+						await draftMirrorNext(database, boundAccount);
+					} catch {
+						console.error(
+							"Provider draft processing unavailable; mailbox polling continues.",
+						);
+					}
+				}
+
 				if (process.env.MAIL_MOVES_ENABLED === "true") {
 					try {
 						await moveNext(database, boundAccount);

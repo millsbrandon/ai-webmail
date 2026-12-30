@@ -617,6 +617,14 @@ export const mailboxConnections = app.table(
 		mailboxId: uuid("mailbox_id").primaryKey(),
 		organizationId: uuid("organization_id").notNull(),
 		credential: text("credential").notNull(),
+		draftMirrorEnabled: boolean("draft_mirror_enabled")
+			.notNull()
+			.default(false),
+		draftMirrorPath: text("draft_mirror_path"),
+		nextDraftMirrorAt: timestamp("next_draft_mirror_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		draftMirrorCursor: uuid("draft_mirror_cursor"),
 		nextPollAt: timestamp("next_poll_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -626,6 +634,10 @@ export const mailboxConnections = app.table(
 		error: text("error"),
 	},
 	(t) => [
+		check(
+			"mailbox_draft_mirror_path",
+			sql`(${t.draftMirrorPath} IS NULL AND NOT ${t.draftMirrorEnabled}) OR (${t.draftMirrorPath} IS NOT NULL AND length(${t.draftMirrorPath}) BETWEEN 1 AND 1024 AND ${t.draftMirrorPath} !~ E'[\\r\\n]' AND upper(${t.draftMirrorPath})<>'INBOX')`,
+		),
 		foreignKey({
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
@@ -909,11 +921,18 @@ export const draftMirrorHeads = app.table(
 			.notNull()
 			.default("present"),
 		desiredActorId: uuid("desired_actor_id").notNull(),
+		prepareState: text("prepare_state").$type<
+			"incomplete_recipients" | "capacity" | "unavailable" | null
+		>(),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
 	},
 	(t) => [
+		check(
+			"draft_mirror_prepare_state",
+			sql`${t.prepareState} IS NULL OR ${t.prepareState} IN ('incomplete_recipients','capacity','unavailable')`,
+		),
 		foreignKey({
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],

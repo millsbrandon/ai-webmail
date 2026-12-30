@@ -6,8 +6,10 @@ import {
 	draftMirrorAttempts as attempts,
 	drafts,
 	draftMirrorHeads as heads,
+	mailboxConnections,
 	mailboxes,
 	mailboxMemberships,
+	mailFolders,
 	organizationMemberships,
 	organizations,
 	users,
@@ -23,7 +25,9 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 	page,
 }) => {
 	test.setTimeout(60000);
-	const { db, pool } = createDatabase(process.env.DATABASE_URL ?? "");
+	const testDatabaseUrl = new URL(process.env.DATABASE_URL ?? "");
+	testDatabaseUrl.pathname = "/webmail_test";
+	const { db, pool } = createDatabase(testDatabaseUrl.href);
 	const organizationId = randomUUID(),
 		mailboxId = randomUUID(),
 		userId = randomUUID(),
@@ -68,6 +72,13 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 				body: "Keep my draft text",
 				attachments: [],
 			},
+		});
+		await db.insert(mailboxConnections).values({
+			organizationId,
+			mailboxId,
+			credential: "synthetic-unused",
+			draftMirrorEnabled: true,
+			draftMirrorPath: "Drafts",
 		});
 		await db.insert(heads).values({
 			organizationId,
@@ -261,6 +272,160 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Other device saved this text",
 		);
+	} finally {
+		await db.delete(organizations).where(eq(organizations.id, organizationId));
+		await db.delete(users).where(eq(users.id, userId));
+		await pool.end();
+	}
+});
+
+test("owner explicitly selects and pauses provider draft mirroring on narrow screens", async ({
+	page,
+}) => {
+	const testDatabaseUrl = new URL(process.env.DATABASE_URL ?? "");
+	testDatabaseUrl.pathname = "/webmail_test";
+	const { db, pool } = createDatabase(testDatabaseUrl.href);
+	const organizationId = randomUUID(),
+		mailboxId = randomUUID(),
+		userId = randomUUID();
+	const address = "shared-events-team@example.test";
+	try {
+		await db
+			.insert(organizations)
+			.values({ id: organizationId, name: "Owner draft fixture" });
+		await db.insert(users).values({
+			id: userId,
+			userHandle: randomUUID(),
+			email: `${userId}@example.test`,
+			displayName: "Taylor Owner",
+			passwordHash: "unused",
+		});
+		await db
+			.insert(organizationMemberships)
+			.values({ organizationId, userId, role: "owner" });
+		await db.insert(mailboxes).values({
+			id: mailboxId,
+			organizationId,
+			address,
+			displayName: "Fixture",
+		});
+		await db
+			.insert(mailboxMemberships)
+			.values({ organizationId, mailboxId, userId, role: "manager" });
+		await db
+			.insert(mailboxConnections)
+			.values({ organizationId, mailboxId, credential: "synthetic-unused" });
+		await db.insert(mailFolders).values({
+			organizationId,
+			mailboxId,
+			path: "Provider Drafts",
+			uidValidity: 8,
+			uidNext: 10,
+			revision: 1,
+		});
+		const session = await createSession(db, userId);
+		await page.context().addCookies(
+			[
+				{
+					name: sessionCookieName,
+					value: session.sessionToken,
+					httpOnly: true,
+				},
+				{ name: csrfCookieName, value: session.csrfToken, httpOnly: false },
+			].map((cookie) => ({
+				...cookie,
+				url: "https://localhost:3100/",
+				secure: true,
+			})),
+		);
+		await page.goto("/settings/owner");
+		const section = page.locator("section").filter({
+			has: page.getByRole("heading", {
+				name: "Provider draft copies",
+				exact: true,
+			}),
+		});
+		const folder = section.getByRole("combobox", {
+			name: `Drafts folder for ${address}`,
+			exact: true,
+		});
+		const enabled = section.getByRole("combobox", {
+			name: `Draft mirroring for ${address}`,
+			exact: true,
+		});
+		await expect(enabled).toHaveValue("false");
+		await expect(folder).toHaveValue("");
+		await folder.selectOption("Provider Drafts");
+		await enabled.selectOption("true");
+		await section
+			.getByRole("button", {
+				name: `Save draft settings for ${address}`,
+				exact: true,
+			})
+			.click();
+		await expect(
+			page.getByText(
+				"Provider draft mirroring enabled for the selected folder.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		const [setting] = await db
+			.select()
+			.from(mailboxConnections)
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+		expect(setting.draftMirrorEnabled).toBe(true);
+		expect(setting.draftMirrorPath).toBe("Provider Drafts");
+		const evidence = resolve("../../docs/evidence/W19-draft-status");
+		await mkdir(evidence, { recursive: true });
+		for (const theme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1280]) {
+				await page.setViewportSize({ width, height: 820 });
+				expect(
+					await page.evaluate(
+						() => document.documentElement.scrollWidth <= innerWidth,
+					),
+				).toBe(true);
+			}
+			await page.setViewportSize({ width: 320, height: 820 });
+			await section.scrollIntoViewIfNeeded();
+			await page.screenshot({
+				path: resolve(evidence, `owner-320-${theme}.png`),
+			});
+			expect(
+				(
+					await new AxeBuilder({ page })
+						.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+						.analyze()
+				).violations,
+			).toEqual([]);
+		}
+		await enabled.selectOption("false");
+		await section
+			.getByRole("button", {
+				name: `Save draft settings for ${address}`,
+				exact: true,
+			})
+			.click();
+		await expect(
+			page.getByText(
+				"Provider draft mirroring paused. Saved app drafts are preserved.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		const [paused] = await db
+			.select()
+			.from(mailboxConnections)
+			.where(eq(mailboxConnections.mailboxId, mailboxId));
+		expect(paused.draftMirrorEnabled).toBe(false);
+		expect(
+			(
+				await db
+					.select()
+					.from(attempts)
+					.where(eq(attempts.mailboxId, mailboxId))
+			).length,
+		).toBe(0);
 	} finally {
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
 		await db.delete(users).where(eq(users.id, userId));

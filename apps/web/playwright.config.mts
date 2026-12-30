@@ -50,6 +50,7 @@ export default defineConfig({
 			APP_ORIGIN: "http://localhost:3100",
 			// Synthetic database only; no mail worker or provider runs in browser tests.
 			MAIL_MOVES_ENABLED: "true",
+			MAIL_DRAFTS_ENABLED: "true",
 			DATABASE_URL: testDatabaseUrl.toString(),
 		},
 		reuseExistingServer:
