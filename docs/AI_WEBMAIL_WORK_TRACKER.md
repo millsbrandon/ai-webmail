@@ -3059,3 +3059,42 @@ publication. Historical screenshot churn was restored; no new UI claim applies.
 Independent final review accepted the insertion-clock fix and guarded metadata
 inputs. The next prerequisite is durable trusted review/acceptance/source-rule
 proof handling; this ledger alone never establishes candidate eligibility.
+
+### W25 atomic manual-review provenance — 30 December 2026
+
+PR92 `e7ecd2366174322f93a340da9d152d590271cad7` passed exact push
+[CI 52743858157](https://github.com/millsbrandon/ai-webmail/actions/runs/52743858157).
+The disconnected constructor creates a new immediate manual intent and its exact
+review proof atomically. It never backfills legacy rows, renews evidence on replay
+or recreates a deleted source. Current send grant/session checks precede replay;
+attachment identities come from validated actual bytes. Reply headers remain in
+the fingerprint when logical context is unknown, without making that context
+eligible for learning. See [proof contract](REVIEW_AND_ACCEPTANCE_PROOFS.md).
+
+Independent review found three related concurrency issues: transaction IDs do not
+prove insertion ownership; session expiry can occur during unique-conflict waits;
+and creation timestamps evaluated before a wait shorten the undo window. The
+constructor now owns INSERT RETURNING, throws/rolls back on post-insert expiry,
+and timestamps only a newly inserted intent after contention. Actual held-lock
+regressions cover all three, plus exact concurrent retries, original timestamp
+preservation, outer rollback, grant loss and session/source cleanup. The initial
+wait-test observer used transaction-cached activity data; switching to actual
+pg_locks verifies that the intended conflict path ran. Final independent review
+found no remaining blocker in this disconnected component.
+
+Fresh isolated migration checks passed all 53 migrations. Production remains the
+qualified W23 release with 48 migrations. No route, worker, SMTP operation, live
+mail ingestion or model call uses this constructor. W25 remains the sole active
+task, 15/40 complete. Submission-attempt and adapter acknowledgement proof remain
+next prerequisites; full learning/classification/source authority are unfinished.
+Final regression and publication evidence follows.
+
+Final validation: 131 unit tests, 90 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 53
+fresh/upgraded migrations passed. Final post-review integration/build checks
+passed; an intermediate formatter failure was corrected. Historical screenshot
+churn was restored because this increment changes no UI. History scan passed
+119 commits; staged scan and exact remote tree verification precede publication.
+Independent final review found no remaining blocker. Next: immutable prepared
+submission and exact adapter acknowledgement evidence, still synthetic and
+unreachable from live transport until integration review.

@@ -1707,3 +1707,44 @@ export const learningObservationReceipts = app.table(
 		),
 	],
 );
+
+// Review provenance survives session/source cleanup; mailbox retention remains explicit.
+export const manualReviewProofs = app.table(
+	"manual_review_proofs",
+	{
+		intentId: uuid("intent_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		reviewerId: uuid("reviewer_id")
+			.notNull()
+			.references(() => users.id),
+		sessionId: uuid("session_id").notNull(),
+		origin: text("origin").notNull().default("manual_reviewed"),
+		fingerprintVersion: integer("fingerprint_version").notNull().default(1),
+		payloadDigest: text("payload_digest").notNull(),
+		sender: text("sender").notNull(),
+		envelope: jsonb("envelope").$type<string[]>().notNull(),
+		reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	},
+	(t) => [
+		unique("manual_review_scope").on(t.organizationId, t.mailboxId, t.intentId),
+		foreignKey({
+			name: "manual_review_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"manual_review_identity",
+			sql`${t.origin}='manual_reviewed' and ${t.fingerprintVersion}=1 and ${t.payloadDigest} ~ '^[a-f0-9]{64}$'`,
+		),
+		check("manual_review_interval", sql`${t.expiresAt}>${t.reviewedAt}`),
+		check(
+			"manual_review_envelope",
+			sql`jsonb_typeof(${t.envelope})='array' and jsonb_array_length(${t.envelope}) between 1 and 50`,
+		),
+	],
+);
