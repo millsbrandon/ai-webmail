@@ -1607,3 +1607,103 @@ export const knowledgeOperations = app.table(
 		),
 	],
 );
+
+export type ObservationMetadata = {
+	sourceState: string;
+	attachmentCount: number;
+	acceptedCount: number | null;
+	rejectedCount: number | null;
+	sourceCreatedAt: string;
+	submissionStartedAt: string | null;
+	cachedContentComplete: boolean | null;
+	humanReviewVerified: false;
+	senderIdentityVerified: false;
+	acceptedAt: null;
+	directionVerified: false;
+};
+export const learningObservations = app.table(
+	"learning_observations",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		sourceType: text("source_type").notNull(),
+		sourceId: uuid("source_id").notNull(),
+		sourceOwnerId: uuid("source_owner_id"),
+		digestVersion: integer("digest_version").notNull().default(1),
+		snapshotDigest: text("snapshot_digest").notNull(),
+		metadata: jsonb("metadata").$type<ObservationMetadata>().notNull(),
+		outcome: text("outcome").notNull().default("evidence_only"),
+		observedBy: uuid("observed_by")
+			.notNull()
+			.references(() => users.id),
+		observedAt: timestamp("observed_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("learning_observation_scope").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("learning_observation_canonical").on(
+			t.organizationId,
+			t.mailboxId,
+			t.sourceType,
+			t.sourceId,
+			t.digestVersion,
+			t.snapshotDigest,
+		),
+		foreignKey({
+			name: "learning_observation_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"learning_observation_type",
+			sql`${t.sourceType} in ('observed_message','outbox_snapshot')`,
+		),
+		check(
+			"learning_observation_owner",
+			sql`(${t.sourceType}='outbox_snapshot')=(${t.sourceOwnerId} is not null)`,
+		),
+		check(
+			"learning_observation_outcome",
+			sql`${t.outcome}='evidence_only' and ${t.digestVersion}=1 and ${t.snapshotDigest} ~ '^[a-f0-9]{64}$'`,
+		),
+	],
+);
+export const learningObservationReceipts = app.table(
+	"learning_observation_receipts",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		sourceType: text("source_type").notNull(),
+		sourceId: uuid("source_id").notNull(),
+		observationId: uuid("observation_id").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		foreignKey({
+			name: "learning_receipt_observation",
+			columns: [t.organizationId, t.mailboxId, t.observationId],
+			foreignColumns: [
+				learningObservations.organizationId,
+				learningObservations.mailboxId,
+				learningObservations.id,
+			],
+		}).onDelete("cascade"),
+		index("learning_receipt_scope").on(t.organizationId, t.mailboxId),
+		check(
+			"learning_receipt_type",
+			sql`${t.sourceType} in ('observed_message','outbox_snapshot')`,
+		),
+	],
+);
