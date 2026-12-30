@@ -2250,3 +2250,32 @@ Continue W16 conversation persistence/reader work. Stable full-MIME identities
 will retain membership across folder moves; sealed manual groups will prevent
 silent remerge. W16 stays in progress, 11/40 complete. This release does not claim
 full conversations, unified thread counts or remaining project acceptance.
+
+### W16 — Durable identity/reconciliation checkpoint (not activated)
+
+Continue `feat/W16-conversation-persistence` from the live-release evidence in
+[PR #70](https://github.com/millsbrandon/ai-webmail/pull/70), commit
+`93cf58eff2a4ba7ba6ef838ecc77af7e70ad47b4`. Migration 0038 adds four scoped tables
+for stable full-MIME identities, provider-copy links, conversations/aliases and
+reconciliation state. The worker-only service validates folder revisions under
+mailbox lock, bounds metadata before transfer, resumes 100-identity batches,
+preserves memberships across moves/reimports and never infers automatic splits.
+Sealed groups and transitive blocked-group protection prevent silent remerge.
+No worker scheduling, API or reader calls this service yet.
+
+Independent review found no unsafe merge/isolation blocker, but identified two
+activation prerequisites: global unknown tombstones can remain pending indefinitely,
+and the current 10,000-identity cap covers lifetime retained history. Both are
+explicit in `CONVERSATION_MODEL.md`; regression tests retain the unknown identity
+and demonstrate conditional recovery from an exact complete restored copy. No
+silent eviction or guaranteed recovery is claimed. Next: component-scoped closure
+and practical retained-history handling before wiring complete reader aggregation
+and audited split/merge. W16 remains active, 11/40 done; production is still the
+qualified 38-migration header-recovery release, not this 39-migration local schema.
+
+Validation: all 100 unit and 74 integration tests pass, plus typecheck, lint and
+worker build. Fresh scratch-database migration passed all 39 migrations; the local
+isolated database was upgraded and schema generation reports no drift. Seven new
+persistence integration tests and four merge-planning unit tests cover the behavior
+above. Review is source-only by the independent agent; test execution is recorded
+from the implementer's runs. Browser/UI behavior is unchanged and not newly claimed.

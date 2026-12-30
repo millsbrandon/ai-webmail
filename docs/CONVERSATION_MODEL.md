@@ -99,3 +99,51 @@ Transport/identity/bound violations throw and abort the folder read for retry;
 this increment does not isolate persistent backfill transport failures from
 ordinary synchronization. Qualification must track this limitation. No inference
 runs or memberships change merely because header recovery completed.
+
+## Durable identity checkpoint (disconnected)
+
+Migration 0038 adds scoped conversations, logical message identities, provider-copy
+links and a mailbox reconciliation state. Equal full-MIME hash and byte size share
+a logical identity; provider rows, personal read state, labels and message notes
+remain separate. Copy links cascade away when provider rows disappear, while
+minimal hash/header/membership metadata remains for matching reimports. No bodies
+or attachments are duplicated. Mailbox deletion cascades retained metadata.
+
+A worker-only reconciliation service validates a complete set of folder revisions
+under the same mailbox row lock used by imports. It creates at most 100 identities
+and upgrades at most 100 evidence records per call. PostgreSQL checks aggregate
+header JSON bytes before transferring them: active plus retained evidence must fit
+8 MiB. This bounds application materialization, not database inspection CPU; each
+query has a five-second statement timeout. Row/group limits also apply.
+
+Automatic proposals may merge but never split existing memberships merely because
+reference edges disappear. A blocked component protects its existing groups even
+when another component reuses those groups. Manual groups are sealed independently
+of aliases: a bridge across multiple sealed groups is ambiguous; one unambiguous
+sealed target may receive an automatic join. Canonical selection is deterministic,
+aliases are flattened, and updates remain within organization/mailbox scope.
+Manual correction must atomically increment `conversation_state.revision`; the
+provider-input digest alone does not reflect manual membership/sealing changes.
+
+### Activation prerequisites and current recovery policy
+
+This service is not connected to polling or the reader. The current complete
+snapshot counts **10,000 lifetime retained identities**, not only active mail.
+Reaching that cap leaves reconciliation limited without evicting identity or
+boundary evidence. Component-scoped completeness and practical retention/capacity
+handling must replace this global limitation before activation.
+
+An incomplete retained identity currently keeps global reconciliation pending even
+if its last provider copy disappears. If an exact complete MIME copy is still
+available, restoring/importing that copy upgrades the same identity and preserves
+its sealed group; a regression verifies this path. This is conditional recovery,
+not a guarantee that a deleted copy exists. Otherwise pending status and existing
+membership remain intact. No automatic discard, boundary reset or reconstruction
+of missing evidence is authorized by reaching a limit.
+
+Independent review found no unsafe merge or cross-mailbox blocker in this
+**disconnected** checkpoint, and identified the two activation prerequisites above.
+Tests cover copies/reimports, aliases, collisions, sealed bridges, incomplete
+metadata, mailbox deletion, revision/scope rejection, resumable batches, concurrent
+idempotency and the database-side byte guard. Full conversation reader, explicit
+audited split/merge and practical partial-completeness handling remain W16 work.
