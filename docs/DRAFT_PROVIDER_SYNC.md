@@ -178,3 +178,25 @@ EXPUNGE. Unit tests cover invalid/changed identities, revocation callbacks, lost
 responses, read-only recovery and caller mutation. No live provider cleanup has
 been enabled or qualified yet. Scheduling, recovery/status UI and owned-fixture
 acceptance remain open.
+
+## Bounded attempt processing
+
+`draft-queue.ts` now composes the protocol and ledger services, but remains
+unwired from the main loop. It handles at most one already-registered attempt
+under the shared mailbox advisory lock, with a durable 60-second retry/observation
+interval before connecting. Empty or not-yet-due queues make no provider calls.
+A surviving submitting attempt becomes unknown after restart. APPEND uncertainty
+without a mapping never triggers another append or an unbounded candidate scan.
+Known append mappings are verified read-only; uncertain retirements complete only
+when the exact UID is absent in its original folder epoch. Conflicting evidence
+requires manual review. Connection failures before submission leave the queued
+attempt eligible after backoff; failures after submission preserve uncertainty.
+
+Current actor/account checks precede opening a connection, and the durable
+callbacks recheck queued-write authority. Conditional state updates preserve
+concurrent app cancellation. Tests combine a real database and synthetic provider:
+concurrent consumers submit once, 120 idle cycles make zero provider connections,
+lost append and deletion responses are not replayed, known mappings recover by
+observation, restarts preserve uncertainty, and revoked actors cannot submit.
+Registration/folder mapping, retention scheduling, owner recovery controls and
+live activation are still separate unfinished work.

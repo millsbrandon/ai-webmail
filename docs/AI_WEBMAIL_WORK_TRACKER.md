@@ -1784,3 +1784,24 @@ change is included; browser tests were not repeated. Source/staged secret scans
 precede publication. Production remains PR49, provider drafts disabled. W19 stays
 active: next is bounded worker orchestration, recovery/status UI and owned-provider
 interoperability before any live activation.
+
+### W19 — Restart-safe bounded attempt processing
+
+PR56 `0be19aa74d74cd9369d74405b51e608373464e19` is the remote base; its
+push CI `52676430759` was still running at this checkpoint. Continue on
+`feat/W19-draft-orchestration`. The disconnected worker queue composes append,
+inspection, retirement and ledger callbacks under the existing mailbox advisory
+lock. It handles one due attempt, durably schedules backoff before connecting,
+and marks surviving submission checkpoints unknown after restart. No uncertain
+write is replayed. Known identities are observed read-only; conflicts remain
+active for manual review. Actor/account checks precede connection and current
+write authority is rechecked by the ledger callbacks.
+
+Independent source review found no blocker. A real-DB/synthetic-provider test
+covers concurrent consumers, 120 idle cycles without provider calls, lost APPEND
+and delete acknowledgements, pending verification recovery, restart uncertainty
+and revoked access. Lint/typecheck, 82 unit and 59 integration tests plus worker
+build pass. No web/schema changes; web build/browser tests were not repeated.
+Source/staged secret scans precede publication. Main-loop registration, explicit
+folder mapping, retention scheduling, visible status/recovery controls and owned-
+provider acceptance remain open. Production stays PR49; W19 remains active.
