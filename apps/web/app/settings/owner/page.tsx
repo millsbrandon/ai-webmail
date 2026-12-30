@@ -3,6 +3,13 @@ import { useEffect, useState } from "react";
 import { requestCsrfToken } from "../../../lib/auth/csrf-client";
 
 type Overview = {
+	draftRecovery: Array<{
+		draftId: string;
+		mailboxId: string;
+		version: number;
+		subject: string;
+		detachedAt: string | null;
+	}>;
 	draftMirrors: Array<{
 		mailboxId: string;
 		enabled: boolean;
@@ -422,6 +429,38 @@ export default function OwnerSettings() {
 						</p>
 					</section>
 					<section>
+						<h2>Draft sync recovery</h2>
+						<p>
+							Review the app draft and the provider Drafts folder before
+							stopping sync. This preserves both versions. Provider copies may
+							contain different edits and will no longer update or disappear
+							when you send or discard the app draft.
+						</p>
+						<p>
+							This action is permanent for the selected draft. It does not send
+							or delete mail.
+						</p>
+						{data.draftRecovery.length ? (
+							data.draftRecovery.map((row) => (
+								<DraftRecovery
+									key={`${row.draftId}:${row.version}:${row.detachedAt}`}
+									row={row}
+									address={
+										data.boxes.find((b) => b.id === row.mailboxId)?.address ??
+										"Mailbox"
+									}
+									busy={busy}
+									action={action}
+								/>
+							))
+						) : (
+							<p>No draft sync issues need review.</p>
+						)}
+						{data.draftRecovery.length === 50 && (
+							<p>Showing the first 50 records, unresolved first.</p>
+						)}
+					</section>
+					<section>
 						<h2>Recent administration activity</h2>
 						<ul>
 							{data.audit.map((a) => (
@@ -434,5 +473,61 @@ export default function OwnerSettings() {
 				</>
 			)}
 		</main>
+	);
+}
+
+function DraftRecovery({
+	row,
+	address,
+	busy,
+	action,
+}: {
+	row: Overview["draftRecovery"][number];
+	address: string;
+	busy: boolean;
+	action: (payload: object) => Promise<void>;
+}) {
+	const [confirmed, setConfirmed] = useState(false);
+	const [requestId, setRequestId] = useState("");
+	return (
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				const id = requestId || crypto.randomUUID();
+				setRequestId(id);
+				void action({
+					kind: "draft_sync_detach",
+					mailboxId: row.mailboxId,
+					draftId: row.draftId,
+					version: row.version,
+					requestId: id,
+					confirmPreserveCopies: confirmed,
+				});
+			}}
+		>
+			<h3>{row.subject || "Untitled draft"}</h3>
+			<p>
+				{address} · Version {row.version}
+			</p>
+			{row.detachedAt ? (
+				<p>Provider sync stopped. Provider copies remain unchanged.</p>
+			) : (
+				<>
+					<label>
+						<input
+							type="checkbox"
+							checked={confirmed}
+							onChange={(e) => setConfirmed(e.target.checked)}
+							required
+						/>
+						I reviewed both versions and understand that provider copies will
+						remain unchanged.
+					</label>
+					<button type="submit" disabled={busy || !confirmed}>
+						Stop provider sync for this draft
+					</button>
+				</>
+			)}
+		</form>
 	);
 }

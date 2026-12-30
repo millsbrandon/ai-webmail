@@ -199,7 +199,7 @@ concurrent consumers submit once, 120 idle cycles make zero provider connections
 lost append and deletion responses are not replayed, known mappings recover by
 observation, restarts preserve uncertainty, and revoked actors cannot submit.
 Registration/folder mapping and retention scheduling are implemented below.
-Owner recovery controls and live activation remain unfinished work.
+Owner recovery is implemented below. Live activation remains unfinished work.
 
 ## Composer status
 
@@ -240,6 +240,34 @@ unresolved submissions still block sending; pausing never erases uncertainty.
 Configuration, scheduling, permission, folder-freeze, paused-worker/no-provider-call
 and responsive owner UI regressions pass. Owner screenshots are in
 `docs/evidence/W19-draft-status/owner-320-{light,dark}.png`. This is not live-provider
-qualification: owner conflict recovery and owned-mailbox interoperability remain
-required before enabling the global gate. Schema rollback must retain the ledger
+qualification: owned-mailbox interoperability remains required before enabling the global gate;
+owner recovery is described below. Schema rollback must retain the ledger
 and configuration columns while these web/worker versions run.
+
+## Owner recovery: preserve copies and stop mirroring
+
+For an uncertain or conflicting draft, an owner with recent authentication and
+explicit compose access can review both versions and permanently detach that
+single app draft. The operation is fenced to the reviewed version, serialized
+with provider work and idempotent for the same request/actor/version. It performs
+no provider calls and does not send mail. Removed app drafts retain recoverable
+head evidence. The scoped owner list shows at most 50 records, unresolved first.
+
+Detachment retains attempts, raw evidence, acknowledgements and unresolved states.
+It excludes the head from scheduling, submission, reconciliation and cleanup.
+Database guards prohibit new attempts or submission transitions and prevent
+rewriting detachment metadata. Late receipts may still be recorded; they never
+queue new cleanup. Unresolved or unretired copies remain ineligible for payload
+reclamation. This can retain storage indefinitely; capacity limits still apply.
+
+The app draft can be edited and manually sent with normal version, authorization
+and send-idempotency checks. Its provider copies remain unchanged, including after
+app send/discard. The composer retains this warning. There is no automatic
+reattachment, candidate adoption, replay or deletion. A byte-identical scan result
+alone does not prove which copy an uncertain APPEND created. Folder remapping
+remains conservatively blocked by unresolved old heads, including detached ones.
+
+Migrations 0033–0034 add permanent detachment evidence/guards and an audit action.
+Do not roll back to a worker that ignores detachment after using this recovery;
+keep compatible web/worker/schema together or disable provider drafts globally.
+No live activation or provider-convergence claim follows from this manual escape.

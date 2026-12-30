@@ -331,6 +331,7 @@ export const auditEvents = app.table(
 				| "user.password_reset"
 				| "team.invited"
 				| "mailbox.configured"
+				| "draft.mirror_detached"
 				| "note.created"
 				| "assignment.changed"
 				| "label.created"
@@ -357,7 +358,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved', 'message.move_recovery_requested', 'message.move_recovered')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved', 'message.move_recovery_requested', 'message.move_recovered', 'draft.mirror_detached')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -921,6 +922,10 @@ export const draftMirrorHeads = app.table(
 			.notNull()
 			.default("present"),
 		desiredActorId: uuid("desired_actor_id").notNull(),
+		detachedAt: timestamp("detached_at", { withTimezone: true }),
+		detachedBy: uuid("detached_by"),
+		detachRequestId: uuid("detach_request_id"),
+		detachVersion: integer("detach_version"),
 		prepareState: text("prepare_state").$type<
 			"incomplete_recipients" | "capacity" | "unavailable" | null
 		>(),
@@ -929,6 +934,10 @@ export const draftMirrorHeads = app.table(
 			.defaultNow(),
 	},
 	(t) => [
+		check(
+			"draft_mirror_detachment",
+			sql`(${t.detachedAt} IS NULL AND ${t.detachedBy} IS NULL AND ${t.detachRequestId} IS NULL AND ${t.detachVersion} IS NULL) OR (${t.detachedAt} IS NOT NULL AND ${t.detachedBy} IS NOT NULL AND ${t.detachRequestId} IS NOT NULL AND ${t.detachVersion} IS NOT NULL AND ${t.detachVersion} BETWEEN 1 AND ${t.desiredVersion})`,
+		),
 		check(
 			"draft_mirror_prepare_state",
 			sql`${t.prepareState} IS NULL OR ${t.prepareState} IN ('incomplete_recipients','capacity','unavailable')`,

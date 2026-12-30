@@ -272,6 +272,108 @@ test("draft provider status is scoped, responsive and refreshes without replacin
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Other device saved this text",
 		);
+
+		// The owner recovers a later uncertain mirror without changing either copy.
+		await db
+			.update(organizationMemberships)
+			.set({ role: "owner" })
+			.where(eq(organizationMemberships.userId, userId));
+		const recoveryAttempt = randomUUID();
+		await db.insert(attempts).values({
+			id: recoveryAttempt,
+			organizationId,
+			mailboxId,
+			draftId,
+			kind: "append",
+			version: 3,
+			actorId: userId,
+			mailboxAddress: address,
+			path: "Drafts",
+			raw,
+			size: raw.length,
+			contentHash,
+		});
+		await db
+			.update(attempts)
+			.set({
+				state: "submitting",
+				preflight: {
+					path: "Drafts",
+					uidValidity: 8,
+					startUidNext: 11,
+					size: raw.length,
+					contentHash,
+				},
+			})
+			.where(eq(attempts.id, recoveryAttempt));
+		await db
+			.update(attempts)
+			.set({ state: "unknown" })
+			.where(eq(attempts.id, recoveryAttempt));
+		await page.goto("/settings/owner");
+		const recovery = page.locator("section").filter({
+			has: page.getByRole("heading", {
+				name: "Draft sync recovery",
+				exact: true,
+			}),
+		});
+		const stop = recovery.getByRole("button", {
+			name: "Stop provider sync for this draft",
+			exact: true,
+		});
+		await expect(stop).toBeDisabled();
+		for (const theme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+			for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1280]) {
+				await page.setViewportSize({ width, height: 820 });
+				expect(
+					await page.evaluate(
+						() => document.documentElement.scrollWidth <= innerWidth,
+					),
+				).toBe(true);
+			}
+			await page.setViewportSize({ width: 320, height: 820 });
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			await recovery.screenshot({
+				path: resolve(
+					`../../docs/evidence/W19-draft-status/recovery-320-${theme}.png`,
+				),
+			});
+		}
+		const confirm = recovery.getByRole("checkbox");
+		await confirm.focus();
+		await page.keyboard.press("Space");
+		await expect(stop).toBeEnabled();
+		await stop.click();
+		await expect(
+			recovery.getByText(
+				"Provider sync stopped. Provider copies remain unchanged.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		const [preserved] = await db
+			.select()
+			.from(attempts)
+			.where(eq(attempts.id, recoveryAttempt));
+		expect(preserved.state).toBe("unknown");
+		expect(preserved.raw).toEqual(raw);
+		await page.goto("/inbox");
+		await page
+			.getByRole("button", { name: "Saved drafts", exact: true })
+			.click();
+		await page.getByRole("button", { name: /Draft provider check/ }).click();
+		await expect(
+			page.getByText(
+				"Provider sync was stopped by an owner. Provider copies remain unchanged, including after sending or discarding this app draft.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+			"Other device saved this text",
+		);
+		await expect(
+			page.getByRole("button", { name: "Send", exact: true }),
+		).toBeEnabled();
 	} finally {
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
 		await db.delete(users).where(eq(users.id, userId));

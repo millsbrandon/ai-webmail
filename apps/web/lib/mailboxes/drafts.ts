@@ -165,7 +165,7 @@ export async function draftOperation(
 						"The saved draft is unavailable. Start a new draft to continue.",
 				},
 			};
-		if (mirror && operation.kind === "send_draft") {
+		if (mirror && !mirror.detachedAt && operation.kind === "send_draft") {
 			const [unresolved] = await tx
 				.select({ id: draftMirrorAttempts.id })
 				.from(draftMirrorAttempts)

@@ -17,7 +17,8 @@ export type DraftSyncStatus = {
 		| "incomplete_recipients"
 		| "unavailable"
 		| "paused"
-		| "paused_review";
+		| "paused_review"
+		| "detached";
 	blockSend: boolean;
 };
 // Caller must already hold current compose authorization for this exact scope.
@@ -33,6 +34,7 @@ export async function draftSyncStatus(
 			state: heads.desiredState,
 			prepareState: heads.prepareState,
 			path: heads.path,
+			detachedAt: heads.detachedAt,
 		})
 		.from(heads)
 		.where(
@@ -43,6 +45,7 @@ export async function draftSyncStatus(
 			),
 		);
 	if (!head) return { state: "local", blockSend: false };
+	if (head.detachedAt) return { state: "detached", blockSend: false };
 	if (head.state === "removed") return { state: "review", blockSend: true };
 	const key = and(
 		eq(attempts.organizationId, scope.organizationId),
