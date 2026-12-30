@@ -65,3 +65,14 @@ passed; fresh and upgraded isolated databases have all 48 migrations. Final
 independent source/UI/screenshot review found no remaining blocker after the
 pending-operation and reviewed-scope fixes. Exact CI and public qualification
 remain separate release evidence.
+
+## Public release qualification
+
+PR87 `987ed41004c958f5b8f2e8c1cf2490b523465d2a` passed exact push CI
+52736932636 and was deployed after archive verification, backups and Linux builds.
+All 48 migrations applied; public/loopback health and both services passed.
+An authenticated owned-test HTTPS mark/retry/list/clear check affected one
+previously untouched logical member. One receipt was retained; send states and
+armed count were unchanged. No SMTP or provider writes occurred. The temporary
+session was revoked, script removed and worker resumed. W23 is complete under
+its recorded manual scope; W24 owner and broader release gates remain open.

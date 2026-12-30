@@ -1,9 +1,11 @@
 # Provider Drafts mirroring
 
-W19 is in progress. PostgreSQL remains the shared draft/version authority. The
-live app currently saves drafts in PostgreSQL; provider Drafts mirroring is not
-yet enabled. This document separates implemented protocol behavior from the
-remaining integration and acceptance work.
+W19 manual composer/provider mirroring is complete under the recorded owned-test
+scope. PostgreSQL remains the shared draft/version authority. Provider mirroring
+is enabled only for the explicitly selected owned test mailbox. The chronological
+sections below retain earlier development checkpoints; their then-pending status
+is superseded by the final activation and acceptance evidence. Owner workflow,
+physical-device and broader release gates remain separate.
 
 ## Implemented append-only protocol seam
 
