@@ -55,6 +55,7 @@ import {
 	readSharedSourceFragment,
 } from "@ai-webmail/domain/source-privacy";
 import { blockSourceLearning } from "@ai-webmail/domain/source-retention";
+import { readSourceRetentionInventory } from "@ai-webmail/domain/source-retention-inventory";
 import { and, eq, sql } from "drizzle-orm";
 import { exerciseDefaultApproval } from "./default-approval.integration-fixture";
 import { exerciseExtractionPreview } from "./extraction-preview.integration-fixture";
@@ -914,6 +915,81 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 					);
 					assert.equal(blocked.status, 200);
 					assert.equal(blocked.erased, false);
+					const inventory = await readSourceRetentionInventory(
+						tx,
+						actor,
+						box,
+						source.id,
+					);
+					assert(inventory.status === 200);
+					assert.equal(inventory.erased, false);
+					assert.equal(inventory.complete, false);
+					assert.equal(inventory.limited, false);
+					if (!removeProof) {
+						assert.equal(inventory.counts.assessments, 2);
+						assert.equal(inventory.counts.selectedAssessments, 2);
+						assert.equal(inventory.counts.events, 1);
+						assert.equal(inventory.counts.candidates, 2);
+						assert.equal(inventory.counts.captures, 2);
+						assert.equal(inventory.counts.consentHeads, 1);
+						assert.equal(
+							inventory.counts.consentRevisions,
+							3,
+							"one older consent revision was deleted in the preceding retention test",
+						);
+						const [sample] = await tx
+							.select()
+							.from(reviewedCaptureReceipts)
+							.where(eq(reviewedCaptureReceipts.id, captureA.operationId));
+						await tx.insert(reviewedCaptureReceipts).values(
+							Array.from({ length: 999 }, () => ({
+								...sample,
+								id: randomUUID(),
+							})),
+						);
+						const capped = await readSourceRetentionInventory(
+							tx,
+							actor,
+							box,
+							source.id,
+						);
+						assert(capped.status === 200);
+						assert.equal(capped.counts.captures, 1001);
+						assert.equal(capped.limited, true);
+						assert.equal(capped.complete, false);
+					}
+					assert.equal(
+						(await readSourceRetentionInventory(tx, ownerActor, box, source.id))
+							.status,
+						404,
+					);
+					assert.equal(
+						(await readSourceRetentionInventory(tx, actor, box, randomUUID()))
+							.status,
+						404,
+					);
+					assert.equal(
+						(
+							await readSourceRetentionInventory(
+								tx,
+								{ ...actor, organizationId: randomUUID() },
+								box,
+								source.id,
+							)
+						).status,
+						404,
+					);
+					assert.equal(
+						(
+							await readSourceRetentionInventory(
+								tx,
+								actor,
+								randomUUID(),
+								source.id,
+							)
+						).status,
+						404,
+					);
 					if (removeProof)
 						await tx
 							.delete(sourceConsentHeads)
@@ -1071,6 +1147,52 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 				(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
 				404,
 			);
+			const blocker = await pool.connect();
+			let pending: ReturnType<typeof readSourceRetentionInventory> | undefined;
+			let removed = false;
+			try {
+				await blocker.query("begin");
+				await blocker.query(
+					"select id from app.mailboxes where id=$1 for update",
+					[box],
+				);
+				const {
+					rows: [{ pid }],
+				} = await blocker.query("select pg_backend_pid() pid");
+				pending = readSourceRetentionInventory(db, actor, box, source.id);
+				let waiting = false;
+				const deadline = Date.now() + 1500;
+				while (Date.now() < deadline) {
+					await blocker.query("select pg_stat_clear_snapshot()");
+					const {
+						rows: [r],
+					} = await blocker.query(
+						"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+						[pid],
+					);
+					if (r.waiting) {
+						waiting = true;
+						break;
+					}
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				assert(waiting, "inventory read actually waits for mailbox lock");
+				await blocker.query(
+					"delete from app.mailbox_memberships where mailbox_id=$1 and user_id=$2",
+					[box, sender],
+				);
+				await blocker.query("commit");
+				removed = true;
+				assert.equal((await pending).status, 404);
+			} finally {
+				await blocker.query("rollback");
+				await pending;
+				blocker.release();
+				if (removed)
+					await db
+						.insert(mailboxMemberships)
+						.values({ ...scope, userId: sender, role: "responder" });
+			}
 		} finally {
 			await db
 				.delete(sourceLearningBlocks)

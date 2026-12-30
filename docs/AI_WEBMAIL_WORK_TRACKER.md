@@ -3850,3 +3850,30 @@ source/test/documentation review is clear. History secret scan passed across
 [source retention contract](SOURCE_LEARNING_RETENTION.md). W25 remains sole
 in-progress task, 15/40 complete. Next is bounded payload inventory and scoped
 transactional erasure; no automatic deletion or guessed live retention deadline.
+
+
+### W25 bounded source-retention inventory — 2026-12-30
+
+Permanent source-block PR114 `78733a97eaefa1a98c672c8bb5205ea518faaa94` was
+published after local validation; exact push [CI 52798134147](https://github.com/millsbrandon/ai-webmail/actions/runs/52798134147) passed. Added original-sender-only, current mailbox
+read-scoped metadata counts under the mailbox lock, over historical source
+assessments, observations/events, candidate and receipt records, extraction
+runs/hints/dismissals, proposal origins/revisions, consent and approval records.
+Counts are bounded with explicit overflow and cannot certify completeness or
+erasure. Missing parent identities can prevent attribution; the next purge
+contract must preserve approval source associations before deleting values.
+Inventory makes no private-content projections to the caller and has no write
+or deployment path. See [source retention contract](SOURCE_LEARNING_RETENTION.md).
+
+Targeted synthetic tests initially expected four retained consent revisions, but
+the existing fixture intentionally deletes one older revision. Corrected the
+expected historical count to three. Added actual cap and mailbox access wait
+regressions plus downstream approval inventory. Final targeted synthetic test
+passed. Independent final review is clear. All 184 unit and 97 integration tests,
+lint, full typecheck and web/worker builds passed; sequential Chromium passed
+39 with one existing skip. Historical browser artifacts were restored because no
+UI changed. No migration was added; fresh migration validation was not repeated.
+History secret scan passed across 141 commits; staged secret scan passed.
+Next is bounded transactional attributable-payload erasure, with paired erasure
+constraints, retained approval association and independent exact receipt.
+W25 remains sole active task, 15/40 complete, production W23/48 / local71.
