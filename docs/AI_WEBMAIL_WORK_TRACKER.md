@@ -3685,3 +3685,33 @@ foundation documentation now distinguishes implemented disconnected provenance/
 approval/selection from unfinished extraction, promotion integration, retention,
 backfill and live-source gates. Next is bounded deduplicated deterministic candidate
 extraction within W25; draft UI and model integration remain later gated tasks.
+
+### W25 deterministic extraction preview — 2026-12-30
+
+Reviewed selection PR109 `e4eb0b023bcb98913b02d18b2a45b256cbef9648` passed
+exact push [CI 52783861163](https://github.com/millsbrandon/ai-webmail/actions/runs/52783861163).
+Added a bounded lexical money-hint first pass and exact-current-candidate owner
+preview. Hints remain zero-confidence/unverified/unresolved and cannot directly
+enter factual approval. Explicit ISO decimals retain literal minor units;
+ambiguous symbols, ranges and unsupported formats remain unknown. Only selected
+shared source text is scanned. Stable scoped identities are not persistent job
+deduplication; preview rechecks current proofs and stores nothing.
+
+Independent review found asymmetric suffix-range/alternative handling; conservative
+whole-line numeric checks and regressions resolve it. The API uses `scanComplete`
+only for absence of scan truncation, never complete facts. Synthetic tests cover
+stale/foreign/unshared requests and real permission/expiry waits. An initial
+fixture used the invalid role spelling `admin`; it was corrected to the actual
+`administrator` role before full regression. No schema or live activation change;
+W25 remains sole active task, 15/40 complete, production W23/48 / local67.
+See [preview contract and remaining work](EXTRACTION_PREVIEW.md).
+
+Final validation: 181 unit / 97 integration tests and Chromium 39 passed with one
+existing skip. Lint, full typecheck and web/worker builds passed. Independent final
+source/test/documentation review is clear after the spaced trailing-qualifier
+regressions. No migration was added; local67/live48, fresh migration checks were
+not repeated. Historical browser artifacts were restored because no UI changed.
+History secret scan passed across 136 commits; staged secret scan passed.
+Next: persisted bounded extraction attempts/results, scoped idempotency and
+retained review/withdrawal barriers. Preview identity alone is not durable dedupe
+or automatic learning; W25 remains active and no live/model route is enabled.

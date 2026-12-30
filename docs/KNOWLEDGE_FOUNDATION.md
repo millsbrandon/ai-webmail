@@ -87,9 +87,13 @@ histories with venue-time conditions and post-wait proof checks. These modules
 are tested with synthetic evidence and are not connected to live ingestion,
 mail sending, models or a review UI.
 
-Remaining W25/K01 work includes bounded deduplicated deterministic extraction,
-configured promotion workflow/integration beyond the recorded factual approvals, review/retention operations and explicitly scoped
-historical backfill. Real URL ingestion requires approved sources and SSRF/
+The subsequent [bounded extraction preview](EXTRACTION_PREVIEW.md) supplies
+review-only lexical money hints with stable scoped identities. It does not
+persist jobs/results or automatically promote facts.
+
+Remaining W25/K01 work includes persisted deduplicated extraction,
+configured promotion workflow/integration beyond the recorded factual approvals,
+review/retention operations and explicitly scoped historical backfill. Real URL ingestion requires approved sources and SSRF/
 freshness controls. K03/K04 budget/conversation/category integration and W27
 source/draft UI remain later gated work. Actual owner review, G5 exit, AI
 feasibility and notification activation remain open. The tracker retains W25 as
