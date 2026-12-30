@@ -53,3 +53,29 @@ permission/version checks before retention, plus operator egress rules.
 Successful fetch does not create a factual approval, authorize retrieval for
 drafting, invoke a model or send mail. No real DNS or provider fetch was used
 for these tests.
+
+## Synthetic TLS wire qualification
+
+The internal Node adapter creates a fresh, explicit non-proxy agent for every
+request. A test-only request factory asserts the production IP, port, hostname,
+TLS verification and agent settings before substituting an ephemeral loopback
+TLS server and temporary test CA. The actual HTTP/TLS request and response
+paths are exercised with the same identity, cancellation and header options.
+Temporary certificates and keys are generated in a private temporary directory
+and removed after the test; no network credentials are committed.
+
+The wire test verifies original SNI and Host, certificate hostname mismatch
+before the HTTP handler, absence of cookie/authorization headers, no inherited
+proxy use, duplicate header rejection, redirect refusal without retry,
+over-limit response, interrupted response after headers and partial body,
+stalled TLS and stalled body, and peer-observed socket closure. A paused raw
+test server originally did not consume the TLS bytes/FIN; its fixture now
+resumes reading so closure can be observed. The truncated-body fixture flushes
+headers before deliberately closing the peer. Public routing and actual DNS
+resolution are not tested by this loopback qualification. No external
+connections are made.
+
+Next, an independently scoped owner-approved URL head and immutable revisions
+will bind each fetch reservation and completion to the exact current approval,
+with explicit replacement, expiry and revocation. Pending fetched text must
+remain separate from review/adoption in the existing knowledge service.
