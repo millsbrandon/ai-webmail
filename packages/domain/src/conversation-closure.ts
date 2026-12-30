@@ -7,7 +7,7 @@ import { supportedThreadIdentifier } from "./thread-header-evidence";
 type Transaction = Parameters<Parameters<WebmailDatabase["transaction"]>[0]>[0];
 type Identity = typeof conversationMessages.$inferSelect;
 export const closureMessageLimit = 10_000;
-const byteLimit = 8n * 1024n * 1024n;
+const byteLimit = BigInt(8 * 1024 * 1024);
 /** Caller holds the mailbox row lock. Every query is scope-bound, includes all
  * matching owners and expands full existing membership before a proposal is safe.
  * Inactive unknown tombstones without links are retained, but do not seed closure.

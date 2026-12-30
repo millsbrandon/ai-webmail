@@ -33,14 +33,16 @@ export async function syncFolders(
 		a === "INBOX" ? -1 : b === "INBOX" ? 1 : a.localeCompare(b),
 	);
 	const budget = { bytes: 0, downloads: 0 };
+	const revisions: Array<{ path: string; revision: number }> = [];
 	for (const path of paths) {
-		await importInbox(
+		const imported = await importInbox(
 			db,
 			scope,
 			address,
 			(previous) => readInbox(client, previous, path, budget),
 			path,
 		);
+		revisions.push({ path, revision: imported.revision });
 	}
 	await db.transaction(async (tx) => {
 		const [bound] = await tx
@@ -67,4 +69,5 @@ export async function syncFolders(
 				),
 			);
 	});
+	return revisions;
 }

@@ -695,6 +695,10 @@ export const conversationState = app.table(
 		organizationId: uuid("organization_id").notNull(),
 		mailboxId: uuid("mailbox_id").notNull(),
 		revision: bigint("revision", { mode: "number" }).notNull().default(1),
+		folderRevisions: jsonb("folder_revisions")
+			.$type<Array<{ path: string; revision: number }>>()
+			.notNull()
+			.default([]),
 		inputDigest: text("input_digest").notNull().default(""),
 		status: text("status")
 			.$type<"pending" | "complete" | "limited" | "ambiguous">()

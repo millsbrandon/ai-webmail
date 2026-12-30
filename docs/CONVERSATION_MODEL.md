@@ -186,3 +186,25 @@ Independent review found no blocker in this refinement. Tests cover historical
 bridges, incomplete matching owners, inactive members of sealed groups, unknown
 reimport and cumulative oversized closure. No polling or reader wiring is added
 by this checkpoint.
+
+## Scoped reader checkpoint
+
+The reader now projects logical messages and bounded folder-copy metadata through
+an explicitly granted mailbox. It pages 50 messages at a time, returns at most 20
+copy locations per message, and loads a body only when expanded. Attachment bytes
+are excluded from detail responses and remain behind the existing authorized
+per-copy download endpoint. Replies and forwarding require explicitly selecting
+the target copy; previewing another message disables selected-message actions and
+keeps a notice beside the toolbar. Personal read state remains per provider copy.
+
+The stored grouping records the folder revisions it observed. API readiness becomes
+pending when those revisions differ or the grouping check is over three minutes
+old. Pagination tokens include grouping and folder revisions; stale subsequent
+pages require refresh. Refresh also reloads personal read marks even when the
+grouping token has not changed. Permission loss clears the mounted reader.
+
+Worker reconciliation is guarded by `MAIL_CONVERSATIONS_ENABLED=false` by default
+and runs only after a completed folder sync. A grouping failure does not mark
+provider sync failed; stale readiness is visible. This checkpoint supplies reader
+wiring but does not activate production grouping or claim manual corrections are
+complete. Revision-fenced, audited split/merge remains the next activation gate.

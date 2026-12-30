@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createDatabase } from "@ai-webmail/db/client";
 import {
@@ -9,18 +9,20 @@ import {
 	mailMessages,
 	organizationMemberships,
 	organizations,
+	readMarks,
 	users,
 } from "@ai-webmail/db/schema";
+import { reconcileConversations } from "@ai-webmail/domain/conversation-store";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { csrfCookieName, sessionCookieName } from "../lib/auth/csrf";
 import { createSession } from "../lib/auth/sessions";
 
-test("related messages navigate sent folders, refresh and ignore stale responses on narrow screens", async ({
+test("conversation reader groups copies, expands bodies, refreshes and remains accessible across narrow widths", async ({
 	page,
 }) => {
-	test.setTimeout(60000);
+	test.setTimeout(120000);
 	const url = new URL(process.env.DATABASE_URL ?? "");
 	url.pathname = "/webmail_test";
 	const { db, pool } = createDatabase(url.href);
@@ -75,7 +77,7 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 			`Long subject ${"unbroken".repeat(40)}`,
 		];
 		await db.insert(mailMessages).values(
-			subjects.map((subject, i) => ({
+			subjects.map<typeof mailMessages.$inferInsert>((subject, i) => ({
 				id: randomUUID(),
 				organizationId,
 				mailboxId,
@@ -84,7 +86,9 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 				uid: i + 1,
 				size: 400,
 				flags: i % 2 ? ["\\seen"] : [],
-				contentHash: "a".repeat(64),
+				contentHash: createHash("sha256")
+					.update(`${i}:${subject}`)
+					.digest("hex"),
 				importReason: "initial_history",
 				sender: [
 					"alex@example.test",
@@ -96,8 +100,29 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 				][i],
 				subject,
 				replyHeaders: {
+					addressesComplete: true,
+					from: ["sender@example.test"],
+					threadEvidence: {
+						source: "mime",
+						complete: true,
+						invalid: false,
+						truncated: false,
+						messageId: `Case${i}@Example.test`,
+						inReplyTo:
+							i === 1
+								? "Case0@Example.test"
+								: i === 2
+									? "Case1@Example.test"
+									: null,
+						references:
+							i === 1
+								? ["Case0@Example.test"]
+								: i === 2
+									? ["Case1@Example.test"]
+									: [],
+					},
 					messageId: `Case${i}@Example.test`,
-					replyTo: ["reply@example.test"],
+					replyTo: [i === 2 ? "sent-reply@example.test" : "reply@example.test"],
 					to: ["team@example.test", "peer@example.test"],
 					cc: ["copy@example.test", "peer@example.test"],
 					references:
@@ -109,25 +134,48 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 				},
 				receivedAt: new Date(Date.UTC(2026, 11, 28, 12 - i)),
 				body:
+					`Message ${i} evidence.\n` +
 					"Hello Taylor,\n\nYour plans are confirmed. We look forward to seeing you.\n\n" +
 					"https://example.test/" +
 					"long-path".repeat(80) +
 					"\n<table width=4000><tr><td>Wide HTML stays inert.</td></tr></table>",
 				truncated: false,
-				attachmentCount: i === 3 ? 1 : 0,
-				attachments:
-					i === 3
-						? [
-								{
-									name: "Event-photos-with-a-long-descriptive-filename.txt",
-									type: "text/plain",
-									size: 5,
-									data: "aGVsbG8=",
-								},
-							]
-						: [],
+				attachmentCount: [0, 2, 3].includes(i) ? 1 : 0,
+				attachments: [0, 2, 3].includes(i)
+					? [
+							{
+								name: "Event-photos-with-a-long-descriptive-filename.txt",
+								type: "text/plain",
+								size: 5,
+								data: i === 2 ? "d29ybGQ=" : "aGVsbG8=",
+							},
+						]
+					: [],
 			})),
 		);
+		const [source] = await db
+			.select()
+			.from(mailMessages)
+			.where(
+				and(eq(mailMessages.mailboxId, mailboxId), eq(mailMessages.uid, 1)),
+			);
+		await db
+			.insert(mailMessages)
+			.values({ ...source, id: randomUUID(), path: "Sent", uid: 80 });
+		const sync = async () => {
+			const revisions = await db
+				.select({ path: mailFolders.path, revision: mailFolders.revision })
+				.from(mailFolders)
+				.where(eq(mailFolders.mailboxId, mailboxId));
+			await reconcileConversations(
+				db,
+				{ organizationId, mailboxId },
+				"team@example.test",
+				revisions,
+			);
+		};
+		await sync();
+
 		const session = await createSession(db, userId);
 		await page.context().addCookies(
 			[
@@ -145,45 +193,105 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 		);
 
 		await page.setViewportSize({ width: 280, height: 820 });
-		let relatedRequests = 0;
-		page.on("request", (request) => {
-			if (
-				request.url().endsWith("/api/inbox") &&
-				request.postDataJSON()?.kind === "related"
-			)
-				relatedRequests++;
-		});
 		await page.goto("/inbox");
-		const related = page.locator(".mail-related");
+		const timeline = page.locator(".conversation-timeline");
 		const root = () =>
 			page
 				.getByRole("button", { name: /Weekend plans and your reservation/ })
 				.first();
-		await root().click();
-		expect(relatedRequests).toBe(0);
-		const expandedAt = performance.now();
 		const firstResponse = page.waitForResponse(
-			(response) => response.request().postDataJSON()?.kind === "related",
+			(response) => response.request().postDataJSON()?.kind === "conversation",
 		);
-		await related.locator("summary").click();
-		await expect(related.locator("summary")).toHaveText("Related messages (3)");
-		const expandMs = performance.now() - expandedAt;
-		const responseBytes = (await (await firstResponse).body()).length;
+		const openedAt = performance.now();
+		await root().click();
 		await expect(
-			related.getByRole("button", { name: /A quick question/ }),
-		).toContainText("Sent");
-		await related.getByRole("button", { name: /A quick question/ }).click();
+			timeline.getByRole("heading", { name: "Conversation (3)", exact: true }),
+		).toBeVisible();
+		const openMs = performance.now() - openedAt;
+		const responseBytes = (await (await firstResponse).body()).length;
+		expect(responseBytes).toBeLessThan(30000);
+		await expect(timeline.locator(".conversation-current")).toContainText(
+			"2 folder copies",
+		);
+		const sent = timeline
+			.locator(".conversation-message")
+			.filter({ hasText: "A quick question about the event" });
+		await sent.locator("summary").first().click();
+		await expect(sent.locator(".mail-message-body")).toContainText(
+			"Wide HTML stays inert",
+		);
+		await expect(sent.locator("table")).toHaveCount(0);
+		for (const name of ["Reply", "Reply all", "Forward", "Mark read"]) {
+			await expect(
+				page.getByRole("button", { name, exact: true }),
+			).toBeDisabled();
+		}
+		const selectedActions = page.getByRole("group", {
+			name: "Selected message actions",
+		});
+		await expect(selectedActions).toHaveAttribute("disabled", "");
+		for (const control of await selectedActions
+			.locator("button, input, select, textarea")
+			.all()) {
+			await expect(control).toBeDisabled();
+		}
+		await sent.getByText("Message recipients", { exact: true }).click();
+		await expect(sent).toContainText("peer@example.test");
+		const downloading = page.waitForEvent("download");
+		await sent
+			.getByRole("button", { name: /Event-photos-with-a-long/ })
+			.click();
+		const downloaded = await downloading;
+		expect(await readFile((await downloaded.path()) as string, "utf8")).toBe(
+			"world",
+		);
+		await sent
+			.getByRole("button", {
+				name: "Select message for reply and other actions",
+			})
+			.click();
 		await expect(
 			page.getByRole("heading", {
 				name: "A quick question about the event",
 				exact: true,
 			}),
 		).toBeVisible();
-		await expect(related.locator('button[aria-current="true"]')).toContainText(
+		await expect(timeline.locator(".conversation-current")).toContainText(
 			"A quick question",
 		);
+		await expect(
+			page.getByRole("button", { name: "Reply", exact: true }),
+		).toBeEnabled();
+		await page.getByRole("button", { name: "Reply", exact: true }).click();
+		await expect(page.getByLabel("To", { exact: true })).toHaveValue(
+			"sent-reply@example.test",
+		);
+		await expect(page.getByLabel("Message", { exact: true })).toContainText(
+			"Message 2 evidence.",
+		);
+		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(
+			page.getByRole("button", { name: "Close composer" }),
+		).toHaveCount(0);
+		await page.getByLabel("Include attachments when forwarding").check();
+		const forwarded = page.waitForResponse(
+			(response) =>
+				response.request().postDataJSON()?.kind === "reply_seed" &&
+				response.request().postDataJSON()?.mode === "forward",
+		);
+		await page.getByRole("button", { name: "Forward", exact: true }).click();
+		const forwardSeed = await (await forwarded).json();
+		expect(forwardSeed.content.attachments[0].data).toBe("d29ybGQ=");
+		await expect(page.getByLabel("Message", { exact: true })).toContainText(
+			"Message 2 evidence.",
+		);
+		await page.getByRole("button", { name: "Close composer" }).click();
+		await expect(
+			page.getByRole("button", { name: "Close composer" }),
+		).toHaveCount(0);
+		const newId = randomUUID();
 		await db.insert(mailMessages).values({
-			id: randomUUID(),
+			id: newId,
 			organizationId,
 			mailboxId,
 			path: "Sent",
@@ -191,8 +299,11 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 			uid: 99,
 			size: 100,
 			flags: [],
+			contentHash: createHash("sha256")
+				.update("new external reply")
+				.digest("hex"),
 			importReason: "new_arrival",
-			subject: "Newest related response",
+			subject: "Newest external response",
 			sender: "team@example.test",
 			receivedAt: new Date(),
 			body: "External reply fixture",
@@ -200,38 +311,86 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 			attachmentCount: 0,
 			attachments: [],
 			replyHeaders: {
+				addressesComplete: true,
 				messageId: "New@Example.test",
 				replyTo: [],
 				to: [],
 				cc: [],
 				references: ["Case2@Example.test"],
+				threadEvidence: {
+					source: "mime",
+					complete: true,
+					invalid: false,
+					truncated: false,
+					messageId: "New@Example.test",
+					inReplyTo: "Case2@Example.test",
+					references: ["Case2@Example.test"],
+				},
 			},
 		});
+		await db
+			.update(mailFolders)
+			.set({ revision: sql`${mailFolders.revision}+1` })
+			.where(eq(mailFolders.mailboxId, mailboxId));
+		await sync();
 		const refreshedAt = performance.now();
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-		await expect(related.locator("summary")).toHaveText("Related messages (4)");
-		const refreshMs = performance.now() - refreshedAt;
 		await expect(
-			related.getByRole("button", { name: /Newest related response/ }),
+			timeline.getByRole("heading", { name: "Conversation (4)", exact: true }),
 		).toBeVisible();
-		for (const width of [280, 320, 390]) {
-			await page.setViewportSize({ width, height: 820 });
-			expect(
-				await page.evaluate(
-					() => document.documentElement.scrollWidth <= innerWidth,
-				),
-			).toBe(true);
+		const refreshMs = performance.now() - refreshedAt;
+		const newest = timeline
+			.locator(".conversation-message")
+			.filter({ hasText: "Newest external response" });
+		await expect(
+			newest.getByText("Unread copy", { exact: true }),
+		).toBeVisible();
+		await db
+			.insert(readMarks)
+			.values({ userId, messageId: newId, unread: false });
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.click();
+		await expect(newest.getByText("Unread copy", { exact: true })).toHaveCount(
+			0,
+		);
+		const older = timeline
+			.locator(".conversation-message")
+			.filter({ hasText: "Weekend plans and your reservation" });
+		await older.locator("summary").first().click();
+		await expect(older.locator(".mail-message-body")).toBeVisible();
+		for (const colorScheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme });
+			for (const width of [
+				280, 320, 360, 375, 390, 414, 430, 768, 1024, 1440,
+			]) {
+				await page.setViewportSize({ width, height: 820 });
+				await expect
+					.poll(() =>
+						page.evaluate(
+							() =>
+								document.documentElement.scrollWidth <= innerWidth &&
+								[
+									...document.querySelectorAll<HTMLElement>(
+										".conversation-timeline,.mail-thread-scroll",
+									),
+								].every(
+									(element) => element.scrollWidth <= element.clientWidth + 1,
+								),
+						),
+					)
+					.toBe(true);
+			}
 		}
-		const evidence = resolve("../../docs/evidence/W16-related");
+		const evidence = resolve("../../docs/evidence/W16-conversation-reader");
 		await mkdir(evidence, { recursive: true });
 		await writeFile(
 			resolve(evidence, "performance.json"),
 			`${JSON.stringify(
 				{
 					fixture:
-						"synthetic, three linked messages then one external reply; local dev server",
-					collapsedRequests: 0,
-					expandMs: Math.round(expandMs),
+						"Synthetic local development server; first thread open and one external reply refresh; single observations",
+					openMs: Math.round(openMs),
 					refreshMs: Math.round(refreshMs),
 					responseBytes,
 				},
@@ -239,17 +398,68 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 				2,
 			)}\n`,
 		);
-		await page.setViewportSize({ width: 320, height: 820 });
-		await page.screenshot({ path: resolve(evidence, "related-320.png") });
-		await page.emulateMedia({ colorScheme: "dark" });
-		await page.screenshot({ path: resolve(evidence, "related-320-dark.png") });
-		expect(
-			(
-				await new AxeBuilder({ page })
-					.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-					.analyze()
-			).violations,
-		).toEqual([]);
+		for (const colorScheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme });
+			await page.setViewportSize({ width: 320, height: 820 });
+			await timeline.scrollIntoViewIfNeeded();
+			await expect
+				.poll(() => page.evaluate(() => getComputedStyle(document.body).color))
+				.toBe(
+					colorScheme === "dark" ? "rgb(241, 245, 249)" : "rgb(15, 23, 42)",
+				);
+			await page.screenshot({
+				path: resolve(evidence, `conversation-320-${colorScheme}.png`),
+			});
+			expect(
+				(
+					await new AxeBuilder({ page })
+						.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+						.analyze()
+				).violations,
+			).toEqual([]);
+		}
+		await page.setViewportSize({ width: 320, height: 430 });
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.focus();
+		await expect(
+			timeline.getByRole("button", { name: "Refresh conversation" }),
+		).toBeFocused();
+		const selectOlder = older.getByRole("button", {
+			name: "Select message for reply and other actions",
+		});
+		await selectOlder.scrollIntoViewIfNeeded();
+		await expect(selectOlder).toBeInViewport();
+		const olderAttachment = older.getByRole("button", {
+			name: /Event-photos-with-a-long/,
+		});
+		await olderAttachment.scrollIntoViewIfNeeded();
+		await expect(olderAttachment).toBeInViewport();
+		await older
+			.locator(".mail-message-body")
+			.evaluate((element) => element.scrollIntoView({ block: "start" }));
+		await expect
+			.poll(() =>
+				page
+					.locator(".mail-reader-toolbar")
+					.evaluate((element) => element.getBoundingClientRect().bottom < 0),
+			)
+			.toBe(true);
+		await expect(older.locator(".mail-message-body")).toBeInViewport();
+		await page.screenshot({
+			path: resolve(evidence, "conversation-320-short.png"),
+		});
+		await page.setViewportSize({ width: 844, height: 390 });
+		await expect
+			.poll(() =>
+				page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+			)
+			.toBe(true);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await timeline.scrollIntoViewIfNeeded();
+		await page.screenshot({
+			path: resolve(evidence, "conversation-desktop.png"),
+		});
 		await page.getByRole("button", { name: "Back to inbox" }).click();
 		let release!: () => void, started!: () => void;
 		const held = new Promise<void>((resolve) => {
@@ -258,15 +468,9 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 		const waiting = new Promise<void>((resolve) => {
 			started = resolve;
 		});
-		const [source] = await db
-			.select({ id: mailMessages.id })
-			.from(mailMessages)
-			.where(
-				and(eq(mailMessages.mailboxId, mailboxId), eq(mailMessages.uid, 1)),
-			);
 		await page.route("**/api/inbox", async (route) => {
 			const data = route.request().postDataJSON();
-			if (data?.kind !== "related" || data.id !== source.id)
+			if (data?.kind !== "conversation" || data.id !== source.id)
 				return route.continue();
 			const response = await route.fetch();
 			started();
@@ -276,20 +480,22 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 		await root().click();
 		await waiting;
 		await page.getByRole("button", { name: "Back to inbox" }).click();
-		await page.getByRole("button", { name: /Photos from Saturday/ }).click();
-		await expect(related.locator("summary")).toHaveText("Related messages (1)");
+		await page
+			.getByRole("button", { name: /Photos from Saturday/ })
+			.first()
+			.click();
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (1)", exact: true }),
+		).toBeVisible();
 		release();
 		await page.unroute("**/api/inbox");
-		await expect(related.locator("summary")).toHaveText("Related messages (1)");
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (1)", exact: true }),
+		).toBeVisible();
 		await page.context().setOffline(true);
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 		await expect(
-			page.getByText(
-				"Related messages unavailable. Reconnect or refresh to try again.",
-				{
-					exact: true,
-				},
-			),
+			timeline.getByText(/Conversation could not be refreshed/),
 		).toBeVisible();
 		await page.context().setOffline(false);
 		await db
@@ -299,7 +505,7 @@ test("related messages navigate sent folders, refresh and ignore stale responses
 		await expect(
 			page.getByRole("heading", { name: "Photos from Saturday", exact: true }),
 		).toHaveCount(0);
-		await expect(page.locator(".mail-related")).toHaveCount(0);
+		await expect(timeline).toHaveCount(0);
 	} finally {
 		await db.delete(organizations).where(eq(organizations.id, organizationId));
 		await db.delete(users).where(eq(users.id, userId));

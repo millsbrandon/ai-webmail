@@ -1,5 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	ConversationTimeline,
+	MessageRecipients,
+} from "../../components/conversation-timeline";
 import { AppIcon } from "../../components/icon";
 import { InternalActivity } from "../../components/internal-activity";
 import { LiveComposer } from "../../components/live-composer";
@@ -30,18 +34,17 @@ type Row = {
 };
 type List = { rows: Row[]; counts: { total: number; unread: number } };
 type Detail = Row & {
+	recipients?: {
+		from: string[];
+		to: string[];
+		cc: string[];
+		replyTo: string[];
+		complete: boolean;
+	};
 	path: string;
 	body: string;
 	truncated: boolean;
 	attachments: Array<{ name: string; size: number; type: string }>;
-};
-
-type Related = {
-	rows: Array<
-		Pick<Row, "id" | "sender" | "subject" | "receivedAt"> & { path: string }
-	>;
-	limited: boolean;
-	headersPending: boolean;
 };
 
 class InboxRequestError extends Error {
@@ -277,10 +280,10 @@ function Mailbox({
 	const tooManyTerms = query.trim().split(/\s+/).length > 20;
 	const [list, setList] = useState<List>();
 	const [id, setId] = useState("");
+	const [preview, setPreview] = useState({ sourceId: "", logicalId: "" });
+	const previewId = preview.sourceId === id ? preview.logicalId : "";
 	const [detail, setDetail] = useState<Detail>();
-	const [related, setRelated] = useState<{ sourceId: string; data: Related }>();
-	const [relatedNotice, setRelatedNotice] = useState("");
-	const [relatedOpen, setRelatedOpen] = useState(false);
+
 	// This cache belongs only to this mounted, authorized mailbox/session view.
 	// Never persist private mail or share it between requests or users.
 	const detailCache = useRef(new Map<string, Detail>());
@@ -505,48 +508,9 @@ function Mailbox({
 		setPreparing(false);
 		setReplyNotice("");
 	}
-	useEffect(() => {
-		if (!id || compose || !relatedOpen) return;
-		const task = new AbortController();
-		setRelatedNotice("Checking related messages…");
-		api<Related>(task.signal, {
-			organizationId,
-			mailboxId,
-			id,
-			kind: "related",
-			refresh,
-		})
-			.then((data) => {
-				if (!task.signal.aborted) {
-					setRelated({ sourceId: id, data });
-					setRelatedNotice("");
-				}
-			})
-			.catch((error) => {
-				if (task.signal.aborted) return;
-				setRelated(undefined);
-				setRelatedNotice(
-					"Related messages unavailable. Reconnect or refresh to try again.",
-				);
-				if (
-					error instanceof InboxRequestError &&
-					!error.missingMessage &&
-					[401, 403, 404].includes(error.status)
-				)
-					reportError(error);
-			});
-		return () => task.abort();
-	}, [
-		organizationId,
-		mailboxId,
-		id,
-		compose,
-		relatedOpen,
-		refresh,
-		reportError,
-	]);
+
 	async function prepareReply(mode: "reply" | "reply_all" | "forward") {
-		if (!id || preparing) return;
+		if (!id || preparing || previewId) return;
 		const task = new AbortController();
 		replyAction.current?.abort();
 		replyAction.current = task;
@@ -597,7 +561,7 @@ function Mailbox({
 		setId("");
 		setDetail(undefined);
 	}
-	async function download(index: number, name: string) {
+	async function download(index: number, name: string, messageId = id) {
 		const task = new AbortController();
 		downloads.current.add(task);
 		try {
@@ -611,7 +575,7 @@ function Mailbox({
 				body: JSON.stringify({
 					organizationId,
 					mailboxId,
-					id,
+					id: messageId,
 					kind: "attachment",
 					index,
 				}),
@@ -643,6 +607,7 @@ function Mailbox({
 		}
 	}
 	async function mark(message: Detail) {
+		if (previewId) return;
 		const task = new AbortController();
 		actions.current = task;
 		setBusy(true);
@@ -1086,7 +1051,7 @@ function Mailbox({
 							<button
 								type="button"
 								className="button button-secondary"
-								disabled={busy}
+								disabled={busy || !!previewId}
 								onClick={() => void mark(detail)}
 							>
 								Mark {detail.unread ? "read" : "unread"}
@@ -1096,21 +1061,21 @@ function Mailbox({
 							<>
 								<button
 									type="button"
-									disabled={preparing || internalEditing}
+									disabled={preparing || internalEditing || !!previewId}
 									onClick={() => void prepareReply("reply")}
 								>
 									Reply
 								</button>
 								<button
 									type="button"
-									disabled={preparing || internalEditing}
+									disabled={preparing || internalEditing || !!previewId}
 									onClick={() => void prepareReply("reply_all")}
 								>
 									Reply all
 								</button>
 								<button
 									type="button"
-									disabled={preparing || internalEditing}
+									disabled={preparing || internalEditing || !!previewId}
 									onClick={() => void prepareReply("forward")}
 								>
 									Forward
@@ -1120,7 +1085,7 @@ function Mailbox({
 										<input
 											type="checkbox"
 											checked={forwardAttachments}
-											disabled={preparing || internalEditing}
+											disabled={preparing || internalEditing || !!previewId}
 											onChange={(event) =>
 												setForwardAttachments(event.target.checked)
 											}
@@ -1130,67 +1095,24 @@ function Mailbox({
 								)}
 							</>
 						)}
+						{previewId && (
+							<div className="conversation-preview-notice" role="status">
+								<p>Previewing another message. Select it to use actions.</p>
+								<button
+									type="button"
+									onClick={() => setPreview({ sourceId: id, logicalId: "" })}
+								>
+									Return to selected message
+								</button>
+							</div>
+						)}
 					</header>
 					<div className="mail-thread-scroll">
 						<p role="status">
 							{detailStatus || (preparing ? "Preparing draft…" : "")}
 						</p>
 						{replyNotice && <p role="status">{replyNotice}</p>}
-						<details
-							className="mail-related"
-							open={relatedOpen}
-							onToggle={(event) => setRelatedOpen(event.currentTarget.open)}
-						>
-							<summary>
-								Related messages
-								{related?.sourceId === id
-									? ` (${related.data.rows.length})`
-									: ""}
-							</summary>
-							<p>
-								Linked by reply headers in this mailbox. Folder copies remain
-								separate.
-							</p>
-							{relatedNotice && <p role="status">{relatedNotice}</p>}
-							{related?.sourceId === id && (
-								<>
-									{related.data.headersPending && (
-										<p>Reply details are still syncing.</p>
-									)}
-									{related.data.limited && (
-										<p>
-											Showing a bounded selection. More related messages may be
-											available in other folders or search.
-										</p>
-									)}
-									<ul>
-										{related.data.rows.map((row) => (
-											<li key={row.id}>
-												<button
-													type="button"
-													disabled={preparing || internalEditing}
-													aria-current={row.id === id ? "true" : undefined}
-													onClick={() => {
-														cancelPreparation();
-														setId(row.id);
-														setDetail(detailCache.current.get(row.id));
-													}}
-												>
-													<strong>{row.subject || "(No subject)"}</strong>
-													{row.id === id && <span>Current message</span>}
-													<span>
-														{row.sender} · {row.path}
-													</span>
-													<time dateTime={row.receivedAt}>
-														{new Date(row.receivedAt).toLocaleString()}
-													</time>
-												</button>
-											</li>
-										))}
-									</ul>
-								</>
-							)}
-						</details>
+
 						{detail?.moveState && (
 							<p className="mail-move-notice" role="status">
 								{moveStatus(detail.moveState)}
@@ -1198,38 +1120,47 @@ function Mailbox({
 									" This cached copy is retained while its folder location is resolved. Do not repeat the move."}
 							</p>
 						)}
-						<MessageMoves
-							key={`moves:${id}`}
-							organizationId={organizationId}
-							mailboxId={mailboxId}
-							messageId={id}
-							path={detail?.path}
-							folders={folders}
-							refresh={refresh}
-							onEditing={setMoveEditing}
-							onDenied={unavailable}
-							onChanged={() => setRefresh((r) => r + 1)}
-						/>
-						<MessageLabels
-							key={`labels:${id}`}
-							organizationId={organizationId}
-							mailboxId={mailboxId}
-							messageId={id}
-							refresh={refresh}
-							onEditing={setLabelEditing}
-							onDenied={unavailable}
-							onChanged={() => setRefresh((r) => r + 1)}
-						/>
-						<InternalActivity
-							key={id}
-							organizationId={organizationId}
-							mailboxId={mailboxId}
-							messageId={id}
-							refresh={refresh}
-							onEditing={setInternalEditing}
-							onChanged={() => setRefresh((r) => r + 1)}
-							onDenied={unavailable}
-						/>
+
+						<fieldset
+							className="selected-message-actions"
+							disabled={!!previewId}
+						>
+							<legend className="visually-hidden">
+								Selected message actions
+							</legend>
+							<MessageMoves
+								key={`moves:${id}`}
+								organizationId={organizationId}
+								mailboxId={mailboxId}
+								messageId={id}
+								path={detail?.path}
+								folders={folders}
+								refresh={refresh}
+								onEditing={setMoveEditing}
+								onDenied={unavailable}
+								onChanged={() => setRefresh((r) => r + 1)}
+							/>
+							<MessageLabels
+								key={`labels:${id}`}
+								organizationId={organizationId}
+								mailboxId={mailboxId}
+								messageId={id}
+								refresh={refresh}
+								onEditing={setLabelEditing}
+								onDenied={unavailable}
+								onChanged={() => setRefresh((r) => r + 1)}
+							/>
+							<InternalActivity
+								key={id}
+								organizationId={organizationId}
+								mailboxId={mailboxId}
+								messageId={id}
+								refresh={refresh}
+								onEditing={setInternalEditing}
+								onChanged={() => setRefresh((r) => r + 1)}
+								onDenied={unavailable}
+							/>
+						</fieldset>
 						{detail ? (
 							<article className="mail-thread-heading">
 								<h2>{detail.subject || "(No subject)"}</h2>
@@ -1243,6 +1174,7 @@ function Mailbox({
 									{detail.sender} ·{" "}
 									{new Date(detail.receivedAt).toLocaleString()}
 								</p>
+								<MessageRecipients recipients={detail.recipients} />
 								<div className="mail-message-body">
 									{detail.body || "No plain-text content available."}
 								</div>
@@ -1265,6 +1197,31 @@ function Mailbox({
 						) : (
 							<p role="status">Opening message…</p>
 						)}
+						<ConversationTimeline
+							key={`conversation:${id}`}
+							organizationId={organizationId}
+							mailboxId={mailboxId}
+							sourceId={id}
+							previewId={previewId}
+							onPreviewChange={(logicalId) =>
+								setPreview({ sourceId: id, logicalId })
+							}
+							refresh={refresh}
+							request={api}
+							disabled={
+								preparing || internalEditing || labelEditing || moveEditing
+							}
+							onDenied={unavailable}
+							onSelect={(messageId) => {
+								setPreview({ sourceId: "", logicalId: "" });
+								cancelPreparation();
+								setId(messageId);
+								setDetail(detailCache.current.get(messageId));
+							}}
+							onDownload={(index, name, messageId) =>
+								void download(index, name, messageId)
+							}
+						/>
 					</div>
 				</section>
 			) : (

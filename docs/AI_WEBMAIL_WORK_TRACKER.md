@@ -2306,3 +2306,40 @@ loader uses final closure, not seed rows, for membership planning; regression
 coverage caught and corrected that intermediate implementation error. No worker or
 UI wiring/deployment yet. Next: scoped thread reader and revision-fenced manual
 corrections; W16 remains active, 11/40 complete.
+
+### W16 — Scoped conversation reader checkpoint
+
+Continue `feat/W16-conversation-reader` from PR72, whose exact push CI passed.
+Added a granted-mailbox reader with 50-message pages, bounded copy metadata,
+on-demand bodies, recipient disclosures and per-copy attachments. Detail queries
+exclude attachment bytes. Grouping/folder revision tokens fence pagination;
+stale sync epochs show pending readiness. Refresh reconciles personal read state
+without relying on a grouping-token change. Worker integration is off by default
+under `MAIL_CONVERSATIONS_ENABLED`; manual split/merge remains required before
+production activation. W16 is still the sole active task, 11/40 complete.
+
+Independent source review found a preview/action-target ambiguity. Fixed by
+synchronously controlling preview in the parent, disabling selected-message
+actions while another message is expanded, and requiring explicit selection.
+Visual review then found disabled reply controls looked active with the warning
+scrolled away; controls now have consistent disabled styling and the preview
+notice remains with the toolbar. Regression verifies the selected reply address,
+quoted message marker and distinct forwarded attachment bytes, without sending.
+
+Validation: 101 unit and 78 integration tests passed; full Chromium suite 32 passed,
+one existing opt-in test skipped. After the visual fix, the focused reader test
+passed again across 280, 320, 360, 375, 390, 414, 430, 768, 1024 and 1440px in both
+themes, short viewport/landscape, axe, external-reply refresh, unchanged-token
+personal-read refresh, stale response, offline and revocation checks. Typecheck,
+lint, web/worker builds passed; clean scratch database applied 41 migrations and
+schema generation reports no drift. Next production build also typechecks browser
+fixtures; an inferred literal type in the fixture was corrected before its pass.
+Screenshots and single-observation local timing evidence are in
+`docs/evidence/W16-conversation-reader/`; these are not field performance claims.
+No external SMTP, customer-mail access, paid AI, SMS or WhatsApp activation.
+
+A further independent screenshot review caught a short-height usability issue:
+the fixed toolbar consumed most of a 320×430 viewport. At heights up to 540px the
+reader now scrolls its toolbar with the content. The browser regression explicitly
+scrolls to an expanded message, its select control and attachment, and verifies
+the toolbar no longer consumes the reading viewport.
