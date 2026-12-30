@@ -421,6 +421,13 @@
 			"when": 1798637621285,
 			"tag": "0059_bouncy_wendell_vaughn",
 			"breakpoints": true
+		},
+		{
+			"idx": 60,
+			"version": "7",
+			"when": 1798638259518,
+			"tag": "0060_young_human_torch",
+			"breakpoints": true
 		}
 	]
 }

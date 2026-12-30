@@ -14,6 +14,9 @@ const scope = {
 	subject: "synthetic_locker",
 	unit: "locker",
 	currency: "USD",
+	currencyMinorDigits: 2,
+	tax: "included" as const,
+	minimumQuantity: 1,
 };
 const fact = (
 	id: string,
@@ -357,4 +360,22 @@ test("policy scope includes audience and never crosses public and restricted pri
 		fact("staff-only", 500, { audience: "staff" }),
 	];
 	assert.equal(selectPolicy(input).status, "review"); // Repository must supply the exact scoped set, not silently mix audiences.
+});
+
+test("price selection does not mix tax, quantity or currency minor-unit conventions", () => {
+	for (const patch of [
+		{ tax: "excluded" as const },
+		{ minimumQuantity: 2 },
+		{ currencyMinorDigits: 0 },
+	]) {
+		const input = fixture();
+		input.facts = [fact("different-basis", 1500, patch)];
+		assert.equal(selectPolicy(input).status, "review");
+	}
+	const unsupported = fixture();
+	unsupported.scope = { ...unsupported.scope, currency: "ZZZ" };
+	assert.equal(selectPolicy(unsupported).status, "review");
+	const wrongDigits = fixture();
+	wrongDigits.scope = { ...wrongDigits.scope, currencyMinorDigits: 0 };
+	assert.equal(selectPolicy(wrongDigits).status, "review");
 });

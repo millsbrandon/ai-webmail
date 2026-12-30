@@ -1,7 +1,8 @@
+import { type PriceQualifiers, validPriceQualifiers } from "./price-qualifiers";
 import { parseSendSchedule } from "./send-schedule";
 
 // Pure policy evaluation over trusted, authorized repository records; not an auth boundary.
-export type PolicyScope = {
+export type PolicyScope = PriceQualifiers & {
 	organizationId: string;
 	mailboxId: string;
 	venueId: string;
@@ -76,6 +77,9 @@ export type PolicyResult =
 	| {
 			status: "selected";
 			valueMinor: number;
+			currencyMinorDigits: number;
+			tax: PriceQualifiers["tax"];
+			minimumQuantity: number;
 			currency: string;
 			unit: string;
 			tradingDate: string;
@@ -201,7 +205,7 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 	if (
 		!Number.isFinite(at) ||
 		!keys.every((k) => id(input.scope[k])) ||
-		!/^[A-Z]{3}$/.test(input.scope.currency) ||
+		!validPriceQualifiers(input.scope) ||
 		!/^[a-z][a-z0-9_-]{0,31}$/.test(input.scope.unit) ||
 		!id(input.timezone) ||
 		!Number.isInteger(input.cutoffMinute) ||
@@ -289,7 +293,12 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 			(f.supersedes !== null && !id(f.supersedes))
 		)
 			return review("invalid_input");
-		if (!keys.every((k) => f[k] === input.scope[k]))
+		if (
+			!keys.every((k) => f[k] === input.scope[k]) ||
+			f.tax !== input.scope.tax ||
+			f.minimumQuantity !== input.scope.minimumQuantity ||
+			f.currencyMinorDigits !== input.scope.currencyMinorDigits
+		)
 			return review("scope_mismatch");
 		if (
 			!input.authorities.includes(f.authorityId) ||
@@ -388,6 +397,9 @@ export function selectPolicy(input: PolicyInput): PolicyResult {
 	return {
 		status: "selected",
 		valueMinor: first.valueMinor,
+		currencyMinorDigits: input.scope.currencyMinorDigits,
+		tax: input.scope.tax,
+		minimumQuantity: input.scope.minimumQuantity,
 		currency: input.scope.currency,
 		unit: input.scope.unit,
 		tradingDate,

@@ -2246,3 +2246,47 @@ export const factProposalRevisions = app.table(
 		),
 	],
 );
+
+export const decisionAuthorityRevisions = app.table(
+	"decision_authority_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		scopeDigest: text("scope_digest").notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		enabled: boolean("enabled").notNull(),
+		terminal: boolean("terminal").notNull().default(false),
+		configuration: jsonb("configuration").$type<unknown>().notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("decision_authority_scope_id").on(
+			t.organizationId,
+			t.mailboxId,
+			t.id,
+		),
+		unique("decision_authority_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.scopeDigest,
+			t.version,
+		),
+		foreignKey({
+			name: "decision_authority_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"decision_authority_identity",
+			sql`${t.version}>0 and ${t.scopeDigest} ~ '^[a-f0-9]{64}$' and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and (not ${t.terminal} or not ${t.enabled}) and jsonb_typeof(${t.configuration})='object' and octet_length(${t.configuration}::text)<=16384`,
+		),
+	],
+);
