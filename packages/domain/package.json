@@ -41,7 +41,8 @@
 		"./conditional-policy": "./src/conditional-policy.ts",
 		"./extraction-preview": "./src/extraction-preview.ts",
 		"./extraction-records": "./src/extraction-records.ts",
-		"./source-retention": "./src/source-retention.ts"
+		"./source-retention": "./src/source-retention.ts",
+		"./source-retention-inventory": "./src/source-retention-inventory.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",

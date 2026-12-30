@@ -22,6 +22,7 @@ import {
 } from "@ai-webmail/domain/no-event-selection";
 import type { PolicyCondition } from "@ai-webmail/domain/policy-selection";
 import { blockSourceLearning } from "@ai-webmail/domain/source-retention";
+import { readSourceRetentionInventory } from "@ai-webmail/domain/source-retention-inventory";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
@@ -265,6 +266,28 @@ export async function exerciseConditionalSelection(
 			confirmPermanentBlock: true,
 		});
 		assert.equal(block.status, 200);
+		logged.queries.length = 0;
+		const inventory = await readSourceRetentionInventory(
+			tx,
+			sender,
+			box,
+			proposal.intentId,
+		);
+		assert(inventory.status === 200);
+		assert(inventory.counts.approvalValues >= 2);
+		assert(inventory.counts.approvalDecisions >= 2);
+		assert.equal(inventory.counts.origins, 1);
+		assert.equal(inventory.counts.runs, 1);
+		assert.equal(inventory.counts.hints, 1);
+		assert(
+			!logged.queries.some(
+				(q) =>
+					q.includes('"value_minor"') ||
+					q.includes('"quote_text"') ||
+					q.includes('"selected_text"'),
+			),
+		);
+		assert(!JSON.stringify(inventory).includes("Fictional"));
 		logged.queries.length = 0;
 		assert.equal(
 			(await readConditionalApproval(tx, owner, box, event.operationId)).status,
