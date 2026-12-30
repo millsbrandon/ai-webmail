@@ -2290,3 +2290,75 @@ export const decisionAuthorityRevisions = app.table(
 		),
 	],
 );
+
+// Stable heads prevent partial retention of revisions from resurrecting old consent.
+export const sourceConsentHeads = app.table(
+	"source_consent_heads",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		senderId: uuid("sender_id")
+			.notNull()
+			.references(() => users.id),
+		scopeDigest: text("scope_digest").notNull(),
+		version: integer("version").notNull(),
+		terminal: boolean("terminal").notNull().default(false),
+	},
+	(t) => [
+		unique("source_consent_head_scope").on(t.organizationId, t.mailboxId, t.id),
+		unique("source_consent_head_identity").on(
+			t.organizationId,
+			t.mailboxId,
+			t.intentId,
+			t.scopeDigest,
+		),
+		foreignKey({
+			name: "source_consent_head_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"source_consent_head_valid",
+			sql`${t.version}>0 and ${t.scopeDigest} ~ '^[a-f0-9]{64}$'`,
+		),
+	],
+);
+export const sourceConsentRevisions = app.table(
+	"source_consent_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		headId: uuid("head_id").notNull(),
+		version: integer("version").notNull(),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		granted: boolean("granted").notNull().default(false),
+		assessmentId: uuid("assessment_id"),
+		assessmentVersion: integer("assessment_version"),
+		fragmentDigest: text("fragment_digest"),
+		scope: jsonb("scope").$type<unknown>(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("source_consent_revision_version").on(t.headId, t.version),
+		foreignKey({
+			name: "source_consent_revision_head",
+			columns: [t.organizationId, t.mailboxId, t.headId],
+			foreignColumns: [
+				sourceConsentHeads.organizationId,
+				sourceConsentHeads.mailboxId,
+				sourceConsentHeads.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"source_consent_revision_valid",
+			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and ((not ${t.granted} and ${t.assessmentId} is null and ${t.assessmentVersion} is null and ${t.fragmentDigest} is null and ${t.scope} is null and ${t.expiresAt} is null) or (${t.granted} and ${t.assessmentId} is not null and ${t.assessmentVersion} is not null and ${t.assessmentVersion}>0 and ${t.fragmentDigest} is not null and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.scope} is not null and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096 and ${t.expiresAt} is not null and ${t.expiresAt}>${t.createdAt}))`,
+		),
+	],
+);

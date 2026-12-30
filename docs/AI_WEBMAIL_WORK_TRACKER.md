@@ -3448,3 +3448,36 @@ Chromium suite passed 39 tests with one existing skip. Generated historical
 screenshots were restored because this increment changes no UI. No migration
 was added or fresh-migration check rerun. History secret scan (127 commits) and staged secret scan found no leaks.
 Publication is the next checkpoint; this increment remains disconnected.
+
+
+### W25 scoped source consent — in progress
+
+Policy-history checkpoint PR101 is published as
+`167b2b4319ea859aa70fa17005a08a734a8c280d`; exact push [CI 52766104565](https://github.com/millsbrandon/ai-webmail/actions/runs/52766104565) passed.
+Continue W25 with separate original-sender consent for derived structured policy
+use. Default absence denies use. Exact assessment, fragment and decision scope
+bindings do not grant factual authority, model processing, quotes to staff or
+automatic sending. Stable consent heads prevent partial revision retention from
+reviving a historical grant. Independent design review requires current source
+proof, withdrawal after evidence loss, final expiry checks and concurrent
+revocation/retention tests. No runtime or production activation.
+
+Implemented [scoped source consent](SOURCE_CONSENT.md), stable heads and immutable
+revisions in migration 0061 (local 62 migrations; production remains 48). Grant
+verification includes current sender permissions, recipient rules and complete
+unchanged submission evidence. Owner reads expose metadata only; changed source
+assessment, expiry, missing revision and withdrawn permission fail closed.
+Withdrawal survives source/proof retention with current sender read access.
+Concurrent expected-version fencing, capacity terminal withdrawal and real
+storage-wait expiry rollback are regression-tested. Independent final review
+found no remaining blocker. Full regression checks are running; no activation.
+
+Validation: 149 unit and 96 integration tests passed; 39 Chromium tests passed
+with one existing skip. Lint, full typecheck, web/worker builds and fresh isolated
+62-migration restore passed. Strict read-scope parsing was added afterward and
+the focused source integration, domain typecheck and lint passed again. No UI
+change is claimed; generated historical screenshots were restored. Independent
+review is clear. Next is default-only explicit fact approval, followed by scoped
+authoritative calendar evidence and a transactional selection adapter. Missing
+calendar evidence will never mean “no event.” W25 remains sole active task;
+15/40 complete. Production remains W23/48; no sends or model calls occurred.

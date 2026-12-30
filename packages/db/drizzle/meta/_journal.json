@@ -428,6 +428,13 @@
 			"when": 1798638259518,
 			"tag": "0060_young_human_torch",
 			"breakpoints": true
+		},
+		{
+			"idx": 61,
+			"version": "7",
+			"when": 1798639704243,
+			"tag": "0061_skinny_shen",
+			"breakpoints": true
 		}
 	]
 }
