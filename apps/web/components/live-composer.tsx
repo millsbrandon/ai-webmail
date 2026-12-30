@@ -19,6 +19,8 @@ class DraftRequestError extends Error {
 const syncLabels: Record<DraftSyncStatus["state"], string> = {
 	paused:
 		"Provider draft syncing is paused. Owner setup is needed to resume it.",
+	detached:
+		"Provider sync was stopped by an owner. Provider copies remain unchanged, including after sending or discarding this app draft.",
 	paused_review:
 		"Provider draft syncing is paused with unfinished work. The owner must resume or review it before sending.",
 	capacity:

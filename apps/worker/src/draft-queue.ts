@@ -4,7 +4,7 @@ import {
 	mailboxConnections,
 } from "@ai-webmail/db/schema";
 import { getAccessibleMailbox } from "@ai-webmail/domain/mailbox-access";
-import { and, eq, inArray, lte, or } from "drizzle-orm";
+import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { appendDraftCopy, type DraftAppendClient } from "./append-draft";
 import {
 	beginDraftAppend,
@@ -49,6 +49,7 @@ export async function draftMirrorNext(
 	const scope = and(
 		eq(attempts.organizationId, account.organizationId),
 		eq(attempts.mailboxId, account.mailboxId),
+		sql`exists(select 1 from app.draft_mirror_heads h where h.organization_id=${attempts.organizationId} and h.mailbox_id=${attempts.mailboxId} and h.draft_id=${attempts.draftId} and h.detached_at is null)`,
 	);
 	try {
 		locked = (

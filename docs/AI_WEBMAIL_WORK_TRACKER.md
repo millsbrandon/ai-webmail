@@ -1866,3 +1866,49 @@ cover 280–1280px containment and axe. Source/staged scans precede publication.
 Production remains PR49 with 26 migrations and provider drafts disabled. W19 is
 still the sole active task: owner conflict recovery and owned-provider acceptance
 remain before activation. This checkpoint does not complete the whole project.
+
+### W19 — Permanent owner recovery without provider mutation
+
+PR59 `d928a4cb6ec9c252995516af92995c494e00e709` passed exact push CI
+`52680073190`. Continue on `feat/W19-draft-recovery`. Recent authenticated owners
+with explicit compose access can permanently stop mirroring one reviewed draft,
+retaining provider copies and immutable uncertainty evidence. The operation uses
+the mailbox lock, exact version and idempotent request/actor binding. It never
+sends or deletes mail. Detached heads are excluded from preparation, provider
+processing and cleanup; late acknowledgements remain recordable without new
+writes. App save/send retain normal authorization, version and outbox guards.
+
+Migrations 0033–0034 add immutable detachment evidence, submission guards and an
+audit action. Both pass locally; all 35 migrations pass in a fresh temporary DB,
+subsequently removed. Schema generation reports no drift. The initial local
+migration command lacked DATABASE_TEST_URL; rerunning with the explicit isolated
+migrator connection succeeded. No production migration occurred.
+
+Independent source and 320px light/dark screenshot review found no blocking
+finding. The real-DB cross-web/worker regression covers unauthorized owners,
+wrong scope, stale versions, busy mailbox lock, exact retry/changed-payload denial,
+audit once, immutable metadata, zero provider calls, late receipt retention,
+no retirement/reclamation of remaining copies, and exactly one reviewed outbox
+intent. Browser tests cover explicit keyboard confirmation, persistent warnings,
+unchanged draft text/provider evidence, axe and 280–1280px containment. Screenshots:
+`docs/evidence/W19-draft-status/recovery-320-{light,dark}.png`.
+
+Full regression exposed an older collaboration fixture racing the collaborator's
+close/save against the stale editor. It now waits for close completion and the
+actual persisted body before asserting a conflict (either proactive version notice
+or save rejection). Three repeated focused runs pass. Final lint/typecheck,
+82 unit, 62 integration, 31 Chromium tests (one opt-in skip) and both builds pass.
+Unrelated regenerated screenshots restored; source/staged scans precede publication.
+
+Live services remain active and health is ok, with 24 GiB available disk. Production
+still runs PR49; provider drafts remain disabled. Keep the compatible web/worker
+and schema after detachment or disable provider drafts on rollback. Unresolved
+copies retain storage and may reach bounded capacity; folder remapping remains
+conservatively frozen. W19 remains active for owned-provider interoperability,
+external-edit handling and release activation. Whole-project acceptance is open.
+
+The initial history scan encountered a space-suffixed duplicate Git reference
+and scanned zero commits; that result was not accepted as validation. Preserved
+the invalid reference in ignored private quarantine, then `git fsck` passed and
+the repeated history scan examined 86 commits with no findings. Staged scan also
+passed. Canonical branch references and history were not rewritten.

@@ -11,6 +11,7 @@ import {
 	outbox,
 	users,
 } from "@ai-webmail/db/schema";
+import { validMailDraft } from "@ai-webmail/domain/mail-draft";
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { csrfCookieName, sessionCookieName } from "../lib/auth/csrf";
@@ -207,8 +208,25 @@ test("owner dashboard, attachment download, compose and undo work on mobile", as
 			.fill("Collaborator version");
 		await expect(collaborator.getByText(/Saved · v/)).toBeVisible();
 		await collaborator.getByRole("button", { name: "Close composer" }).click();
+		// Closing waits for persistence. Do not race this save against the stale editor.
+		await expect(
+			collaborator.getByRole("button", { name: "Saved drafts", exact: true }),
+		).toBeEnabled();
+		await expect
+			.poll(async () => {
+				const [saved] = await db
+					.select()
+					.from(drafts)
+					.where(eq(drafts.mailboxId, mailboxId));
+				return validMailDraft(saved?.content) ? saved.content.body : null;
+			})
+			.toBe("Collaborator version");
 		await page.getByLabel("Message", { exact: true }).fill("Stale local edit");
-		await expect(page.getByText(/Conflict: another editor/)).toBeVisible();
+		await expect(
+			page.getByText(
+				/(?:Conflict: another editor|Another editor) changed this draft/,
+			),
+		).toBeVisible();
 		await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
 			"Stale local edit",
 		);

@@ -232,6 +232,20 @@
 			"when": 1798604428673,
 			"tag": "0032_narrow_elektra",
 			"breakpoints": true
+		},
+		{
+			"idx": 33,
+			"version": "7",
+			"when": 1798605372290,
+			"tag": "0033_clammy_crystal",
+			"breakpoints": true
+		},
+		{
+			"idx": 34,
+			"version": "7",
+			"when": 1798605432307,
+			"tag": "0034_sour_lockjaw",
+			"breakpoints": true
 		}
 	]
 }

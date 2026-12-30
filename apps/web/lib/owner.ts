@@ -4,6 +4,8 @@ import {
 	mailboxMemberships as access,
 	auditEvents,
 	authSessions,
+	draftMirrorHeads,
+	drafts,
 	invitations,
 	mailboxConnections,
 	mailboxes,
@@ -25,6 +27,7 @@ import {
 } from "./auth/session-management";
 import { getActiveSession } from "./auth/sessions";
 import { configureDraftMirror } from "./mailboxes/draft-configuration";
+import { detachDraftMirror } from "./mailboxes/draft-recovery";
 
 export async function ownerCatalog(db: WebmailDatabase, token: string) {
 	const session = await getActiveSession(db, token);
@@ -148,6 +151,39 @@ export async function ownerOperation(
 				)
 				.orderBy(mailFolders.path)
 				.limit(500);
+			const draftRecovery = await tx
+				.select({
+					draftId: draftMirrorHeads.draftId,
+					mailboxId: draftMirrorHeads.mailboxId,
+					version: sql<number>`coalesce(${drafts.version},${draftMirrorHeads.desiredVersion})`,
+					subject: sql<string>`coalesce(${drafts.content}->>'subject','Removed app draft')`,
+					detachedAt: draftMirrorHeads.detachedAt,
+				})
+				.from(draftMirrorHeads)
+				.innerJoin(
+					access,
+					and(eq(access.mailboxId, draftMirrorHeads.mailboxId), composeGrant),
+				)
+				.leftJoin(
+					drafts,
+					and(
+						eq(drafts.id, draftMirrorHeads.draftId),
+						eq(drafts.organizationId, organizationId),
+						eq(drafts.mailboxId, draftMirrorHeads.mailboxId),
+					),
+				)
+				.where(
+					and(
+						eq(draftMirrorHeads.organizationId, organizationId),
+						sql`exists(select 1 from app.mailboxes b where b.organization_id=${organizationId} and b.id=${draftMirrorHeads.mailboxId} and b.status='active')`,
+						sql`(${draftMirrorHeads.detachedAt} is not null OR exists(select 1 from app.draft_mirror_attempts a where a.organization_id=${organizationId} and a.mailbox_id=${draftMirrorHeads.mailboxId} and a.draft_id=${draftMirrorHeads.draftId} and a.state in ('submitting','verification_pending','unknown','conflict')))`,
+					),
+				)
+				.orderBy(
+					sql`${draftMirrorHeads.detachedAt} ASC NULLS FIRST`,
+					desc(draftMirrorHeads.updatedAt),
+				)
+				.limit(50);
 			return {
 				team,
 				boxes,
@@ -156,9 +192,48 @@ export async function ownerOperation(
 				sync,
 				audit,
 				draftMirrors,
+				draftRecovery,
 				draftFolders,
 				draftMirroringAvailable: process.env.MAIL_DRAFTS_ENABLED === "true",
 			};
+		}
+		if (input.kind === "draft_sync_detach") {
+			const uuid =
+				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+			if (
+				typeof input.mailboxId !== "string" ||
+				!uuid.test(input.mailboxId) ||
+				typeof input.draftId !== "string" ||
+				!uuid.test(input.draftId) ||
+				typeof input.requestId !== "string" ||
+				!uuid.test(input.requestId) ||
+				typeof input.version !== "number" ||
+				!Number.isSafeInteger(input.version) ||
+				input.version < 1 ||
+				input.version >= 2147483647 ||
+				input.confirmPreserveCopies !== true
+			)
+				throw new SessionManagementError(
+					409,
+					"Review the draft version and confirm that provider copies will remain.",
+				);
+			const result = await detachDraftMirror(
+				tx,
+				{ organizationId, userId: session.userId },
+				input.mailboxId,
+				input.draftId,
+				input.version,
+				input.requestId,
+			);
+			if (result.changed)
+				await writeAuditEvent(tx, {
+					actorUserId: session.userId,
+					actorSessionId: session.id,
+					organizationId,
+					action: "draft.mirror_detached",
+					targetId: input.draftId,
+				});
+			return { status: result.status };
 		}
 		if (input.kind === "draft_sync_config") {
 			if (
