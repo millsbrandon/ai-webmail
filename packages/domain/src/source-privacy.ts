@@ -12,6 +12,7 @@ import { loadLearningAuthorization } from "./learning-authorization";
 import { learningRecipientRules } from "./learning-evidence";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
 import { loadConfirmedReply } from "./reviewed-source";
+import { sourceLearningBlocked } from "./source-retention";
 import { selectSourceFragment } from "./source-selection";
 
 const uuid = (v: unknown): v is string =>
@@ -194,6 +195,8 @@ export async function changeSourcePrivacy(
 				true,
 			);
 			if (!box) return { status: 404 };
+			if (await sourceLearningBlocked(tx, actor, mailboxId, command.intentId))
+				return { status: 404 };
 			const [review] = await tx
 				.select()
 				.from(manualReviewProofs)
@@ -423,6 +426,8 @@ async function readCurrentFragment(
 			.for("update");
 		const box = await getAccessibleMailbox(tx, actor, mailboxId, "read", true);
 		if (!box) return { status: 404 };
+		if (await sourceLearningBlocked(tx, actor, mailboxId, intentId))
+			return { status: 404 };
 		const [owner] = await tx
 			.select({ id: organizationMemberships.userId })
 			.from(organizationMemberships)

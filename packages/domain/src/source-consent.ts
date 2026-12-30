@@ -13,6 +13,8 @@ import {
 	readSharedSourceFragment,
 } from "./source-privacy";
 
+import { sourceLearningBlocked } from "./source-retention";
+
 const uuid = (v: unknown): v is string =>
 	typeof v === "string" &&
 	/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
@@ -154,6 +156,11 @@ export async function changeSourceConsent(
 		return await db.transaction(async (tx) => {
 			await tx.execute(sql`set local statement_timeout='5s'`);
 			if (!(await lockBox(tx, actor, mailboxId))) return { status: 404 };
+			if (
+				c.action === "grant" &&
+				(await sourceLearningBlocked(tx, actor, mailboxId, c.intentId))
+			)
+				return { status: 404 };
 			const current = await head(
 				tx,
 				actor,
@@ -268,6 +275,8 @@ export async function loadSourceConsent(
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`set local statement_timeout='5s'`);
 		if (!(await lockBox(tx, actor, mailboxId))) return { status: 404 };
+		if (await sourceLearningBlocked(tx, actor, mailboxId, intentId))
+			return { status: 404 };
 		const current = await head(
 			tx,
 			actor,

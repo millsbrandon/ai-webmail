@@ -2746,3 +2746,30 @@ export const extractionProposalOrigins = app.table(
 		),
 	],
 );
+
+/** Permanent sender decision to stop learning from one source intent. No private payload. */
+export const sourceLearningBlocks = app.table(
+	"source_learning_blocks",
+	{
+		operationId: uuid("operation_id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		senderId: uuid("sender_id")
+			.notNull()
+			.references(() => users.id),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+	},
+	(t) => [
+		unique("source_learning_block_identity").on(
+			t.organizationId,
+			t.mailboxId,
+			t.intentId,
+		),
+		foreignKey({
+			name: "source_learning_block_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+	],
+);

@@ -21,6 +21,7 @@ import {
 	selectReviewedPolicy,
 } from "@ai-webmail/domain/no-event-selection";
 import type { PolicyCondition } from "@ai-webmail/domain/policy-selection";
+import { blockSourceLearning } from "@ai-webmail/domain/source-retention";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
@@ -250,6 +251,32 @@ export async function exerciseConditionalSelection(
 		assert.deepEqual(selected.selection.factIds, [event.operationId]);
 	}
 	assert.equal(logged.priceReads(), 2);
+	await isolated(logged.db, async (tx) => {
+		const proposal = await readFactProposal(
+			tx,
+			owner,
+			box,
+			String(event.proposalId),
+		);
+		assert(proposal.status === 200);
+		const block = await blockSourceLearning(tx, sender, box, {
+			intentId: proposal.intentId,
+			operationId: randomUUID(),
+			confirmPermanentBlock: true,
+		});
+		assert.equal(block.status, 200);
+		logged.queries.length = 0;
+		assert.equal(
+			(await readConditionalApproval(tx, owner, box, event.operationId)).status,
+			404,
+		);
+		assert.equal(logged.priceReads(), 0);
+		assert.equal(
+			(await selectReviewedPolicy(tx, owner, box, scope)).selection?.status,
+			"review",
+		);
+	});
+
 	const origin = await readFactProposal(
 		db,
 		owner,

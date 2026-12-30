@@ -20,6 +20,7 @@ import { recordLearningObservation } from "./learning-observations";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
 import { loadConfirmedReply } from "./reviewed-source";
 import { readSharedSourceFragment } from "./source-privacy";
+import { sourceLearningBlocked } from "./source-retention";
 import { selectSourceFragment } from "./source-selection";
 
 const uuid = (v: unknown): v is string =>
@@ -85,6 +86,8 @@ export async function captureReviewedCandidate(
 				true,
 			);
 			if (!box) return { status: 404 };
+			if (await sourceLearningBlocked(tx, actor, mailboxId, command.intentId))
+				return { status: 404 };
 			const [review] = await tx
 				.select()
 				.from(manualReviewProofs)

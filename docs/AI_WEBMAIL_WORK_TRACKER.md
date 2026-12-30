@@ -3823,3 +3823,30 @@ model/provider call or deployment. Next: source-learning retention contract and
 terminal source barrier, followed by bounded transactional derived-payload
 erasure preserving metadata and approval ancestry. Historical backfill and
 approved source ingestion remain tracked; no guessed live retention deadlines.
+
+
+### W25 permanent source-learning block — 2026-12-30
+
+PR113 `dc057d07ea8407c4b8ac4c5547895c5cab95be7e` published after independent
+review and full local validation. Exact push [CI 52797089431](https://github.com/millsbrandon/ai-webmail/actions/runs/52797089431) passed. Added an explicit terminal source-learning
+eligibility decision for a trusted original sender with current mailbox read
+access, including recovery of sender identity from consistent retained consent
+heads after proof loss. The scoped retained decision survives source deletion,
+and exact operation retry returns metadata. Current source reads and capture,
+assessment and consent grants deny before retained content fetch; derived
+approval/selection inherit denial. The block supersedes privacy withdrawal but
+does not erase payloads, and consent/proposal/factual withdrawal remain separate.
+Observation/manual send proof recording remains independent.
+
+Migration 0070 was independently reviewed before application. Local schema 71,
+production remains W23/48. First targeted synthetic source test passed; added
+conflicting sender, actual mailbox permission wait and concurrent capture/block
+regressions. All 184 unit and 97 integration tests passed, alongside lint, full typecheck,
+web and worker builds. Fresh isolated database applied all 71 migrations.
+Sequential Chromium passed 39 with one existing skip; generated historical
+browser artifacts were restored because no UI changed. Independent final
+source/test/documentation review is clear. History secret scan passed across
+140 commits; staged secret scan passed. See the
+[source retention contract](SOURCE_LEARNING_RETENTION.md). W25 remains sole
+in-progress task, 15/40 complete. Next is bounded payload inventory and scoped
+transactional erasure; no automatic deletion or guessed live retention deadline.
