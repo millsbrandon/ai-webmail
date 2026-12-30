@@ -22,6 +22,7 @@ export const mailboxCapabilities = [
 	"delete",
 	"manage_rules",
 	"manage_templates",
+	"manage_conversations",
 ] as const;
 export type MailboxCapability = (typeof mailboxCapabilities)[number];
 export type MailboxPolicy = Pick<
@@ -46,7 +47,7 @@ export function capabilitiesForMembership(
 		"request_ai",
 	);
 	if (policy.role === "manager") {
-		capabilities.push("manage_templates");
+		capabilities.push("manage_templates", "manage_conversations");
 	}
 	if (policy.approveAi ?? policy.role === "manager") {
 		capabilities.push("approve_ai");
@@ -76,6 +77,7 @@ function capabilityCondition(capability: MailboxCapability): SQL {
 				"responder",
 				"manager",
 			]);
+		case "manage_conversations":
 		case "manage_templates":
 			return manager;
 		case "approve_ai":

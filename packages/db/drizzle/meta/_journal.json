@@ -288,6 +288,13 @@
 			"when": 1798616348102,
 			"tag": "0040_colossal_chat",
 			"breakpoints": true
+		},
+		{
+			"idx": 41,
+			"version": "7",
+			"when": 1798618141350,
+			"tag": "0041_mean_triathlon",
+			"breakpoints": true
 		}
 	]
 }

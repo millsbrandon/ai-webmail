@@ -23,6 +23,7 @@ test("conversation reader groups copies, expands bodies, refreshes and remains a
 	page,
 }) => {
 	test.setTimeout(120000);
+	page.setDefaultTimeout(10000);
 	const url = new URL(process.env.DATABASE_URL ?? "");
 	url.pathname = "/webmail_test";
 	const { db, pool } = createDatabase(url.href);
@@ -460,6 +461,161 @@ test("conversation reader groups copies, expands bodies, refreshes and remains a
 		await page.screenshot({
 			path: resolve(evidence, "conversation-desktop.png"),
 		});
+		await db
+			.update(mailboxMemberships)
+			.set({ role: "manager" })
+			.where(
+				and(
+					eq(mailboxMemberships.userId, userId),
+					eq(mailboxMemberships.mailboxId, mailboxId),
+				),
+			);
+		await page.setViewportSize({ width: 320, height: 820 });
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.click();
+		await timeline
+			.getByText("Correct conversation grouping", { exact: true })
+			.click();
+		const corrections = timeline.locator(".conversation-corrections");
+		await corrections
+			.getByLabel("Message to separate", { exact: true })
+			.selectOption({
+				label: "Weekend plans and your reservation · alex@example.test",
+			});
+		await db
+			.update(mailFolders)
+			.set({ revision: sql`${mailFolders.revision}+1` })
+			.where(eq(mailFolders.mailboxId, mailboxId));
+		await sync();
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.click();
+		await expect(
+			corrections.getByLabel("Message to separate", { exact: true }),
+		).toHaveValue("");
+		await expect(
+			corrections.getByRole("button", { name: "Apply split", exact: true }),
+		).toBeDisabled();
+		await corrections
+			.getByLabel("Message to separate", { exact: true })
+			.selectOption({
+				label: "Weekend plans and your reservation · alex@example.test",
+			});
+		let dropCorrection = true;
+		await page.route("**/api/inbox", async (route) => {
+			if (
+				route.request().postDataJSON()?.kind === "correct_conversation" &&
+				dropCorrection
+			) {
+				dropCorrection = false;
+				await route.fetch();
+				await route.abort("failed");
+				return;
+			}
+			await route.continue();
+		});
+		await corrections
+			.getByRole("button", { name: "Apply split", exact: true })
+			.click();
+		await expect(corrections.getByRole("status")).toContainText(
+			"could not be confirmed",
+		);
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.click();
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (3)", exact: true }),
+		).toBeVisible();
+		await corrections
+			.getByRole("button", { name: "Retry grouping correction", exact: true })
+			.click();
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (3)", exact: true }),
+		).toBeVisible();
+		await page.unroute("**/api/inbox");
+		if (
+			!(await corrections.evaluate(
+				(element) => (element as HTMLDetailsElement).open,
+			))
+		)
+			await timeline
+				.getByText("Correct conversation grouping", { exact: true })
+				.click();
+		await corrections
+			.getByLabel("Correction type", { exact: true })
+			.selectOption("merge");
+		await corrections
+			.getByLabel("Find conversation by subject", { exact: true })
+			.fill("Weekend plans");
+		await expect(
+			corrections
+				.getByLabel("Destination conversation", { exact: true })
+				.locator("option"),
+		).toHaveCount(2);
+		await corrections
+			.getByLabel("Destination conversation", { exact: true })
+			.selectOption({ index: 1 });
+		for (const colorScheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme });
+			await corrections.scrollIntoViewIfNeeded();
+			const evidenceCorrections = resolve(
+				"../../docs/evidence/W16-conversation-corrections",
+			);
+			await mkdir(evidenceCorrections, { recursive: true });
+			await page.screenshot({
+				path: resolve(
+					evidenceCorrections,
+					`corrections-320-${colorScheme}.png`,
+				),
+			});
+			expect(
+				(
+					await new AxeBuilder({ page })
+						.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+						.analyze()
+				).violations,
+			).toEqual([]);
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+		}
+		let dropMerge = true;
+		await page.route("**/api/inbox", async (route) => {
+			if (
+				route.request().postDataJSON()?.kind === "correct_conversation" &&
+				dropMerge
+			) {
+				dropMerge = false;
+				await route.fetch();
+				await route.abort("failed");
+				return;
+			}
+			await route.continue();
+		});
+		await corrections
+			.getByRole("button", { name: "Apply merge", exact: true })
+			.click();
+		await expect(corrections.getByRole("status")).toContainText(
+			"could not be confirmed",
+		);
+		await timeline
+			.getByRole("button", { name: "Refresh conversation" })
+			.click();
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (4)", exact: true }),
+		).toBeVisible();
+		await corrections
+			.getByRole("button", { name: "Retry grouping correction", exact: true })
+			.click();
+		await expect(corrections.getByRole("status")).toContainText("saved");
+		await page.unroute("**/api/inbox");
+		await expect(
+			timeline.getByRole("heading", { name: "Conversation (4)", exact: true }),
+		).toBeVisible();
+		await expect(timeline).toContainText("Manually grouped");
 		await page.getByRole("button", { name: "Back to inbox" }).click();
 		let release!: () => void, started!: () => void;
 		const held = new Promise<void>((resolve) => {

@@ -191,6 +191,13 @@ test("internal activity preserves unsaved input, confirms retries and stays sepa
 			),
 		).toBeVisible();
 		await expect(note).toHaveValue(text);
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await expect(
+			page.getByText(
+				"Attachment download unavailable. Your internal changes are preserved.",
+				{ exact: true },
+			),
+		).toBeVisible();
 		await page.unroute("**/api/inbox");
 		let lost = false;
 		await page.route("**/api/inbox", async (route) => {

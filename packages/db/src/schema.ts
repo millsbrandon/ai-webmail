@@ -331,6 +331,7 @@ export const auditEvents = app.table(
 				| "user.password_reset"
 				| "team.invited"
 				| "mailbox.configured"
+				| "conversation.corrected"
 				| "draft.mirror_detached"
 				| "note.created"
 				| "assignment.changed"
@@ -358,7 +359,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved', 'message.move_recovery_requested', 'message.move_recovered', 'draft.mirror_detached')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed', 'message.move_requested', 'message.moved', 'message.move_recovery_requested', 'message.move_recovered', 'draft.mirror_detached', 'conversation.corrected')`,
 		),
 		check(
 			"audit_events_target_bounded",
