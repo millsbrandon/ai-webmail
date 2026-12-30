@@ -55,7 +55,7 @@ The opt-in is off by default and available only on scheduled reply drafts.
 Converting to a new message clears it. Exact retries preserve the original
 schedule and condition revision. Explicit cancellation is idempotent and clears
 waiting explanations. Resubmission always requires a new reviewed intent.
-Cancelled-intent redrafting is implemented in the next local increment; see
+Cancelled-intent redrafting passed CI and owned-mailbox public qualification; see
 `evidence/W23-cancelled-redrafts/README.md`. Waiting/Needs reply lifecycle views
 remain W23 work; this checkpoint does not claim those flows complete.
 
@@ -88,4 +88,9 @@ Bind manual state to durable logical provenance. Resolve aliases and preserve
 state across provider-copy replacement and manual split/merge; conflicting
 merged work states must remain visible for review rather than silently choosing
 one. Tests must compare scoped lists/counts, revocation, simultaneous edits,
-corrections and copy changes. This is a planned W23 increment, not delivered UI.
+corrections and copy changes. This is a planned W23 increment, not delivered UI. Explicit manual state may
+apply to exact stored membership despite incomplete/ambiguous synchronization,
+with a visible warning and affected count. This is an administrative snapshot,
+not verified provider presence or dispatch readiness. New arrivals remain unset;
+truncated membership queries still reject atomically. Only the current actor’s
+armed follow-ups appear in their Waiting list, preserving Outgoing privacy.
