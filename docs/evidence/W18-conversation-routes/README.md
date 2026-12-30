@@ -19,3 +19,7 @@ The stable URL lists currently available logical messages. It deliberately opens
 a chosen provider message in the existing reader instead of treating every copy
 as an automatic reply target. Unified cross-mailbox listing/counts and login
 return navigation remain separate W18 acceptance work.
+
+Final route acceptance expanded width coverage to 280, 320, 360, 375, 390, 414,
+430, 768 and 1440 in both themes. Unified controls additionally passed simulated
+landscape/reduced-height, side-inset and 200% text-size checks; see the tracker.

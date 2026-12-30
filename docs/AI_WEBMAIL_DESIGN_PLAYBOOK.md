@@ -128,6 +128,21 @@ External replies from another mail client are attributed “Sent outside this ap
 
 Main navigation order: Compose; All inboxes; Assigned to me; Needs reply; Waiting; Drafts; mailbox groups (Inbox/Sent/Archive/Junk/Trash expandable); Labels; Tasks; Contacts; Knowledge; Insights. Bottom: sync health, Settings, user avatar. Hide unavailable sections, do not show empty forbidden mailbox placeholders. Counts are scoped. No public share links to customer mail in v1.
 
+### Implemented route mapping and restoration scope
+
+The live application implements the mailbox/view/filter/thread information
+architecture through validated `/inbox?...` URLs. These replace the illustrative
+`/mail/...` and `/search` paths for real mail; synthetic preview routes remain
+separate. “Last-selected view restored” means restoring the explicit bookmarked,
+reloaded, Back/Forward or sign-in-return URL. A fresh bare `/inbox` starts at the
+authorized default mailbox; no cross-session view preference or private search
+history is stored. This is the W18 restoration acceptance boundary, not evidence
+of a persistent preference feature.
+
+Waiting and Needs reply depend on follow-up/lifecycle state and remain W23 work.
+The W18 Assigned to me filter is available in folder and unified conversation
+views; it does not imply that Waiting or the separate tasks workflow is complete.
+
 ## 8. Responsive layout specification
 Use CSS Grid, minmax(0,1fr), min-width:0 on grid children, wrap long words/addresses, and 100dvh with 100vh fallback. Avoid global horizontal scroll. Safe-area padding using env(safe-area-inset-*); sticky controls must remain above virtual keyboard and not obscure focused inputs. Body is not nested inside several scroll containers; each visible mail pane has one scroll region.
 

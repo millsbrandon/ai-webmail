@@ -27,3 +27,7 @@ session/grant-scoped memory remain required; no persistent private-mail cache.
 
 Independent source/screenshot review found no blocker. Screenshots and tests use
 synthetic data only. No customer mailbox or live sending was used.
+
+Final route acceptance expanded width coverage to 280, 320, 360, 375, 390, 414,
+430, 768 and 1440 in both themes. Unified controls additionally passed simulated
+landscape/reduced-height, side-inset and 200% text-size checks; see the tracker.

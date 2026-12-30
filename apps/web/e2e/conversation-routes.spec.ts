@@ -191,7 +191,7 @@ test("stable conversation links follow aliases, survive copy removal and require
 		).toBeDisabled();
 		const evidence = resolve("../../docs/evidence/W18-conversation-routes");
 		await mkdir(evidence, { recursive: true });
-		for (const width of [280, 320, 390, 768, 1440])
+		for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1440])
 			for (const colorScheme of ["light", "dark"] as const) {
 				await page.setViewportSize({ width, height: 820 });
 				await page.emulateMedia({ colorScheme });
