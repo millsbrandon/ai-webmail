@@ -1,7 +1,8 @@
 # Conditional policy interpretation contract
 
-W25 pure, disconnected preparation only. No conditional approval is stored or
-selected by this increment. Default selection remains restricted to explicit
+W25 disconnected interpretation contract. Its companion
+[recorded conditional approval](CONDITIONAL_APPROVAL.md) now stores reviewed
+conditions; event-aware selection remains unfinished. Default selection remains restricted to explicit
 no-event dates. These helpers do not confer source, approval or send permission.
 
 `approvalHistoryDigest` separates delegation scope from exact fact-history scope.
@@ -39,9 +40,9 @@ ended/stale/future/unusable windows and strict condition shapes. The existing
 three default-approval groups pass after extracting shared exact-price validation.
 Independent review found no remaining blocker in this pure contract.
 
-Next: persist exact condition identity and calendar-revision bindings in the
-approval ledger, recheck all current source/consent/authority/calendar proofs and
-expiry after waits, and retain revocation/ancestry barriers. Conditional readers
+The recorded approval implementation persists exact condition identity and
+calendar-revision bindings, rechecks current proofs and expiry after waits, and
+retains revocation/ancestry barriers. Conditional readers
 must validate stored condition/digest consistency; default readers must continue
 to reject conditional heads. No runtime event fallback is enabled meanwhile.
 
@@ -85,6 +86,6 @@ head version or decisions. Pure default interpretation also rejects hidden
 condition qualifiers rather than stripping them. Fixed serialization tests
 preserve the existing approve/revoke receipt input format.
 
-This prerequisite does not add conditional storage. The future dedicated
-condition field and calendar binding must receive equivalent checks in every
-shared path. Persisted conditional approvals remain the next implementation.
+The later recorded-approval implementation adds the dedicated condition field
+and calendar binding, with equivalent checks in the shared paths. Event-aware
+selection remains the next implementation.

@@ -37,7 +37,8 @@
 		"./calendar-store": "./src/calendar-store.ts",
 		"./default-approval": "./src/default-approval.ts",
 		"./source-consent": "./src/source-consent.ts",
-		"./decision-authority": "./src/decision-authority.ts"
+		"./decision-authority": "./src/decision-authority.ts",
+		"./conditional-policy": "./src/conditional-policy.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",

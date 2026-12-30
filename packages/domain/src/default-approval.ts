@@ -9,12 +9,14 @@ import {
 	policyApprovalValues,
 } from "@ai-webmail/db/schema";
 import { and, eq, sql } from "drizzle-orm";
+import { readCalendarEvidence } from "./calendar-store";
 import {
 	approvalHistoryDigest,
+	conditionalApprovalProposal,
 	parseApprovalCondition,
+	prepareConditionalApproval,
 } from "./conditional-policy";
 import {
-	decisionScopeDigest,
 	loadDecisionAuthority,
 	parseDecisionScope,
 } from "./decision-authority";
@@ -100,6 +102,27 @@ export function parseDefaultApprovalCommand(v: unknown) {
 		confirmation: "reviewed_default_policy_v1" as const,
 	};
 }
+/** Conditional decisions bind the explicitly reviewed calendar; revocation needs only retained identity. */
+export function parseConditionalApprovalCommand(input: unknown) {
+	const base = parseDefaultApprovalCommand(input);
+	if (!base || !object(input)) return null;
+	if (base.action === "revoke")
+		return { ...base, mode: "conditional" as const };
+	if (!uuid(input.calendarRevisionId) || input.confirmCalendar !== true)
+		return null;
+	return {
+		...base,
+		confirmation: "reviewed_conditional_policy_v1" as const,
+		calendarRevisionId: input.calendarRevisionId.toLowerCase(),
+		mode: "conditional" as const,
+	};
+}
+type ApprovalMode = "default" | "conditional";
+function approvalProposal(mode: ApprovalMode, input: unknown) {
+	if (mode === "conditional") return conditionalApprovalProposal(input);
+	const fact = defaultApprovalProposal(input);
+	return fact ? { ...fact, condition: { kind: "default" as const } } : null;
+}
 async function clock(db: WebmailDatabase) {
 	const r = await db.execute<{ now: Date }>(sql`select clock_timestamp() now`);
 	return new Date(r.rows[0].now);
@@ -152,11 +175,19 @@ async function getHead(
 	)[0];
 }
 /** Validate the original stored shape before any receipt, mutation or content path. */
-function defaultHeadScope(h: typeof policyApprovalHeads.$inferSelect) {
-	const scope = parseDecisionScope(h.scope);
-	return scope?.conditionKind === "default" &&
-		approvalHistoryDigest(h.scope, { kind: "default" }) === h.scopeDigest
-		? scope
+function headScope(
+	h: typeof policyApprovalHeads.$inferSelect,
+	mode: ApprovalMode,
+) {
+	const scope = parseDecisionScope(h.scope),
+		condition = parseApprovalCondition(h.condition);
+	return scope &&
+		condition &&
+		(mode === "default"
+			? condition.kind === "default"
+			: condition.kind !== "default") &&
+		approvalHistoryDigest(h.scope, h.condition) === h.scopeDigest
+		? { scope, condition }
 		: null;
 }
 /** Metadata-only complete history. No private prices/provenance are loaded. */
@@ -190,14 +221,18 @@ async function history(
 	return visited.size === nodes.length ? nodes : null;
 }
 class ApprovalConflict extends Error {}
-/** Disconnected default-only recorded decision, not permission to draft or send. */
-export async function changeDefaultApproval(
+/** Shared disconnected recorded decision, not permission to draft or send. */
+async function changeApproval(
 	db: WebmailDatabase,
 	a: MailboxActor,
 	box: string,
 	input: unknown,
+	mode: ApprovalMode,
 ) {
-	const c = parseDefaultApprovalCommand(input);
+	const c =
+		mode === "default"
+			? parseDefaultApprovalCommand(input)
+			: parseConditionalApprovalCommand(input);
 	if (!c || !uuid(box)) return { status: 400 };
 	const requestHash = digest(JSON.stringify(c));
 	try {
@@ -205,7 +240,7 @@ export async function changeDefaultApproval(
 			await tx.execute(sql`set local statement_timeout='5s'`);
 			if (!(await ownerLock(tx, a, box))) return { status: 404 };
 			const h = await getHead(tx, a, box, c.scopeDigest);
-			if (h && !defaultHeadScope(h)) return { status: 409 };
+			if (h && !headScope(h, mode)) return { status: 409 };
 			const [receipt] = await tx
 				.select()
 				.from(policyApprovalDecisions)
@@ -291,8 +326,11 @@ export async function changeDefaultApproval(
 				!proposal.expiresAt
 			)
 				return { status: 409 };
-			const fact = defaultApprovalProposal(proposal.proposal);
-			if (!fact || decisionScopeDigest(fact.scope) !== c.scopeDigest)
+			const fact = approvalProposal(mode, proposal.proposal);
+			if (
+				!fact ||
+				approvalHistoryDigest(fact.scope, fact.condition) !== c.scopeDigest
+			)
 				return { status: 409 };
 			const authority = await loadDecisionAuthority(
 				tx,
@@ -320,12 +358,37 @@ export async function changeDefaultApproval(
 				!consent.expiresAt
 			)
 				return { status: 409 };
+			const calendar =
+				mode === "conditional"
+					? await readCalendarEvidence(tx, a, box, fact.scope.venueId)
+					: null;
+			const prepared =
+				calendar?.status === 200
+					? prepareConditionalApproval(
+							proposal.proposal,
+							calendar.configuration,
+							(await clock(tx)).toISOString(),
+						)
+					: null;
+			if (
+				mode === "conditional" &&
+				(!prepared ||
+					!calendar?.revisionId ||
+					!("calendarRevisionId" in c) ||
+					c.calendarRevisionId !== calendar.revisionId ||
+					prepared.historyDigest !== c.scopeDigest)
+			)
+				return { status: 409 };
 			const at = await clock(tx),
 				expiresAt = new Date(c.expiresAt),
 				validFrom = new Date(fact.validFrom),
 				validUntil = new Date(fact.validUntil);
 			const prior = h ? nodes.find((n) => n.id === h.lastFactId) : undefined;
 			if (
+				(prepared &&
+					(expiresAt <= new Date(prepared.windowStart) ||
+						expiresAt > new Date(prepared.calendarFreshUntil) ||
+						at >= new Date(prepared.windowEnd))) ||
 				expiresAt <= at ||
 				expiresAt <= validFrom ||
 				expiresAt > validUntil ||
@@ -354,6 +417,7 @@ export async function changeDefaultApproval(
 					mailboxId: box,
 					scopeDigest: c.scopeDigest,
 					scope: fact.scope,
+					condition: fact.condition,
 					version,
 					declaredCount: 1,
 					lastFactId: factId,
@@ -387,6 +451,8 @@ export async function changeDefaultApproval(
 				cutoffMinute: fact.cutoffMinute,
 				expiresAt,
 				confirmation: c.confirmation,
+				calendarRevisionId:
+					mode === "conditional" ? calendar?.revisionId : null,
 			});
 			const [saved] = await tx
 				.insert(policyApprovalDecisions)
@@ -405,7 +471,12 @@ export async function changeDefaultApproval(
 				})
 				.onConflictDoNothing()
 				.returning({ id: policyApprovalDecisions.id });
-			if (!saved || expiresAt <= (await clock(tx)))
+			const completedAt = await clock(tx);
+			if (
+				!saved ||
+				expiresAt <= completedAt ||
+				(prepared && new Date(prepared.windowEnd) <= completedAt)
+			)
 				throw new ApprovalConflict();
 			return {
 				status: 200,
@@ -426,11 +497,12 @@ export async function changeDefaultApproval(
 }
 
 /** Owner metadata history, including unavailable/revoked ancestors. Never returns retained prices. */
-export async function readDefaultApprovalHistory(
+async function readApprovalHistory(
 	db: WebmailDatabase,
 	a: MailboxActor,
 	box: string,
 	scopeDigest: string,
+	mode: ApprovalMode,
 ) {
 	if (!uuid(box) || !hash(scopeDigest)) return { status: 400 };
 	return db.transaction(async (tx) => {
@@ -438,13 +510,15 @@ export async function readDefaultApprovalHistory(
 		if (!(await ownerLock(tx, a, box))) return { status: 404 };
 		const h = await getHead(tx, a, box, scopeDigest);
 		if (!h) return { status: 404 };
-		const scope = defaultHeadScope(h);
-		if (!scope) return { status: 409 };
+		const identity = headScope(h, mode);
+		if (!identity) return { status: 409 };
+		const { scope, condition } = identity;
 		const nodes = await history(tx, h);
 		if (!nodes) return { status: 409 };
 		return {
 			status: 200,
 			scope,
+			condition,
 			version: h.version,
 			lastFactId: h.lastFactId,
 			historyComplete: true,
@@ -453,11 +527,12 @@ export async function readDefaultApprovalHistory(
 	});
 }
 /** Owner-only inspection under current proofs. Review-only, never a runtime-selected policy or staff-facing value. */
-export async function readDefaultApproval(
+async function readApproval(
 	db: WebmailDatabase,
 	a: MailboxActor,
 	box: string,
 	factId: string,
+	mode: ApprovalMode,
 ) {
 	if (!uuid(box) || !uuid(factId)) return { status: 400 };
 	return db.transaction(async (tx) => {
@@ -479,8 +554,9 @@ export async function readDefaultApproval(
 			.from(policyApprovalHeads)
 			.where(eq(policyApprovalHeads.id, node.headId));
 		if (!h || !(await history(tx, h))) return { status: 404 };
-		const scope = defaultHeadScope(h);
-		if (!scope) return { status: 404 };
+		const identity = headScope(h, mode);
+		if (!identity) return { status: 404 };
+		const { scope, condition } = identity;
 		const decisions = await tx
 			.select()
 			.from(policyApprovalDecisions)
@@ -491,6 +567,8 @@ export async function readDefaultApproval(
 			return { status: 404 };
 		const [v] = await tx
 			.select({
+				confirmation: policyApprovalValues.confirmation,
+				calendarRevisionId: policyApprovalValues.calendarRevisionId,
 				approverId: policyApprovalValues.approverId,
 				expiresAt: policyApprovalValues.expiresAt,
 				proposalId: policyApprovalValues.proposalId,
@@ -509,6 +587,11 @@ export async function readDefaultApproval(
 			.for("share");
 		if (
 			!v ||
+			(mode === "default"
+				? v.confirmation !== "reviewed_default_policy_v1" ||
+					v.calendarRevisionId !== null
+				: v.confirmation !== "reviewed_conditional_policy_v1" ||
+					!v.calendarRevisionId) ||
 			v.approverId !== approval.actorId ||
 			v.expiresAt <= (await clock(tx))
 		)
@@ -524,10 +607,10 @@ export async function readDefaultApproval(
 			!proposal.expiresAt
 		)
 			return { status: 404 };
-		const fact = defaultApprovalProposal(proposal.proposal);
+		const fact = approvalProposal(mode, proposal.proposal);
 		if (
 			!fact ||
-			decisionScopeDigest(fact.scope) !== h.scopeDigest ||
+			approvalHistoryDigest(fact.scope, fact.condition) !== h.scopeDigest ||
 			fact.validFrom !== node.validFrom.toISOString() ||
 			fact.validUntil !== node.validUntil.toISOString() ||
 			fact.timezone !== v.timezone ||
@@ -558,9 +641,34 @@ export async function readDefaultApproval(
 			!consent.expiresAt
 		)
 			return { status: 404 };
+		const calendar =
+			mode === "conditional"
+				? await readCalendarEvidence(tx, a, box, scope.venueId)
+				: null;
+		const prepared =
+			calendar?.status === 200
+				? prepareConditionalApproval(
+						proposal.proposal,
+						calendar.configuration,
+						(await clock(tx)).toISOString(),
+					)
+				: null;
+		if (
+			mode === "conditional" &&
+			(!prepared ||
+				calendar?.revisionId !== v.calendarRevisionId ||
+				prepared.historyDigest !== h.scopeDigest)
+		)
+			return { status: 404 };
 		const at = await clock(tx),
 			expiresAt = new Date(
 				Math.min(
+					...(prepared
+						? [
+								Date.parse(prepared.calendarFreshUntil),
+								Date.parse(prepared.windowEnd),
+							]
+						: []),
 					v.expiresAt.getTime(),
 					proposal.expiresAt.getTime(),
 					authority.expiresAt.getTime(),
@@ -590,6 +698,8 @@ export async function readDefaultApproval(
 			selectable: false as const,
 			factId,
 			scope,
+			condition,
+			calendarRevisionId: v.calendarRevisionId,
 			valueMinor: price.valueMinor,
 			confidence: price.confidence,
 			declaredAt: node.declaredAt,
@@ -608,3 +718,42 @@ export async function readDefaultApproval(
 		};
 	});
 }
+
+/** Existing API: default decisions preserve request serialization and reject all conditional heads. */
+export const changeDefaultApproval = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	input: unknown,
+) => changeApproval(db, a, box, input, "default");
+export const readDefaultApprovalHistory = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	digest: string,
+) => readApprovalHistory(db, a, box, digest, "default");
+export const readDefaultApproval = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	factId: string,
+) => readApproval(db, a, box, factId, "default");
+/** Disconnected owner review only. Conditional approval never grants draft or send permission. */
+export const changeConditionalApproval = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	input: unknown,
+) => changeApproval(db, a, box, input, "conditional");
+export const readConditionalApprovalHistory = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	digest: string,
+) => readApprovalHistory(db, a, box, digest, "conditional");
+export const readConditionalApproval = (
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	factId: string,
+) => readApproval(db, a, box, factId, "conditional");
