@@ -10,6 +10,10 @@ import {
 } from "@ai-webmail/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import {
+	approvalHistoryDigest,
+	parseApprovalCondition,
+} from "./conditional-policy";
+import {
 	decisionScopeDigest,
 	loadDecisionAuthority,
 	parseDecisionScope,
@@ -35,7 +39,12 @@ const digest = (v: string) => createHash("sha256").update(v).digest("hex");
 /** Narrow admission contract: factual approval never guesses unresolved extraction fields. */
 export function defaultApprovalProposal(input: unknown) {
 	const p = parseFactProposal(input);
-	if (p?.condition.kind !== "default" || p.statementKind !== "general_policy")
+	if (
+		p?.condition.kind !== "default" ||
+		p.statementKind !== "general_policy" ||
+		parseApprovalCondition(object(input) ? input.condition : null)?.kind !==
+			"default"
+	)
 		return null;
 	return priceProposalBase(p, "default");
 }
@@ -142,6 +151,14 @@ async function getHead(
 			.limit(1)
 	)[0];
 }
+/** Validate the original stored shape before any receipt, mutation or content path. */
+function defaultHeadScope(h: typeof policyApprovalHeads.$inferSelect) {
+	const scope = parseDecisionScope(h.scope);
+	return scope?.conditionKind === "default" &&
+		approvalHistoryDigest(h.scope, { kind: "default" }) === h.scopeDigest
+		? scope
+		: null;
+}
 /** Metadata-only complete history. No private prices/provenance are loaded. */
 async function history(
 	db: WebmailDatabase,
@@ -188,6 +205,7 @@ export async function changeDefaultApproval(
 			await tx.execute(sql`set local statement_timeout='5s'`);
 			if (!(await ownerLock(tx, a, box))) return { status: 404 };
 			const h = await getHead(tx, a, box, c.scopeDigest);
+			if (h && !defaultHeadScope(h)) return { status: 409 };
 			const [receipt] = await tx
 				.select()
 				.from(policyApprovalDecisions)
@@ -321,12 +339,6 @@ export async function changeDefaultApproval(
 			const headId = h?.id ?? randomUUID(),
 				factId = c.operationId;
 			if (h) {
-				const storedScope = parseDecisionScope(h.scope);
-				if (
-					storedScope?.conditionKind !== "default" ||
-					decisionScopeDigest(storedScope) !== c.scopeDigest
-				)
-					return { status: 409 };
 				await tx
 					.update(policyApprovalHeads)
 					.set({
@@ -426,12 +438,8 @@ export async function readDefaultApprovalHistory(
 		if (!(await ownerLock(tx, a, box))) return { status: 404 };
 		const h = await getHead(tx, a, box, scopeDigest);
 		if (!h) return { status: 404 };
-		const scope = parseDecisionScope(h.scope);
-		if (
-			scope?.conditionKind !== "default" ||
-			decisionScopeDigest(scope) !== scopeDigest
-		)
-			return { status: 409 };
+		const scope = defaultHeadScope(h);
+		if (!scope) return { status: 409 };
 		const nodes = await history(tx, h);
 		if (!nodes) return { status: 409 };
 		return {
@@ -471,12 +479,8 @@ export async function readDefaultApproval(
 			.from(policyApprovalHeads)
 			.where(eq(policyApprovalHeads.id, node.headId));
 		if (!h || !(await history(tx, h))) return { status: 404 };
-		const scope = parseDecisionScope(h.scope);
-		if (
-			scope?.conditionKind !== "default" ||
-			decisionScopeDigest(scope) !== h.scopeDigest
-		)
-			return { status: 404 };
+		const scope = defaultHeadScope(h);
+		if (!scope) return { status: 404 };
 		const decisions = await tx
 			.select()
 			.from(policyApprovalDecisions)

@@ -138,3 +138,52 @@ test("approval needs each explicit human confirmation and stable reviewed identi
 		}),
 	);
 });
+
+test("default interpretation rejects hidden condition qualifiers", () => {
+	for (const extra of [
+		{ tradingDate: "2026-12-30" },
+		{ occurrenceId: null },
+		{ occurrenceId: "synthetic-event" },
+		{ kind: "override", tradingDate: "2026-12-30", occurrenceId: null },
+	])
+		assert.equal(
+			defaultApprovalProposal({
+				...fixture(),
+				condition: { kind: "default", ...extra },
+			}),
+			null,
+		);
+});
+test("default receipt serialization stays compatible with stored decisions", () => {
+	const id = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
+	const base = {
+		operationId: id,
+		scopeDigest: "a".repeat(64),
+		expectedVersion: 3,
+		reason: "Preserve exact reason ",
+	};
+	assert.equal(
+		JSON.stringify(
+			parseDefaultApprovalCommand({
+				...base,
+				action: "approve",
+				proposalId: id,
+				proposalRevisionId: id,
+				consentId: id,
+				authorityId: id,
+				expiresAt: "2027-01-01T00:00:00.000Z",
+				confirmInterpretation: true,
+				confirmScope: true,
+				confirmValidity: true,
+				confirmSourceAuthority: true,
+			}),
+		),
+		'{"operationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","scopeDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedVersion":3,"reason":"Preserve exact reason ","action":"approve","proposalId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","proposalRevisionId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","consentId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","authorityId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expiresAt":"2027-01-01T00:00:00.000Z","confirmation":"reviewed_default_policy_v1"}',
+	);
+	assert.equal(
+		JSON.stringify(
+			parseDefaultApprovalCommand({ ...base, action: "revoke", factId: id }),
+		),
+		'{"operationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","scopeDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedVersion":3,"reason":"Preserve exact reason ","action":"revoke","factId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}',
+	);
+});

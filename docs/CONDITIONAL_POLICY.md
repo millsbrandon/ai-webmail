@@ -71,3 +71,20 @@ complete conditional histories. Until that point, occurrence dates must keep
 returning review. Tests must distinguish ordinary default changes, event-only
 exceptions and expressly approved date/occurrence overrides using synthetic
 source evidence, never a hardcoded real venue policy.
+
+## Default-boundary prerequisite
+
+Before conditional rows can share the ledger, all default paths must reject
+non-default or malformed stored identities. The default service now validates
+the original scope shape and matching digest before receipt replay, revocation
+or successor creation; its readers use the same gate. Previously the write-side
+check occurred only during successor approval, after replay/revocation paths.
+Adversarial synthetic integration fixtures alter condition kinds, subject and
+extra date/occurrence fields and verify rejection without changing the node,
+head version or decisions. Pure default interpretation also rejects hidden
+condition qualifiers rather than stripping them. Fixed serialization tests
+preserve the existing approve/revoke receipt input format.
+
+This prerequisite does not add conditional storage. The future dedicated
+condition field and calendar binding must receive equivalent checks in every
+shared path. Persisted conditional approvals remain the next implementation.

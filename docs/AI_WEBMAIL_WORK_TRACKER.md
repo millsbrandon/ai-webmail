@@ -3604,3 +3604,28 @@ local schema remains 65, production W23/48. Generated historical screenshots
 were restored because no UI changed. Independent review is clear. W25 remains
 sole active task, 15/40 complete. Next is persisted condition/calendar binding
 using this contract; conditional storage and event selection remain unfinished.
+
+### W25 default approval boundary prerequisite — 2026-12-30
+
+Conditional contract PR106 `061b574f9203c0db3471fd21d1bb9aff6b22d71d` passed
+exact push [CI 52775176133](https://github.com/millsbrandon/ai-webmail/actions/runs/52775176133).
+Preparing the shared ledger exposed a boundary gap: default head validation
+followed receipt/revocation handling. The default service now checks original
+scope shape, condition kind and digest before all mutation and receipt paths;
+readers share this strict check. Hidden default-condition qualifiers are rejected.
+Synthetic integration cases verify invalid/event/override/extra-qualified heads
+cannot replay, supersede, revoke or reveal values and leave ledger state unchanged.
+Fixed approve/revoke serialization tests protect historical receipt compatibility.
+Independent review found no blocker. Conditional storage is still unfinished;
+this is its necessary default-path prerequisite, not a new completed scope item.
+W25 remains the sole in-progress task, 15/40 complete. Production remains W23;
+no deployment, live mail, model call or schema migration was performed.
+
+Validation: 172 unit and 97 integration tests passed. Chromium passed 39 with
+one existing skip. Lint, full typecheck, web build and worker build passed.
+No migration was added; local schema remains 65 and production remains 48.
+Generated historical browser artifacts were restored because no UI changed.
+History secret scan passed across 133 commits and the staged scan passed.
+Independent review is clear. Next: add the exact condition and
+calendar revision fields with shared conditional approval/read/revoke checks,
+then test current-proof loss and full-window expiry without runtime activation.
