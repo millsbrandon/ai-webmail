@@ -393,6 +393,13 @@
 			"when": 1798634616210,
 			"tag": "0055_optimal_grandmaster",
 			"breakpoints": true
+		},
+		{
+			"idx": 56,
+			"version": "7",
+			"when": 1798635865260,
+			"tag": "0056_nice_firebird",
+			"breakpoints": true
 		}
 	]
 }
