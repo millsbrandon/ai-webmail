@@ -16,6 +16,7 @@ import {
 import { parseFactProposal, prepareFactProposal } from "./fact-proposal";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
 import { readReviewedCandidate } from "./reviewed-capture";
+import { erasedSourceReason, sourceErasedAt } from "./source-retention";
 
 const uuid = (v: unknown): v is string =>
 	typeof v === "string" &&
@@ -110,6 +111,7 @@ async function latest(
 			.select({
 				id: factProposalRevisions.id,
 				version: factProposalRevisions.version,
+				erasedAt: factProposalRevisions.erasedAt,
 				intentId: factProposalRevisions.intentId,
 				candidateRevisionId: factProposalRevisions.candidateRevisionId,
 				state: factProposalRevisions.state,
@@ -244,10 +246,18 @@ export async function changeFactProposal(
 			};
 			let expiryAfterWrite: number | null = null;
 			if (command.action === "withdraw" && current) {
+				const erasedAt = await sourceErasedAt(
+					tx,
+					actor,
+					mailboxId,
+					current.intentId,
+				);
 				const rows = await tx
 					.insert(factProposalRevisions)
 					.values({
 						...base,
+						reason: erasedAt ? erasedSourceReason : base.reason,
+						erasedAt,
 						extractionRunId: current.extractionRunId,
 						extractionFingerprint: current.extractionFingerprint,
 						intentId: current.intentId,
@@ -394,7 +404,8 @@ export async function readFactProposal(
 		if (!(await ownerLock(tx, actor, mailboxId)))
 			return { status: 404 as const };
 		const revision = await latest(tx, actor, mailboxId, proposalId);
-		if (revision?.state !== "pending_review") return { status: 404 as const };
+		if (revision?.state !== "pending_review" || revision.erasedAt)
+			return { status: 404 as const };
 		const origin = await findExtractionOrigin(tx, actor, mailboxId, proposalId);
 		if (
 			origin &&

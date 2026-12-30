@@ -3877,3 +3877,36 @@ History secret scan passed across 141 commits; staged secret scan passed.
 Next is bounded transactional attributable-payload erasure, with paired erasure
 constraints, retained approval association and independent exact receipt.
 W25 remains sole active task, 15/40 complete, production W23/48 / local71.
+
+
+### W25 attributable source-payload erasure — 2026-12-30
+
+Inventory PR115 `9a2ed16c4146f0efa75920c75cb818ae23d22c23` was published after
+independent review and full local validation; exact push [CI 52799378683](https://github.com/millsbrandon/ai-webmail/actions/runs/52799378683) passed. Added explicit sender-authorized
+erasure after a permanent learning block, using a bounded inventory and exact
+row-count-checked mailbox transaction with terminal receipt recorded last.
+Migration 0071 introduces paired erased markers on source assessments,
+candidate revisions, proposals, retained approval values and reason-bearing
+records. Selected text, proposal JSON/quote, monetary value/confidence and
+private hints are removed; source-linked free-text reasons are fixed redactions.
+Original identities, digests, scopes, decision states, approval ancestry,
+source associations and receipts survive. Source-specific later withdrawal
+operations sanitize reason fields. The service reports attributable payload
+erasure with complete:false, preserving explicit orphan/backup/original-mail
+limitations. See [retention contract](SOURCE_LEARNING_RETENTION.md).
+
+Migration was independently reviewed before application; fresh isolated 72
+migrations passed. Initial targeted synthetic regression passed after real
+nested database rollback at each injected write stage, preserved history and
+post-erasure withdrawal tests. Added paired CHECK counterexamples, partial
+receipt rejection, second-source isolation, actual mailbox permission wait for
+both erasure and receipt replay, and direct early-row equality after late
+injected failures. PostgreSQL constraint counterexamples assert SQLSTATE 23514.
+All 184 unit and 97 integration tests passed, followed by final targeted
+source-privacy regression with the precise SQLSTATE assertions. Lint, full
+typecheck, web and worker builds passed. Independent final review is clear.
+History secret scan passed across 142 commits; staged secret scan passed.
+Sequential Chromium passed 39 with one existing skip, generated historical
+browser artifacts restored because no UI changed. Next is bounded sender-scoped
+historical backfill preview and explicit capture. W25 remains sole active
+task, 15/40 complete, production W23/48, local72. No live deletion or activation.

@@ -1965,6 +1965,7 @@ export const sourcePrivacyAssessments = app.table(
 		selectionEnd: integer("selection_end"),
 		selectedText: text("selected_text"),
 		selectedDigest: text("selected_digest"),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.default(sql`clock_timestamp()`),
@@ -2024,7 +2025,7 @@ export const sourcePrivacyAssessments = app.table(
 		),
 		check(
 			"source_privacy_selection",
-			sql`(${t.privacy}='potential_shared_policy' and ${t.selectionStart} is not null and ${t.selectionEnd} is not null and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000 and ${t.selectedText} is not null and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectedDigest} is not null and ${t.selectedDigest} ~ '^[a-f0-9]{64}$') or (${t.privacy}<>'potential_shared_policy' and ${t.selectionStart} is null and ${t.selectionEnd} is null and ${t.selectedText} is null and ${t.selectedDigest} is null)`,
+			sql`(${t.erasedAt} is null and ((${t.privacy}='potential_shared_policy' and ${t.selectionStart} is not null and ${t.selectionEnd} is not null and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000 and ${t.selectedText} is not null and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectedDigest} is not null and ${t.selectedDigest} ~ '^[a-f0-9]{64}$') or (${t.privacy}<>'potential_shared_policy' and ${t.selectionStart} is null and ${t.selectionEnd} is null and ${t.selectedText} is null and ${t.selectedDigest} is null))) or (${t.erasedAt} is not null and (${t.selectedText} is null and ${t.reason}='Source learning erased' and ((${t.privacy}='potential_shared_policy' and ${t.selectionStart} is not null and ${t.selectionEnd} is not null and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000 and ${t.selectedDigest} is not null and ${t.selectedDigest} ~ '^[a-f0-9]{64}$') or (${t.privacy}<>'potential_shared_policy' and ${t.selectionStart} is null and ${t.selectionEnd} is null and ${t.selectedDigest} is null))))`,
 		),
 	],
 );
@@ -2107,10 +2108,11 @@ export const reviewedCandidateRevisions = app.table(
 			.notNull()
 			.references(() => users.id),
 		state: text("state").notNull().default("pending_review"),
-		selectedText: text("selected_text").notNull(),
+		selectedText: text("selected_text"),
 		selectedDigest: text("selected_digest").notNull(),
 		selectionStart: integer("selection_start").notNull(),
 		selectionEnd: integer("selection_end").notNull(),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.default(sql`clock_timestamp()`),
@@ -2153,7 +2155,7 @@ export const reviewedCandidateRevisions = app.table(
 		}).onDelete("cascade"),
 		check(
 			"reviewed_candidate_pending",
-			sql`${t.state}='pending_review' and ${t.version}>0 and ${t.selectedDigest} ~ '^[a-f0-9]{64}$' and octet_length(${t.selectedText}) between 1 and 8192 and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000`,
+			sql`${t.state}='pending_review' and ${t.version}>0 and ${t.selectedDigest} ~ '^[a-f0-9]{64}$' and ((${t.erasedAt} is null and ${t.selectedText} is not null and octet_length(${t.selectedText}) between 1 and 8192) or (${t.erasedAt} is not null and ${t.selectedText} is null)) and ${t.selectionStart}>=0 and ${t.selectionEnd}>${t.selectionStart} and ${t.selectionEnd}<=100000`,
 		),
 	],
 );
@@ -2209,6 +2211,7 @@ export const factProposalRevisions = app.table(
 		content: jsonb("content").$type<unknown>(),
 		contentDigest: text("content_digest"),
 		quoteText: text("quote_text"),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.default(sql`clock_timestamp()`),
@@ -2249,7 +2252,7 @@ export const factProposalRevisions = app.table(
 		),
 		check(
 			"fact_proposal_content",
-			sql`(${t.state}='pending_review' and ${t.content} is not null and jsonb_typeof(${t.content})='object' and octet_length(${t.content}::text)<=16384 and ${t.contentDigest} is not null and ${t.contentDigest} ~ '^[a-f0-9]{64}$' and ${t.quoteText} is not null and octet_length(${t.quoteText}) between 1 and 2048) or (${t.state}='withdrawn' and ${t.content} is null and ${t.contentDigest} is null and ${t.quoteText} is null)`,
+			sql`(${t.erasedAt} is null and ((${t.state}='pending_review' and ${t.content} is not null and jsonb_typeof(${t.content})='object' and octet_length(${t.content}::text)<=16384 and ${t.contentDigest} is not null and ${t.contentDigest} ~ '^[a-f0-9]{64}$' and ${t.quoteText} is not null and octet_length(${t.quoteText}) between 1 and 2048) or (${t.state}='withdrawn' and ${t.content} is null and ${t.contentDigest} is null and ${t.quoteText} is null))) or (${t.erasedAt} is not null and (${t.content} is null and ${t.quoteText} is null and ${t.reason}='Source learning erased' and ((${t.state}='pending_review' and ${t.contentDigest} is not null and ${t.contentDigest} ~ '^[a-f0-9]{64}$') or (${t.state}='withdrawn' and ${t.contentDigest} is null))))`,
 		),
 	],
 );
@@ -2348,6 +2351,7 @@ export const sourceConsentRevisions = app.table(
 		fragmentDigest: text("fragment_digest"),
 		scope: jsonb("scope").$type<unknown>(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.default(sql`clock_timestamp()`),
@@ -2365,7 +2369,7 @@ export const sourceConsentRevisions = app.table(
 		}).onDelete("cascade"),
 		check(
 			"source_consent_revision_valid",
-			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and ((not ${t.granted} and ${t.assessmentId} is null and ${t.assessmentVersion} is null and ${t.fragmentDigest} is null and ${t.scope} is null and ${t.expiresAt} is null) or (${t.granted} and ${t.assessmentId} is not null and ${t.assessmentVersion} is not null and ${t.assessmentVersion}>0 and ${t.fragmentDigest} is not null and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.scope} is not null and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096 and ${t.expiresAt} is not null and ${t.expiresAt}>${t.createdAt}))`,
+			sql`(${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and ((not ${t.granted} and ${t.assessmentId} is null and ${t.assessmentVersion} is null and ${t.fragmentDigest} is null and ${t.scope} is null and ${t.expiresAt} is null) or (${t.granted} and ${t.assessmentId} is not null and ${t.assessmentVersion} is not null and ${t.assessmentVersion}>0 and ${t.fragmentDigest} is not null and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.scope} is not null and jsonb_typeof(${t.scope})='object' and octet_length(${t.scope}::text)<=4096 and ${t.expiresAt} is not null and ${t.expiresAt}>${t.createdAt}))) and (${t.erasedAt} is null or ${t.reason}='Source learning erased')`,
 		),
 	],
 );
@@ -2449,8 +2453,9 @@ export const policyApprovalValues = app.table(
 		factId: uuid("fact_id").primaryKey(),
 		organizationId: uuid("organization_id").notNull(),
 		mailboxId: uuid("mailbox_id").notNull(),
-		valueMinor: bigint("value_minor", { mode: "number" }).notNull(),
-		confidence: doublePrecision("confidence").notNull(),
+		valueMinor: bigint("value_minor", { mode: "number" }),
+		confidence: doublePrecision("confidence"),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		intentId: uuid("intent_id").notNull(),
 		proposalId: uuid("proposal_id").notNull(),
 		proposalRevisionId: uuid("proposal_revision_id").notNull(),
@@ -2480,7 +2485,7 @@ export const policyApprovalValues = app.table(
 		}).onDelete("cascade"),
 		check(
 			"policy_approval_value_valid",
-			sql`${t.valueMinor} between 0 and 1000000000000 and ${t.confidence} between 0.95 and 1 and ${t.cutoffMinute} between 0 and 1439 and octet_length(${t.timezone}) between 1 and 100 and ((${t.confirmation}='reviewed_default_policy_v1' and ${t.calendarRevisionId} is null) or (${t.confirmation}='reviewed_conditional_policy_v1' and ${t.calendarRevisionId} is not null))`,
+			sql`((${t.erasedAt} is null and ${t.valueMinor} is not null and ${t.confidence} is not null and ${t.valueMinor} between 0 and 1000000000000 and ${t.confidence} between 0.95 and 1) or (${t.erasedAt} is not null and ${t.valueMinor} is null and ${t.confidence} is null)) and ${t.cutoffMinute} between 0 and 1439 and octet_length(${t.timezone}) between 1 and 100 and ((${t.confirmation}='reviewed_default_policy_v1' and ${t.calendarRevisionId} is null) or (${t.confirmation}='reviewed_conditional_policy_v1' and ${t.calendarRevisionId} is not null))`,
 		),
 	],
 );
@@ -2499,6 +2504,7 @@ export const policyApprovalDecisions = app.table(
 			.references(() => users.id),
 		requestHash: text("request_hash").notNull(),
 		reason: text("reason").notNull(),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.default(sql`clock_timestamp()`),
@@ -2517,7 +2523,7 @@ export const policyApprovalDecisions = app.table(
 		}).onDelete("cascade"),
 		check(
 			"policy_approval_decision_valid",
-			sql`${t.version}>0 and ${t.action} in ('approve','revoke') and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000`,
+			sql`(${t.version}>0 and ${t.action} in ('approve','revoke') and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000) and (${t.erasedAt} is null or ${t.reason}='Source learning erased')`,
 		),
 	],
 );
@@ -2610,6 +2616,7 @@ export const extractionRuns = app.table(
 		capturedBy: uuid("captured_by")
 			.notNull()
 			.references(() => users.id),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 		state: text("state").notNull().default("pending_review"),
@@ -2639,7 +2646,7 @@ export const extractionRuns = app.table(
 		}).onDelete("cascade"),
 		check(
 			"extraction_run_valid",
-			sql`${t.dismissalCount} between 0 and ${t.hintCount} and ${t.candidateVersion}>0 and ${t.hintCount} between 0 and 8 and ${t.algorithm} ~ '^[a-z][a-z0-9_]{0,63}$' and ${t.previewDigest} ~ '^[a-f0-9]{64}$' and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.outputDigest} ~ '^[a-f0-9]{64}$' and ${t.expiresAt}>${t.createdAt} and ((${t.state}='pending_review' and ${t.withdrawalOperationId} is null and ${t.withdrawalHash} is null and ${t.withdrawnBy} is null and ${t.withdrawnAt} is null and ${t.withdrawalReason} is null) or (${t.state}='withdrawn' and ${t.withdrawalOperationId} is not null and ${t.withdrawalHash} is not null and ${t.withdrawnBy} is not null and ${t.withdrawnAt} is not null and ${t.withdrawalReason} is not null and ${t.withdrawalHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.withdrawalReason}) between 1 and 1000))`,
+			sql`${t.dismissalCount} between 0 and ${t.hintCount} and ${t.candidateVersion}>0 and ${t.hintCount} between 0 and 8 and ${t.algorithm} ~ '^[a-z][a-z0-9_]{0,63}$' and ${t.previewDigest} ~ '^[a-f0-9]{64}$' and ${t.fragmentDigest} ~ '^[a-f0-9]{64}$' and ${t.outputDigest} ~ '^[a-f0-9]{64}$' and (${t.erasedAt} is null or ${t.withdrawalReason} is null or ${t.withdrawalReason}='Source learning erased') and ${t.expiresAt}>${t.createdAt} and ((${t.state}='pending_review' and ${t.withdrawalOperationId} is null and ${t.withdrawalHash} is null and ${t.withdrawnBy} is null and ${t.withdrawnAt} is null and ${t.withdrawalReason} is null) or (${t.state}='withdrawn' and ${t.withdrawalOperationId} is not null and ${t.withdrawalHash} is not null and ${t.withdrawnBy} is not null and ${t.withdrawnAt} is not null and ${t.withdrawalReason} is not null and ${t.withdrawalHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.withdrawalReason}) between 1 and 1000))`,
 		),
 	],
 );
@@ -2686,6 +2693,7 @@ export const extractionHintDismissals = app.table(
 			.notNull()
 			.references(() => users.id),
 		reason: text("reason").notNull(),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 	},
 	(t) => [
@@ -2702,7 +2710,7 @@ export const extractionHintDismissals = app.table(
 		}).onDelete("cascade"),
 		check(
 			"extraction_dismissal_valid",
-			sql`${t.fingerprint} ~ '^[a-f0-9]{64}$' and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000`,
+			sql`(${t.fingerprint} ~ '^[a-f0-9]{64}$' and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000) and (${t.erasedAt} is null or ${t.reason}='Source learning erased')`,
 		),
 	],
 );
@@ -2758,9 +2766,17 @@ export const sourceLearningBlocks = app.table(
 		senderId: uuid("sender_id")
 			.notNull()
 			.references(() => users.id),
+		erasedAt: timestamp("erased_at", { withTimezone: true }),
+		erasureOperationId: uuid("erasure_operation_id"),
+		erasureRows: integer("erasure_rows"),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 	},
 	(t) => [
+		unique("source_learning_erase_operation").on(t.erasureOperationId),
+		check(
+			"source_learning_erasure_receipt",
+			sql`(${t.erasedAt} is null and ${t.erasureOperationId} is null and ${t.erasureRows} is null) or (${t.erasedAt} is not null and ${t.erasureOperationId} is not null and ${t.erasureRows} is not null and ${t.erasureRows} between 0 and 30000 and ${t.erasedAt}>=${t.createdAt})`,
+		),
 		unique("source_learning_block_identity").on(
 			t.organizationId,
 			t.mailboxId,

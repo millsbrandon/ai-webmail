@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { extractionVersion } from "./deterministic-extraction";
 import { previewCandidateExtraction } from "./extraction-preview";
 import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
+import { erasedSourceReason } from "./source-retention";
 
 const uuid = (v: unknown): v is string =>
 	typeof v === "string" &&
@@ -150,6 +151,7 @@ type Run = typeof extractionRuns.$inferSelect;
 function bound(r: Run, p: Preview) {
 	return (
 		r.state === "pending_review" &&
+		!r.erasedAt &&
 		r.algorithm === extractionVersion &&
 		r.previewDigest === p.previewDigest &&
 		r.candidateRevisionId === p.candidateRevisionId &&
@@ -361,6 +363,7 @@ export async function readExtraction(
 		const now = await clock(tx);
 		if (
 			r?.state !== "pending_review" ||
+			r.erasedAt ||
 			r.algorithm !== extractionVersion ||
 			r.createdAt > now ||
 			r.expiresAt <= now
@@ -437,7 +440,7 @@ export async function withdrawExtraction(
 					withdrawalHash: requestHash,
 					withdrawnBy: a.userId,
 					withdrawnAt: await clock(tx),
-					withdrawalReason: c.reason,
+					withdrawalReason: r.erasedAt ? erasedSourceReason : c.reason,
 				})
 				.where(eq(extractionRuns.id, r.id));
 			await tx.delete(extractionHints).where(eq(extractionHints.runId, r.id));
@@ -486,7 +489,7 @@ export async function dismissExtractionHint(
 						}
 					: { status: 409 };
 			const r = await run(tx, a, box, c.runId);
-			if (r?.state !== "pending_review") return { status: 404 };
+			if (r?.state !== "pending_review" || r.erasedAt) return { status: 404 };
 			const dismissed = await dismissals(tx, r);
 			if (
 				!dismissed ||

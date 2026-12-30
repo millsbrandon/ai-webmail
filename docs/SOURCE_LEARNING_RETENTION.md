@@ -28,8 +28,9 @@ factual approval reads inherit denial, and affected applicable policy histories
 require review rather than fallback to older prices. Observation and manual
 send-proof recording remain separate activities.
 
-The response explicitly reports `blocked: true, erased: false`. Payload erasure
-is unimplemented. The next retention work inventories all historical derived
+The block operation receipt reports `blocked: true, erased: false`. The
+following sections define bounded inventory and attributable-payload erasure
+for currently linked historical
 source assessments, candidate payloads, extraction hints, linked and manual
 proposals, approval values and potentially quoted free-text reasons by exact
 scope. It must retain minimal evidence identity, receipt and policy ancestry
@@ -40,7 +41,7 @@ changing unrelated successor facts. No guessed retention deadlines, automatic
 deletion, provider-message changes or backup/export erasure are implied.
 
 Migration 0070 adds a scoped sender block table independently of source/proof
-rows. Local schema 71, production W23/48. A prior reader does not enforce the
+rows. At that checkpoint local schema was 71; production remains W23/48. A prior reader does not enforce the
 new barrier, so rollback requires restored isolated synthetic database and
 code together. No deployment, model or live/provider action is authorized by
 this checkpoint.
@@ -69,7 +70,51 @@ may contain copied source content and must be considered in the purge; the
 inventory does not inspect or disclose their contents. Original-mail content,
 unlinked policy configuration, backups and exports are outside this inventory.
 
-The next purge contract must retain approval source association independently
-before deleting private values and keep scoped run/decision/proposal ancestry
-across payload erasure. Existing missing associations need explicit handling;
-zero counts cannot establish that no private material remains.
+The erasure contract retains approval source association independently of
+monetary payload and keeps scoped run/decision/proposal ancestry. Existing missing
+associations remain outside complete attribution; zero counts cannot establish
+that no private material remains.
+
+## Explicit attributable payload erasure
+
+The original sender may request `eraseSourcePayloads` after the permanent block
+with `{ intentId, operationId, confirmAttributableErasure: true }`. Current mailbox
+read access and the retained original sender are required, including for receipt
+replay. One operation per block is terminal. The service returns
+`attributablePayloadsErased: true, complete: false` with affected row count
+after the transaction commits, never a claim that all copies have been removed.
+
+A bounded inventory under the mailbox lock precedes mutation. The service
+refuses capped scope and verifies the affected rows at each stage. Every
+successful stage shares one transaction and the receipt is recorded on the
+retained block last. The original operation can be replayed after source/proof
+loss without deleting a different set of records. New operation IDs conflict.
+
+Migration 0071 adds explicit erasure markers and paired payload constraints.
+Local schema is now 72.
+The private selected text of source assessments and candidate revisions,
+proposal content/quote text, and policy approval monetary values/confidence
+are cleared. Source-specific free-text reasons on assessments, proposals,
+consents, approval decisions, extraction dismissals and run withdrawals are
+replaced with a fixed marker. Extraction hint payload rows are deleted while
+original run identity/digests/count and dismissal receipts remain.
+
+Original decision states, timestamps, identities, hashes, selection offsets,
+structured scope, source/authority references, approval ancestry and metadata
+receipts are retained. These are retained identifiers and operational metadata,
+not anonymized data. Approval value records retain their source association and
+proof references but have no monetary payload after erasure. A current applicable
+erased approval requires review; selection cannot substitute its predecessor.
+Explicit later withdrawal/revoke operations remain attributable with fixed
+redacted reasons. Whole-run withdrawal preserves the erasure marker and the
+hint count continues to describe the original extraction rather than an empty
+new scan.
+
+The service handles currently attributable records only. Orphan records that
+cannot be associated with this source, separately configured policy data,
+original mailbox/outbox records, backups, exports and previously viewed
+content are outside its scope. Earlier missing links cannot be reconstructed
+or made safe by a zero-count result. Inventory separately shows retained
+candidate/approval row counts and remaining payload counts after erasure.
+A rollback to code lacking these guards requires restoring the prior isolated
+synthetic database with the prior code; production activation remains gated.

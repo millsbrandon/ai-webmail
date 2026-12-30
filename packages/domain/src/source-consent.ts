@@ -13,7 +13,11 @@ import {
 	readSharedSourceFragment,
 } from "./source-privacy";
 
-import { sourceLearningBlocked } from "./source-retention";
+import {
+	erasedSourceReason,
+	sourceErasedAt,
+	sourceLearningBlocked,
+} from "./source-retention";
 
 const uuid = (v: unknown): v is string =>
 	typeof v === "string" &&
@@ -181,7 +185,12 @@ export async function changeSourceConsent(
 				return { status: 404 };
 			if (c.action === "withdraw" && !current) return { status: 404 };
 			const [receipt] = await tx
-				.select()
+				.select({
+					id: sourceConsentRevisions.id,
+					headId: sourceConsentRevisions.headId,
+					requestHash: sourceConsentRevisions.requestHash,
+					version: sourceConsentRevisions.version,
+				})
 				.from(sourceConsentRevisions)
 				.where(eq(sourceConsentRevisions.id, c.operationId));
 			if (receipt)
@@ -232,6 +241,7 @@ export async function changeSourceConsent(
 					scopeDigest: c.scopeDigest,
 					version,
 				});
+			const erasedAt = await sourceErasedAt(tx, actor, mailboxId, c.intentId);
 			const [saved] = await tx
 				.insert(sourceConsentRevisions)
 				.values({
@@ -241,7 +251,8 @@ export async function changeSourceConsent(
 					headId,
 					version,
 					requestHash,
-					reason: c.reason,
+					reason: erasedAt ? erasedSourceReason : c.reason,
+					erasedAt,
 					granted: c.action === "grant",
 					assessmentId: c.action === "grant" ? c.assessmentId : null,
 					assessmentVersion: c.action === "grant" ? c.assessmentVersion : null,

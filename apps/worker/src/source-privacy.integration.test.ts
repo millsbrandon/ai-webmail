@@ -50,6 +50,7 @@ import {
 	loadSourceConsent,
 	parseSourceConsentCommand,
 } from "@ai-webmail/domain/source-consent";
+import { eraseSourcePayloads } from "@ai-webmail/domain/source-payload-erasure";
 import {
 	changeSourcePrivacy,
 	readSharedSourceFragment,
@@ -957,6 +958,21 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 						assert.equal(capped.counts.captures, 1001);
 						assert.equal(capped.limited, true);
 						assert.equal(capped.complete, false);
+						assert.equal(
+							(
+								await eraseSourcePayloads(tx, actor, box, {
+									intentId: source.id,
+									operationId: randomUUID(),
+									confirmAttributableErasure: true,
+								})
+							).status,
+							409,
+						);
+						assert.deepEqual(
+							await readSourceRetentionInventory(tx, actor, box, source.id),
+							capped,
+							"capped scope must not change any payload",
+						);
 					}
 					assert.equal(
 						(await readSourceRetentionInventory(tx, ownerActor, box, source.id))
@@ -1722,6 +1738,104 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			).length,
 			beforeExpiryRevisions.length,
 		);
+		const unrelatedBefore = await db
+			.select()
+			.from(sourcePrivacyAssessments)
+			.where(eq(sourcePrivacyAssessments.intentId, source.id));
+		const isolatedBlock = {
+			intentId: expiringSource.id,
+			operationId: randomUUID(),
+			confirmPermanentBlock: true,
+		};
+		assert.equal(
+			(await blockSourceLearning(db, actor, box, isolatedBlock)).status,
+			200,
+		);
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				await tx
+					.update(sourceLearningBlocks)
+					.set({ erasureOperationId: randomUUID() })
+					.where(
+						eq(sourceLearningBlocks.operationId, isolatedBlock.operationId),
+					);
+			}),
+			(e: unknown) =>
+				(e as { cause?: { code?: string } }).cause?.code === "23514",
+			"partial erasure receipt is invalid",
+		);
+		const eraseCommand = {
+			intentId: expiringSource.id,
+			operationId: randomUUID(),
+			confirmAttributableErasure: true,
+		};
+		for (const replay of [false, true]) {
+			const guard = await pool.connect();
+			let pending: ReturnType<typeof eraseSourcePayloads> | undefined;
+			let removed = false;
+			try {
+				await guard.query("begin");
+				await guard.query(
+					"select id from app.mailboxes where id=$1 for update",
+					[box],
+				);
+				const {
+					rows: [{ pid }],
+				} = await guard.query("select pg_backend_pid() pid");
+				pending = eraseSourcePayloads(db, actor, box, eraseCommand);
+				let waiting = false;
+				const deadline = Date.now() + 1500;
+				while (Date.now() < deadline) {
+					await guard.query("select pg_stat_clear_snapshot()");
+					const {
+						rows: [r],
+					} = await guard.query(
+						"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+						[pid],
+					);
+					if (r.waiting) {
+						waiting = true;
+						break;
+					}
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				assert(waiting, "erasure or replay actually waits on mailbox lock");
+				await guard.query(
+					"delete from app.mailbox_memberships where mailbox_id=$1 and user_id=$2",
+					[box, sender],
+				);
+				await guard.query("commit");
+				removed = true;
+				assert.equal((await pending).status, 404);
+			} finally {
+				await guard.query("rollback");
+				await pending;
+				guard.release();
+				if (removed)
+					await db
+						.insert(mailboxMemberships)
+						.values({ ...scope, userId: sender, role: "responder" });
+			}
+			if (!replay) {
+				const [unpurged] = await db
+					.select()
+					.from(sourcePrivacyAssessments)
+					.where(eq(sourcePrivacyAssessments.id, expiryCommand.assessmentId));
+				assert.equal(unpurged.erasedAt, null);
+				assert(unpurged.selectedText);
+				const result = await eraseSourcePayloads(db, actor, box, eraseCommand);
+				assert(result.status === 200 && result.erasedRows === 1);
+			}
+		}
+		assert.deepEqual(
+			await db
+				.select()
+				.from(sourcePrivacyAssessments)
+				.where(eq(sourcePrivacyAssessments.intentId, source.id)),
+			unrelatedBefore,
+			"erasing second source preserves another source in same mailbox",
+		);
+
 		assert.equal(
 			(await readSharedSourceFragment(db, actor, box, source.id)).status,
 			404,
