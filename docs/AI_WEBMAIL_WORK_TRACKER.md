@@ -2746,3 +2746,38 @@ W23 remains in progress for conditional follow-ups and lifecycle views; 14/40
 complete. Work continues with synthetic policy/persistence tests and independent
 review. Scheduled manual sending is usable now; conditional dispatch is not
 exposed or enabled by this release.
+
+
+### W23 conditional follow-up increment — 30 December 2026
+
+W23 remains the sole task in progress (14/40 done). Explicit manual scheduled
+reply drafts now offer an off-by-default condition that cancels on observed
+conversation changes. See [safety design](FOLLOWUP_SAFETY_DESIGN.md) and
+[acceptance evidence](evidence/W23-conditional-followup/README.md).
+
+Durable waiting intents retain exact reviewed content and bounded logical
+baselines; older workers cannot claim them as ordinary queued sends. Successful
+post-due provider/grouping proof is bound to current folder revisions and an
+opaque encrypted-credential fingerprint. Missing/stale/limited/ambiguous,
+gate-off, rotated credentials and unresolved moves hold dispatch. Reconciliation
+and manual correction cancel changed conditions permanently before due time.
+The mailbox lock fences authorization, cancellation and submission; ordinary
+sends progress past held follow-ups. Cap: 100 armed conditions/mailbox and 1,000
+logical members/baseline. No model calls, notifications or automatic AI replies.
+
+Independent source/screenshot review caught and verified fixes for protected
+move orphans, conversion leaving stale follow-up opt-in, and cancelled intents
+showing waiting explanations. Added credential-rotation fencing and regressions
+for in-flight and older-web changes. Final review found no remaining blocker.
+All 113 unit / 84 integration tests and 37 browser tests passed (one existing
+skip); typecheck, lint, both builds and fresh/upgraded 45-migration databases
+passed. Final browser tests include real local HTTP retries, conversion, manual
+cancellation, observed reply cancellation, both-theme axe checks and narrow /
+landscape / keyboard-height / text-size / simulated safe-area cases.
+
+This record is local qualification, not new production or SMTP evidence.
+Waiting/Needs reply lifecycle views and cancelled-intent redraft UX remain
+unfinished W23 work. Actual provider arrivals after the final poll can race
+SMTP; complete/instant reply recognition is not claimed. Migration rollback
+retains the waiting states/proof fields and compatible queue management; never
+convert conditional work into ordinary queued sends.

@@ -1,0 +1,1 @@
+ALTER TABLE "app"."mailbox_connections" ADD COLUMN "conversation_poll_credential_hash" text;

@@ -343,7 +343,14 @@ export async function ownerOperation(
 				.values({ mailboxId, organizationId, credential })
 				.onConflictDoUpdate({
 					target: mailboxConnections.mailboxId,
-					set: { credential, nextPollAt: new Date(), error: null },
+					set: {
+						credential,
+						nextPollAt: new Date(),
+						error: null,
+						conversationPollStartedAt: null,
+						conversationPollRevision: null,
+						conversationPollCredentialHash: null,
+					},
 				});
 			await writeAuditEvent(tx, {
 				actorUserId: session.userId,

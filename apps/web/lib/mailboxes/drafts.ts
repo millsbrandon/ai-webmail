@@ -4,6 +4,7 @@ import {
 	draftMirrorAttempts,
 	draftMirrorHeads,
 	drafts,
+	mailboxes,
 	mailMessages,
 	outbox,
 } from "@ai-webmail/db/schema";
@@ -22,6 +23,7 @@ import {
 } from "@ai-webmail/domain/mailbox-access";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { draftSyncStatus } from "./draft-sync-status";
+import { captureFollowup } from "./followups";
 import { validSend } from "./send";
 
 type Operation = (
@@ -35,7 +37,12 @@ type Operation = (
 			id: string;
 			version: number;
 	  }
-) & { scheduledAt?: unknown; leaseToken?: string; leaseRevision?: string };
+) & {
+	scheduledAt?: unknown;
+	followup?: unknown;
+	leaseToken?: string;
+	leaseRevision?: string;
+};
 export async function draftOperation(
 	db: WebmailDatabase,
 	actor: MailboxActor,
@@ -43,6 +50,20 @@ export async function draftOperation(
 	operation: Operation,
 ) {
 	const scheduledAt = parseSendSchedule(operation.scheduledAt);
+	const followupRevision =
+		operation.followup === undefined || operation.followup === null
+			? null
+			: typeof operation.followup === "object" &&
+					"revision" in operation.followup &&
+					typeof operation.followup.revision === "string" &&
+					/^[a-f0-9]{64}$/.test(operation.followup.revision)
+				? operation.followup.revision
+				: undefined;
+	if (
+		operation.kind === "send_draft" &&
+		(followupRevision === undefined || (followupRevision && !scheduledAt))
+	)
+		return { status: 400, data: {} };
 	if (operation.kind === "send_draft" && scheduledAt === undefined)
 		return { status: 400, data: {} };
 	const leaseAction = [
@@ -79,6 +100,20 @@ export async function draftOperation(
 	)
 		return { status: 400, data: {} };
 	return db.transaction(async (tx) => {
+		if (operation.kind === "send_draft" && followupRevision) {
+			if (!(await getAccessibleMailbox(tx, actor, mailboxId, "send")))
+				return { status: 404, data: {} };
+			await tx
+				.select({ id: mailboxes.id })
+				.from(mailboxes)
+				.where(
+					and(
+						eq(mailboxes.organizationId, actor.organizationId),
+						eq(mailboxes.id, mailboxId),
+					),
+				)
+				.for("update");
+		}
 		if (
 			!(await getAccessibleMailbox(
 				tx,
@@ -170,6 +205,7 @@ export async function draftOperation(
 				.select({
 					state: outbox.state,
 					scheduledAt: outbox.scheduledAt,
+					followupCondition: outbox.followupCondition,
 					userId: outbox.userId,
 				})
 				.from(outbox)
@@ -182,7 +218,8 @@ export async function draftOperation(
 				);
 			if (sent)
 				return sent.scheduledAt?.getTime() === scheduledAt?.getTime() &&
-					sent.userId === actor.userId
+					sent.userId === actor.userId &&
+					(sent.followupCondition?.reviewRevision ?? null) === followupRevision
 					? {
 							status: 200,
 							data: { state: sent.state, scheduledAt: sent.scheduledAt },
@@ -475,8 +512,28 @@ export async function draftOperation(
 				!validSend({ id: row.id, ...row.content })
 			)
 				return { status: 400, data: {} };
+			const followupCondition =
+				followupRevision && sourceId
+					? await captureFollowup(tx, actor, mailboxId, sourceId)
+					: null;
+			if (
+				followupRevision &&
+				(!followupCondition ||
+					followupCondition.reviewRevision !== followupRevision)
+			)
+				return {
+					status: 409,
+					data: {
+						followupConflict: true,
+						error:
+							"Conversation evidence changed or is incomplete. Refresh the follow-up check before scheduling. Your draft is saved.",
+					},
+				};
+
 			await tx.insert(outbox).values({
 				id: row.id,
+				followupCondition,
+				state: followupCondition ? "waiting" : "queued",
 				scheduledAt,
 				createdAt: sql`clock_timestamp()`,
 				...actor,
@@ -491,7 +548,10 @@ export async function draftOperation(
 			});
 			await removeMirror();
 			await tx.delete(drafts).where(key);
-			return { status: 200, data: { state: "queued" } };
+			return {
+				status: 200,
+				data: { state: followupCondition ? "waiting" : "queued" },
+			};
 		}
 		await removeMirror();
 		await tx.delete(drafts).where(key);

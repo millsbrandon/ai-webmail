@@ -15,6 +15,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { loadConversationClosure } from "./conversation-closure";
 import { planConversationMerges } from "./conversation-merges";
 import { planConversations } from "./conversation-plan";
+import { cancelChangedFollowups } from "./followup-store";
 import type { MailboxScope } from "./mail-reconciliation";
 import { supportedThreadIdentifier } from "./thread-header-evidence";
 
@@ -114,6 +115,7 @@ export function reconcileConversations(
 						checkedAt: new Date(),
 					},
 				});
+			if (status === "complete") await cancelChangedFollowups(tx, scope);
 			return { status, revision };
 		};
 		// Check aggregate metadata size in PostgreSQL before materializing JSON.

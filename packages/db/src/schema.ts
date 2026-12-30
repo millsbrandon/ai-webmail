@@ -737,6 +737,14 @@ export const readMarks = app.table(
 	(t) => [primaryKey({ columns: [t.messageId, t.userId] })],
 );
 
+export type FollowupConditionEvidence = {
+	reviewRevision: string;
+	conversationId: string;
+	conversationRevision: number;
+	sourceLogicalId: string;
+	logicalIds: string[];
+};
+
 export const outbox = app.table(
 	"outbox",
 	{
@@ -764,6 +772,16 @@ export const outbox = app.table(
 		subject: text("subject").notNull(),
 		body: text("body").notNull(),
 		state: text("state").notNull().default("queued"),
+		followupCondition:
+			jsonb("followup_condition").$type<FollowupConditionEvidence>(),
+		followupReason: text("followup_reason").$type<
+			| "evidence_unavailable"
+			| "awaiting_due_sync"
+			| "conversation_changed"
+			| "source_unavailable"
+			| "access_changed"
+		>(),
+
 		scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
 		submissionStartedAt: timestamp("submission_started_at", {
 			withTimezone: true,
@@ -784,8 +802,20 @@ export const outbox = app.table(
 			t.createdAt,
 		),
 		check(
+			"outbox_waiting_condition",
+			sql`${t.state} <> 'waiting' or ${t.followupCondition} is not null`,
+		),
+		check(
+			"outbox_followup_schedule",
+			sql`(${t.followupCondition} is null and ${t.followupReason} is null) or (${t.followupCondition} is not null and ${t.scheduledAt} is not null and ${t.state} <> 'queued')`,
+		),
+		check(
+			"outbox_followup_reason",
+			sql`${t.followupReason} is null or ${t.followupReason} in ('evidence_unavailable','awaiting_due_sync','conversation_changed','source_unavailable','access_changed')`,
+		),
+		check(
 			"outbox_state_valid",
-			sql`${t.state} in ('queued','submitting','sent','sent_copy_failed','partially_sent','delivery_unknown','cancelled')`,
+			sql`${t.state} in ('queued','waiting','submitting','sent','sent_copy_failed','partially_sent','delivery_unknown','cancelled')`,
 		),
 	],
 );
@@ -808,6 +838,13 @@ export const mailboxConnections = app.table(
 			.notNull()
 			.defaultNow(),
 		lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+		conversationPollStartedAt: timestamp("conversation_poll_started_at", {
+			withTimezone: true,
+		}),
+		conversationPollCredentialHash: text("conversation_poll_credential_hash"),
+		conversationPollRevision: bigint("conversation_poll_revision", {
+			mode: "number",
+		}),
 		lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
 		lastDurationMs: integer("last_duration_ms"),
 		error: text("error"),

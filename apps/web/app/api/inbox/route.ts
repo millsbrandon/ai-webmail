@@ -16,6 +16,7 @@ import {
 import { queryConversationList } from "../../../lib/mailboxes/conversation-list";
 import { readConversation } from "../../../lib/mailboxes/conversations";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
+import { previewFollowup } from "../../../lib/mailboxes/followups";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
 import { internalActivity } from "../../../lib/mailboxes/internal-activity";
 import { labelOperation } from "../../../lib/mailboxes/labels";
@@ -312,8 +313,14 @@ async function handle(request: NextRequest) {
 			kind === "discard_draft" ||
 			kind === "send_draft"
 		) {
-			const { version, content, leaseToken, leaseRevision, scheduledAt } =
-				parsed.value;
+			const {
+				version,
+				content,
+				leaseToken,
+				leaseRevision,
+				scheduledAt,
+				followup,
+			} = parsed.value;
 			if (
 				(leaseToken !== undefined && typeof leaseToken !== "string") ||
 				(leaseRevision !== undefined && typeof leaseRevision !== "string")
@@ -349,6 +356,7 @@ async function handle(request: NextRequest) {
 									id: id as string,
 									version: version as number,
 									scheduledAt,
+									followup,
 								} as const);
 			const result = await draftOperation(db, actor, mailboxId, {
 				...operation,
@@ -357,6 +365,11 @@ async function handle(request: NextRequest) {
 			});
 			return reply(result.status, result.data);
 		}
+		if (kind === "followup_preview" && uuid(id)) {
+			const result = await previewFollowup(db, actor, mailboxId, id as string);
+			return reply(result.status, result.data);
+		}
+
 		if (kind === "outgoing" || (kind === "cancel" && uuid(id))) {
 			const result = await outgoing(
 				db,

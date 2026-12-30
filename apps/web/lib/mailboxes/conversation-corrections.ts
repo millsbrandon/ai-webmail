@@ -9,6 +9,7 @@ import {
 	mailboxes,
 	mailFolders,
 	mailMessages,
+	outbox,
 } from "@ai-webmail/db/schema";
 import {
 	getAccessibleMailbox,
@@ -257,6 +258,20 @@ export function correctConversation(
 				status: "pending",
 			})
 			.where(scoped(conversationState));
+		await tx
+			.update(outbox)
+			.set({ state: "cancelled", followupReason: "conversation_changed" })
+			.where(
+				and(
+					scoped(outbox),
+					eq(outbox.state, "waiting"),
+					inArray(
+						sql<string>`${outbox.followupCondition}->>'conversationId'`,
+						ids,
+					),
+				),
+			);
+
 		await tx.insert(auditEvents).values({
 			id: operation.operationId,
 			actorUserId: actor.userId,

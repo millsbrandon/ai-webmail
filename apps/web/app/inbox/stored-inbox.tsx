@@ -306,6 +306,16 @@ export function StoredInbox() {
 		</main>
 	);
 }
+const followupReasonLabels: Record<string, string> = {
+	evidence_unavailable: "Waiting for a complete, verified mailbox sync",
+	awaiting_due_sync: "Waiting for a sync after the scheduled time",
+	conversation_changed: "Cancelled because the conversation changed",
+	source_unavailable:
+		"Cancelled because the original message is no longer confirmed",
+	access_changed:
+		"Cancelled because sending access or mailbox identity changed",
+};
+
 function Mailbox({
 	box,
 	validatedRevision,
@@ -388,6 +398,8 @@ function Mailbox({
 			subject: string;
 			state: string;
 			scheduledAt?: string | null;
+			followup?: boolean;
+			followupReason?: string | null;
 			deliveryResult?: {
 				accepted: string[];
 				rejected: string[];
@@ -1184,7 +1196,20 @@ function Mailbox({
 											{row.scheduledAt})
 										</p>
 									)}
-									{row.state === "queued" && (
+									{row.followup && (
+										<p>
+											Conditional follow-up
+											{row.followupReason
+												? `: ${followupReasonLabels[row.followupReason] ?? "Needs review"}`
+												: row.state === "cancelled"
+													? " — cancelled before submission"
+													: row.state === "waiting"
+														? " — cancels on observed conversation changes"
+														: ""}
+											.
+										</p>
+									)}
+									{(row.state === "queued" || row.state === "waiting") && (
 										<button
 											type="button"
 											disabled={cancelling !== null}
@@ -1215,7 +1240,11 @@ function Mailbox({
 												}
 											}}
 										>
-											{row.scheduledAt ? "Cancel scheduled send" : "Undo send"}
+											{row.followup
+												? "Cancel follow-up"
+												: row.scheduledAt
+													? "Cancel scheduled send"
+													: "Undo send"}
 										</button>
 									)}
 									{row.state === "partially_sent" && row.deliveryResult && (
