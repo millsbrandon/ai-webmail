@@ -13,6 +13,7 @@ import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
 import { internalActivity } from "../../../lib/mailboxes/internal-activity";
 import { labelOperation } from "../../../lib/mailboxes/labels";
+import { moveOperation } from "../../../lib/mailboxes/moves";
 import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
@@ -61,6 +62,36 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (kind === "moves" || kind === "queue_move" || kind === "cancel_move") {
+			const { messageId, destination } = parsed.value;
+			if (kind === "moves") {
+				if (messageId !== undefined && !uuid(messageId)) return reply(400);
+				const result = await moveOperation(db, actor, mailboxId, {
+					kind,
+					messageId: messageId as string | undefined,
+				});
+				return reply(result.status, {
+					...result.data,
+					enabled: process.env.MAIL_MOVES_ENABLED === "true",
+				});
+			}
+			if (!uuid(id)) return reply(400);
+			if (kind === "queue_move") {
+				if (!uuid(messageId) || typeof destination !== "string")
+					return reply(400);
+				if (process.env.MAIL_MOVES_ENABLED !== "true")
+					return reply(409, { error: "Folder moves are not enabled yet." });
+				const result = await moveOperation(db, actor, mailboxId, {
+					kind,
+					id,
+					messageId,
+					destination,
+				});
+				return reply(result.status, result.data);
+			}
+			const result = await moveOperation(db, actor, mailboxId, { kind, id });
+			return reply(result.status, result.data);
+		}
 		if (
 			kind === "labels" ||
 			kind === "create_label" ||

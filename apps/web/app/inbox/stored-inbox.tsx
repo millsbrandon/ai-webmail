@@ -4,6 +4,7 @@ import { AppIcon } from "../../components/icon";
 import { InternalActivity } from "../../components/internal-activity";
 import { LiveComposer } from "../../components/live-composer";
 import { MessageLabels } from "../../components/message-labels";
+import { MessageMoves, moveStatus } from "../../components/message-moves";
 import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
@@ -24,9 +25,11 @@ type Row = {
 	receivedAt: string;
 	unread: boolean;
 	attachmentCount: number;
+	moveState?: string | null;
 };
 type List = { rows: Row[]; counts: { total: number; unread: number } };
 type Detail = Row & {
+	path: string;
 	body: string;
 	truncated: boolean;
 	attachments: Array<{ name: string; size: number; type: string }>;
@@ -209,7 +212,8 @@ function Mailbox({
 	const [compose, setCompose] = useState(false);
 	const [noteEditing, setInternalEditing] = useState(false);
 	const [labelEditing, setLabelEditing] = useState(false);
-	const internalEditing = noteEditing || labelEditing;
+	const [moveEditing, setMoveEditing] = useState(false);
+	const internalEditing = noteEditing || labelEditing || moveEditing;
 	const [preparing, setPreparing] = useState(false);
 	const [initialDraft, setInitialDraft] = useState<MailDraft>();
 	const [draftNotice, setDraftNotice] = useState("");
@@ -874,6 +878,11 @@ function Mailbox({
 										<span className="mail-thread-subject">
 											{row.subject || "(No subject)"}
 										</span>
+										{row.moveState && (
+											<span className="mail-move-summary">
+												{moveStatus(row.moveState)}
+											</span>
+										)}
 										{row.attachmentCount > 0 && (
 											<span className="mail-attachment-count">
 												<AppIcon name="Paperclip" size={14} />
@@ -1151,6 +1160,25 @@ function Mailbox({
 								</>
 							)}
 						</details>
+						{detail?.moveState && (
+							<p className="mail-move-notice" role="status">
+								{moveStatus(detail.moveState)}
+								{["unknown", "reconcile"].includes(detail.moveState) &&
+									" This cached copy is retained while its folder location is resolved. Do not repeat the move."}
+							</p>
+						)}
+						<MessageMoves
+							key={`moves:${id}`}
+							organizationId={organizationId}
+							mailboxId={mailboxId}
+							messageId={id}
+							path={detail?.path}
+							folders={folders}
+							refresh={refresh}
+							onEditing={setMoveEditing}
+							onDenied={unavailable}
+							onChanged={() => setRefresh((r) => r + 1)}
+						/>
 						<MessageLabels
 							key={`labels:${id}`}
 							organizationId={organizationId}

@@ -1438,3 +1438,42 @@ repeat uncertain provider operations. The deployed app remains the label release
 Checkpoint validation: 62 unit, 51 integration and 26 Chromium tests pass
 (dedicated performance test skipped), plus lint/typecheck and fresh migrations.
 Web/worker release builds and dependency/secret checks precede publication.
+
+
+### W18 — Shared move status and guarded controls
+
+Backend checkpoint `708926db0d12c9605d50824b98ddb5e0b0ed6bf7` is in PR45;
+exact push CI `52664000050` passed. Continue on `feat/W18-move-controls`.
+Authorized readers now see shared queued/submitting/uncertain/reconciliation
+status in message lists, detail and per-message move history. A retained cached
+copy is explicitly identified; status never implies that an uncertain provider
+operation succeeded. All history queries remain organization/mailbox scoped.
+
+The HTTP queue route stays disabled unless `MAIL_MOVES_ENABLED=true`; production
+configuration is unchanged. New moves require the existing delete capability.
+Only the initiating actor with current rights may cancel a queued request, even
+when new queueing is disabled. Readers cannot cancel another actor's request.
+The folder selector excludes the current folder. A frozen request ID/payload is
+reused after connection failure, and dirty selection/confirmation protects
+navigation. Independent review caught a missing-detail unmount that could erase
+pending confirmation; the component now stays mounted for the selected message,
+disables new moves without a source and retains the same request until confirmed.
+
+Validation: `npm run lint`, `npm run typecheck`, `npm run test:unit` (62),
+`npm run test:integration` (52), and Chromium `--workers=2` (27 passed, dedicated
+performance test skipped). New real HTTP fixtures cover disabled queueing, CSRF,
+validation, disabled users, owner-without-grant denial, viewer shared status,
+actor-only cancellation, exact repeated requests and uncertain list/detail state.
+Browser coverage includes lost post-commit response, source deletion during
+confirmation, same-payload retry, queued cancellation, refresh, revoked access,
+and long destination names at 280/320/360/375/390/414/430/768/1280px in both themes.
+Both-theme axe checks pass. Web/worker release builds pass; dependency audit
+reports zero vulnerabilities. Staged/history secret scans pass (71 commits). Screenshots: `docs/evidence/W18-move-controls/`.
+Independent source/screenshot re-review found no remaining blocker for this
+**disabled checkpoint**. No provider move or customer-mail operation occurred.
+
+Next: explicit owner recovery with fresh provider identity evidence, preserving
+local history and avoiding repeated MOVE. This is still the sole active W18 task;
+controls are not release acceptance and do not complete W18. Retain the compatible
+worker/schema on rollback while any unresolved intent exists. The deployed app
+remains the label release until recovery and activation checks pass.

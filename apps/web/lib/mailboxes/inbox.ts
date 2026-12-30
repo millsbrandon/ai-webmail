@@ -1,6 +1,7 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
 import {
 	mailFolders,
+	mailMoves,
 	messageAssignments,
 	messageLabels,
 	mailMessages as messages,
@@ -99,6 +100,9 @@ export function queryInbox(
 				subject: messages.subject,
 				receivedAt: messages.receivedAt,
 				attachmentCount: messages.attachmentCount,
+				moveState: sql<
+					string | null
+				>`(select ${mailMoves.state} from ${mailMoves} where ${mailMoves.organizationId}=${actor.organizationId} and ${mailMoves.mailboxId}=${mailboxId} and ${mailMoves.messageId}=${messages.id} and ${mailMoves.state} in ('queued','submitting','reconcile','unknown') order by ${mailMoves.createdAt} desc, ${mailMoves.id} desc limit 1)`,
 				unread,
 			};
 			if (query.kind === "mark") {
@@ -136,6 +140,7 @@ export function queryInbox(
 				const [message] = await tx
 					.select({
 						...fields,
+						path: messages.path,
 						body: messages.body,
 						truncated: messages.truncated,
 						attachments: messages.attachments,
