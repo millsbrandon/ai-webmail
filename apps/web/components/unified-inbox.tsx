@@ -18,6 +18,7 @@ export function UnifiedInbox({
 }) {
 	const key = JSON.stringify([
 		route.mailboxId,
+		route.work,
 		route.unified,
 		route.allFolders,
 		route.folder,
@@ -51,6 +52,7 @@ export function UnifiedInbox({
 		const timer = setTimeout(() => {
 			request<ConversationList>(task.signal, {
 				kind: "conversation_list",
+				work: route.work,
 				...(route.unified ? {} : { mailboxId: route.mailboxId }),
 				allFolders: route.allFolders,
 				path: route.folder,
@@ -89,6 +91,7 @@ export function UnifiedInbox({
 	}, [
 		key,
 		route.mailboxId,
+		route.work,
 		route.unified,
 		route.allFolders,
 		route.folder,
@@ -119,7 +122,12 @@ export function UnifiedInbox({
 						className="conversation-entry-control"
 						type="button"
 						onClick={() =>
-							navigate({ view: "inbox", allFolders: false, offset: 0 })
+							navigate({
+								view: "inbox",
+								work: "",
+								allFolders: false,
+								offset: 0,
+							})
 						}
 					>
 						Folder messages
@@ -135,6 +143,25 @@ export function UnifiedInbox({
 				</button>
 			</header>
 			<div className="unified-controls">
+				<label className="unified-filter work-view-field">
+					Work view
+					<select
+						aria-label="Work view"
+						className="work-state-select"
+						value={route.work}
+						onChange={(event) =>
+							navigate({
+								work: event.target.value as InboxRoute["work"],
+								allFolders: true,
+								offset: 0,
+							})
+						}
+					>
+						<option value="">All conversations</option>
+						<option value="needs_reply">Needs reply</option>
+						<option value="waiting">Waiting</option>
+					</select>
+				</label>
 				<label className="unified-filter">
 					Search conversations
 					<input
@@ -250,6 +277,21 @@ export function UnifiedInbox({
 										})
 									}
 								>
+									{(row.needsReply ||
+										row.manuallyWaiting ||
+										row.ownArmedFollowups > 0) && (
+										<span className="conversation-entry-meta conversation-work-badges">
+											{[
+												row.needsReply,
+												row.manuallyWaiting,
+												row.manuallyClear,
+											].filter(Boolean).length > 1 && "Mixed work states · "}
+											{row.needsReply && "Manually marked Needs reply · "}
+											{row.manuallyWaiting && "Manually marked Waiting · "}
+											{row.ownArmedFollowups > 0 &&
+												`${row.ownArmedFollowups} of your armed follow-ups · `}
+										</span>
+									)}
 									<strong
 										className="conversation-entry-subject"
 										title={row.subject || "No subject"}

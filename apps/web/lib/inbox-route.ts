@@ -1,4 +1,5 @@
 export type InboxRoute = {
+	work: "" | "needs_reply" | "waiting";
 	mailboxId: string;
 	unified: boolean;
 	allFolders: boolean;
@@ -14,6 +15,7 @@ export type InboxRoute = {
 	view: "inbox" | "drafts" | "outgoing" | "conversations";
 };
 export const emptyInboxRoute: InboxRoute = {
+	work: "",
 	mailboxId: "",
 	unified: false,
 	allFolders: false,
@@ -39,6 +41,7 @@ export function parseInboxRoute(search: string): {
 	let invalid = search.length > 4096;
 	for (const key of [
 		"mailbox",
+		"work",
 		"unified",
 		"all",
 		"folder",
@@ -106,6 +109,11 @@ export function parseInboxRoute(search: string): {
 			else route[field] = true;
 		}
 	}
+	const work = values.get("work");
+	if (work !== null) {
+		if (work !== "needs_reply" && work !== "waiting") invalid = true;
+		else route.work = work;
+	}
 	const view = values.get("view");
 	if (view !== null) {
 		if (
@@ -133,12 +141,14 @@ export function parseInboxRoute(search: string): {
 			route.view !== "conversations")
 	)
 		invalid = true;
-	if (route.allFolders && route.view !== "conversations") invalid = true;
+	if ((route.allFolders || route.work) && route.view !== "conversations")
+		invalid = true;
 	return { route, invalid };
 }
 export function inboxHref(route: InboxRoute) {
 	const values = new URLSearchParams();
 	if (route.mailboxId) values.set("mailbox", route.mailboxId);
+	if (route.work) values.set("work", route.work);
 	if (route.unified) values.set("unified", "1");
 	if (route.allFolders) values.set("all", "1");
 	if (route.folder !== "INBOX") values.set("folder", route.folder);

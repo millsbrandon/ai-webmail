@@ -657,6 +657,99 @@ export const conversationMessages = app.table(
 	],
 );
 
+export const conversationWork = app.table(
+	"conversation_work",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		logicalMessageId: uuid("logical_message_id").notNull(),
+		state: text("state").$type<"needs_reply" | "waiting" | "clear">().notNull(),
+		version: integer("version").notNull().default(1),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({
+			name: "conversation_work_scope",
+			columns: [t.organizationId, t.mailboxId, t.logicalMessageId],
+		}),
+		foreignKey({
+			name: "conversation_work_source_fk",
+			columns: [t.organizationId, t.mailboxId, t.logicalMessageId],
+			foreignColumns: [
+				conversationMessages.organizationId,
+				conversationMessages.mailboxId,
+				conversationMessages.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"conversation_work_state",
+			sql`${t.state} in ('needs_reply','waiting','clear')`,
+		),
+		check("conversation_work_version", sql`${t.version}>0`),
+		index("conversation_work_queue").on(t.organizationId, t.mailboxId, t.state),
+	],
+);
+
+// Immutable receipts keep retries bound to the original group snapshot after corrections.
+export const conversationWorkOperations = app.table(
+	"conversation_work_operations",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		canonicalConversationId: uuid("canonical_conversation_id").notNull(),
+		snapshot: jsonb("snapshot")
+			.$type<
+				Array<{
+					logicalId: string;
+					previousState: "needs_reply" | "waiting" | "clear" | null;
+					previousVersion: number | null;
+					resultingVersion: number;
+				}>
+			>()
+			.notNull(),
+		requestedConversationId: uuid("requested_conversation_id").notNull(),
+		revision: text("revision").notNull(),
+		state: text("state").$type<"needs_reply" | "waiting" | "clear">().notNull(),
+		affectedCount: integer("affected_count").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"conversation_work_operation_state",
+			sql`${t.state} in ('needs_reply','waiting','clear')`,
+		),
+		check(
+			"conversation_work_operation_count",
+			sql`${t.affectedCount} between 1 and 1000`,
+		),
+		check(
+			"conversation_work_snapshot_count",
+			sql`jsonb_typeof(${t.snapshot})='array' and jsonb_array_length(${t.snapshot})=${t.affectedCount}`,
+		),
+		index("conversation_work_history").on(
+			t.organizationId,
+			t.mailboxId,
+			t.requestedConversationId,
+			t.createdAt,
+		),
+	],
+);
+
 export const conversationCopies = app.table(
 	"conversation_copies",
 	{

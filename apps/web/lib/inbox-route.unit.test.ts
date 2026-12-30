@@ -120,3 +120,26 @@ test("sign-in return targets allow only canonical local inbox routes", () => {
 		"/inbox",
 	);
 });
+
+test("manual work views round-trip through scoped URLs and reject conflicting view parameters", () => {
+	const route = {
+		...emptyInboxRoute,
+		mailboxId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		view: "conversations" as const,
+		allFolders: true,
+		work: "needs_reply" as const,
+	};
+	const href = inboxHref(route);
+	assert.deepEqual(parseInboxRoute(href.slice("/inbox".length)), {
+		route,
+		invalid: false,
+	});
+	assert.equal(safeInboxReturn(href), href);
+	for (const search of [
+		"?view=conversations&work=unknown",
+		"?view=conversations&work=waiting&work=needs_reply",
+		"?work=waiting",
+		"?view=drafts&work=needs_reply",
+	])
+		assert.equal(parseInboxRoute(search).invalid, true);
+});

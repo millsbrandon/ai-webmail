@@ -3,15 +3,18 @@ import {
 	conversationCopies,
 	conversationMessages,
 	conversations,
+	conversationWork,
 	mailMessages,
 	messageAssignments,
 	messageLabels,
+	outbox,
 	readMarks,
 } from "@ai-webmail/db/schema";
 import { listReadableMailboxesForUser } from "@ai-webmail/domain/mailbox-access";
 import { sql } from "drizzle-orm";
 
 export type ConversationListQuery = {
+	work: "" | "needs_reply" | "waiting";
 	mailboxId?: string;
 	allFolders: boolean;
 	path: string;
@@ -23,6 +26,10 @@ export type ConversationListQuery = {
 	offset: number;
 };
 export type ConversationListRow = {
+	needsReply: boolean;
+	manuallyWaiting: boolean;
+	manuallyClear: boolean;
+	ownArmedFollowups: number;
 	organizationId: string;
 	mailboxId: string;
 	address: string;
@@ -50,6 +57,7 @@ export function parseConversationListQuery(
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 	const {
 		mailboxId,
+		work = "",
 		allFolders = false,
 		path = "INBOX",
 		query = "",
@@ -63,6 +71,7 @@ export function parseConversationListQuery(
 		typeof id === "string" &&
 		/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 	if (
+		!["", "needs_reply", "waiting"].includes(work as string) ||
 		(mailboxId !== undefined && !uuid(mailboxId)) ||
 		(labelId !== undefined && (!uuid(labelId) || !mailboxId)) ||
 		typeof allFolders !== "boolean" ||
@@ -85,6 +94,7 @@ export function parseConversationListQuery(
 	)
 		return null;
 	return {
+		work: work as ConversationListQuery["work"],
 		mailboxId: mailboxId as string | undefined,
 		allFolders,
 		path,
@@ -136,9 +146,21 @@ export function queryConversationList(
 			}>(sql`
    with scopes as (
     select * from jsonb_to_recordset(${parameters}::jsonb) as s(organization_id uuid, mailbox_id uuid, address text)
+   ), work as materialized (
+    select cm.organization_id,cm.mailbox_id,cm.conversation_id,
+     bool_or(w.state='needs_reply') as needs_reply,bool_or(w.state='waiting') as waiting,bool_or(w.state='clear') as cleared
+    from ${conversationMessages} cm join scopes s on s.organization_id=cm.organization_id and s.mailbox_id=cm.mailbox_id
+    join ${conversationWork} w on w.organization_id=cm.organization_id and w.mailbox_id=cm.mailbox_id and w.logical_message_id=cm.id
+    group by cm.organization_id,cm.mailbox_id,cm.conversation_id
+   ), armed as materialized (
+    select o.organization_id,o.mailbox_id,o.followup_condition->>'conversationId' as conversation_id,count(*)::int as count
+    from ${outbox} o join scopes s on s.organization_id=o.organization_id and s.mailbox_id=o.mailbox_id
+    where o.user_id=${userId} and o.state='waiting' and o.followup_condition is not null
+    group by o.organization_id,o.mailbox_id,o.followup_condition->>'conversationId'
    ), matching as materialized (
     select m.organization_id,m.mailbox_id,s.address,m.id,m.subject,m.sender,m.received_at,
      g.id as conversation_id,
+     coalesce(w.needs_reply,false) as needs_reply,coalesce(w.waiting,false) as waiting,coalesce(w.cleared,false) as cleared,coalesce(a.count,0) as own_armed,
      coalesce(cm.id,m.id) as logical_id,
      coalesce(g.id,m.id) as group_id,
      (g.id is null) as pending,
@@ -150,7 +172,10 @@ export function queryConversationList(
     left join ${conversationCopies} c on c.message_id=m.id and c.organization_id=m.organization_id and c.mailbox_id=m.mailbox_id
     left join ${conversationMessages} cm on cm.id=c.logical_message_id and cm.organization_id=c.organization_id and cm.mailbox_id=c.mailbox_id
     left join ${conversations} g on g.id=cm.conversation_id and g.organization_id=cm.organization_id and g.mailbox_id=cm.mailbox_id and g.merged_into_id is null
+    left join work w on w.organization_id=g.organization_id and w.mailbox_id=g.mailbox_id and w.conversation_id=g.id
+    left join armed a on a.organization_id=g.organization_id and a.mailbox_id=g.mailbox_id and a.conversation_id=g.id::text
     where ${query.allFolders ? sql`true` : sql`m.path=${query.path}`}
+     and ${query.work === "needs_reply" ? sql`coalesce(w.needs_reply,false)` : query.work === "waiting" ? sql`(coalesce(w.waiting,false) or coalesce(a.count,0)>0)` : sql`true`}
      and ${query.unreadOnly ? sql`coalesce(r.unread,not(m.flags ? '\\seen'))` : sql`true`}
      and ${query.starredOnly ? sql`m.flags ? '\\flagged'` : sql`true`}
      and ${query.assignedToMe ? sql`exists(select 1 from ${messageAssignments} a where a.organization_id=m.organization_id and a.mailbox_id=m.mailbox_id and a.message_id=m.id and a.assignee_id=${userId})` : sql`true`}
@@ -168,7 +193,7 @@ export function queryConversationList(
 			}
    ), grouped as materialized (
     select organization_id,mailbox_id,group_id,pending, bool_or(unread) as unread,
-     bool_or(starred) as starred,count(distinct logical_id)::int as logical_count,
+     bool_or(starred) as starred,bool_or(needs_reply) as needs_reply,bool_or(waiting) as waiting,bool_or(cleared) as cleared,max(own_armed)::int as own_armed,count(distinct logical_id)::int as logical_count,
      count(*)::int as copy_count,max(received_at) as received_at
     from matching group by organization_id,mailbox_id,group_id,pending
    ), page as (
@@ -181,6 +206,7 @@ export function queryConversationList(
      'organizationId',p.organization_id,'mailboxId',p.mailbox_id,'address',representative.address,
      'conversationId',representative.conversation_id,'messageId',representative.id,
      'subject',representative.subject,'sender',representative.sender,'receivedAt',p.received_at,
+     'needsReply',p.needs_reply,'manuallyWaiting',p.waiting,'manuallyClear',p.cleared,'ownArmedFollowups',p.own_armed,
      'unread',p.unread,'starred',p.starred,'logicalMessageCount',p.logical_count,'matchingCopies',p.copy_count
     ) order by p.received_at desc,p.mailbox_id desc,p.group_id desc,p.pending),'[]'::jsonb) as rows
    from page p cross join lateral (
