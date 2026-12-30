@@ -2223,3 +2223,30 @@ pass after correcting a test-fixture-only type error. Independent review found n
 blocking issue; persistent header transport failures can still abort a folder
 read, so failure isolation is explicitly not claimed. No live mail, external sends
 or provider writes were used. No deployment or W16 completion claimed.
+
+### W16 — Header recovery deployment qualification
+
+Historical recovery is pushed as `def9415c2fba959c7e773e338e6e4b78a5edf1da` in
+[PR #69](https://github.com/millsbrandon/ai-webmail/pull/69). Exact push
+[CI 52698705638](https://github.com/millsbrandon/ai-webmail/actions/runs/52698705638)
+passed, including browser/accessibility checks and both builds.
+
+The approved existing-server deployment is active at `mail-def9415`, with 38
+migrations. Both pre-build and pre-switch database archives were verified by
+listing; Linux builds passed before the switch, and the release archive SHA-256
+matched locally/remotely. Existing provider/send gates and service drop-ins were
+preserved. The worker resumed after build, both services are active, and public
+HTTPS health returned `status: ok`.
+
+An aggregate-only query restricted to the owned test mailbox found 20 stored and
+downloaded messages, all 20 with complete thread evidence, zero incomplete and
+zero pending. All its folders had succeeded within three minutes. Observed web
+and worker memory were 50,868,224 and 45,293,568 bytes respectively (single readings,
+not performance percentiles). Qualification performed no SMTP sends or provider
+writes; ordinary scheduled recovery used header PEEK only. No temporary SSH key
+was created. Private archive, backups and operator scripts remain outside Git.
+
+Continue W16 conversation persistence/reader work. Stable full-MIME identities
+will retain membership across folder moves; sealed manual groups will prevent
+silent remerge. W16 stays in progress, 11/40 complete. This release does not claim
+full conversations, unified thread counts or remaining project acceptance.
