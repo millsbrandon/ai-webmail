@@ -3910,3 +3910,36 @@ Sequential Chromium passed 39 with one existing skip, generated historical
 browser artifacts restored because no UI changed. Next is bounded sender-scoped
 historical backfill preview and explicit capture. W25 remains sole active
 task, 15/40 complete, production W23/48, local72. No live deletion or activation.
+
+
+### W25 explicit historical backfill preview and capture — 2026-12-30
+
+Attributed payload erasure PR116 `ecdb0ee6d64c55a7e6598566307589e54db07b14`
+published after independent review and full local validation; exact push
+[CI 52801191280](https://github.com/millsbrandon/ai-webmail/actions/runs/52801191280) passed. Added sender-only
+accepted-evidence preview across explicit UTC windows of up to 31 days and
+maximum five entries/page. UUID keyset order is deterministic but not a frozen
+or chronological historical inventory. Current source/user/accepted-send
+proofs and owner sharing are rechecked; blocked, withdrawn, unavailable or
+inconsistent retained history cannot be captured. Only metadata leaves the
+reader. Explicit one-entry capture rechecks its current page and independently
+uses the existing capture service, with exact canonical receipt acknowledgment
+for already-captured results and a final post-write expiry check.
+
+Initial synthetic preview and combined capture targets passed. Added actual
+later-source lock wait crossing earlier expiry, access revocation at the
+mailbox lock, concurrent exact retry and distinct competing operation,
+stale page/assessment/terminal-block rejection, and test-only final-clock
+delay after nested capture writes. Independent source review found no blocker.
+All 184 unit and 97 integration tests passed, including final wrapper expiry
+and real database rollback. Lint, full typecheck, web and worker builds passed.
+Sequential Chromium passed 39 with one existing skip; generated historical
+browser artifacts were restored since no UI changed. History secret scan passed
+across 143 commits; staged scan flagged ordinary slash-separated documentation
+text as a generic key. Rephrased the sentence, and the staged rerun passed. Independent final source review
+clear. See [historical backfill contract](HISTORICAL_BACKFILL.md).
+Next: approved URL-source and SSRF boundary with synthetic transport and no
+unapproved live source fetch. No migration added; fresh validation not repeated.
+W25 remains sole active task, 15/40 complete, local72/live48. No migration,
+historical send, provider/model call or live activation. Explicit historical
+capture does not authorize facts or broader legacy recovery.

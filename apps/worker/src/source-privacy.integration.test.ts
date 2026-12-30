@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import type { WebmailDatabase } from "@ai-webmail/db/client";
 import { createDatabase } from "@ai-webmail/db/client";
+import * as fullSchema from "@ai-webmail/db/schema";
 import {
 	authSessions,
 	conversationCopies,
@@ -36,6 +38,12 @@ import {
 	changeFactProposal,
 	readFactProposal,
 } from "@ai-webmail/domain/fact-proposal-store";
+import {
+	captureHistoricalBackfillEntry,
+	parseBackfillCapture,
+	parseBackfillPreview,
+	previewHistoricalBackfill,
+} from "@ai-webmail/domain/historical-backfill";
 import { changeLearningPolicy } from "@ai-webmail/domain/learning-authorization";
 import {
 	createManuallyReviewedIntent,
@@ -58,6 +66,7 @@ import {
 import { blockSourceLearning } from "@ai-webmail/domain/source-retention";
 import { readSourceRetentionInventory } from "@ai-webmail/domain/source-retention-inventory";
 import { and, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { exerciseDefaultApproval } from "./default-approval.integration-fixture";
 import { exerciseExtractionPreview } from "./extraction-preview.integration-fixture";
 import {
@@ -1225,6 +1234,440 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 			candidateA.revisionId,
 			candidateA.assessmentId,
 		);
+		const backfillSource = await prepare();
+		const backfillWindow = {
+			acceptedFrom: new Date(Date.now() - 3600000).toISOString(),
+			acceptedBefore: new Date().toISOString(),
+			afterIntentId: null,
+			limit: 5,
+		};
+		assert.deepEqual(parseBackfillPreview(backfillWindow), backfillWindow);
+		for (const patch of [
+			{ limit: 6 },
+			{ limit: 0 },
+			{ acceptedBefore: backfillWindow.acceptedFrom },
+			{ acceptedFrom: "1900-01-01T00:00:00.000Z" },
+			{ afterIntentId: "invalid" },
+			{ extra: true },
+		])
+			assert.equal(parseBackfillPreview({ ...backfillWindow, ...patch }), null);
+		const preview = (tx: WebmailDatabase, input = backfillWindow) =>
+			previewHistoricalBackfill(tx, actor, box, input);
+		assert.equal(
+			(await previewHistoricalBackfill(db, ownerActor, box, backfillWindow))
+				.status,
+			404,
+		);
+		assert.equal(
+			(
+				await previewHistoricalBackfill(
+					db,
+					{ ...actor, organizationId: randomUUID() },
+					box,
+					backfillWindow,
+				)
+			).status,
+			404,
+		);
+		await assert.rejects(
+			db.transaction(async (tx) => {
+				const assessment = await changeSourcePrivacy(
+					tx,
+					actor,
+					box,
+					command(backfillSource.id, 0, true),
+				);
+				assert(assessment.assessment);
+				const result = await preview(tx);
+				assert(result.status === 200);
+				assert.equal(result.entries.length, 2);
+				assert.equal(result.complete, false);
+				assert.equal(result.historicalSends, 0);
+				assert.equal(result.modelCalls, 0);
+				const original = result.entries.find((r) => r.intentId === source.id),
+					uncaptured = result.entries.find(
+						(r) => r.intentId === backfillSource.id,
+					);
+				assert.equal(original?.status, "already_captured");
+				assert.equal(original?.candidateRevisionId, candidateA.revisionId);
+				assert.equal(uncaptured?.status, "ready_for_explicit_capture");
+				assert.equal(uncaptured?.assessmentId, assessment.assessment.id);
+				assert.equal(uncaptured?.expectedVersion, 0);
+				assert(!JSON.stringify(result).includes("Fictional"));
+				assert(!JSON.stringify(result).includes("hidden@example.test"));
+				assert(!JSON.stringify(result).includes("payloadDigest"));
+				assert.equal(
+					(
+						await tx
+							.select()
+							.from(reviewedLearningEvents)
+							.where(eq(reviewedLearningEvents.intentId, backfillSource.id))
+					).length,
+					0,
+				);
+				const page1 = await preview(tx, { ...backfillWindow, limit: 1 });
+				assert(page1.status === 200 && page1.nextAfterIntentId);
+				const page2 = await previewHistoricalBackfill(tx, actor, box, {
+					...backfillWindow,
+					limit: 1,
+					afterIntentId: page1.nextAfterIntentId,
+				});
+				assert(page2.status === 200);
+				assert.deepEqual(
+					[...page1.entries, ...page2.entries].map((e) => e.intentId),
+					result.entries.map((e) => e.intentId),
+				);
+				assert.equal(page2.nextAfterIntentId, null);
+				const captureInput = {
+					window: backfillWindow,
+					intentId: backfillSource.id,
+					assessmentId: assessment.assessment.id,
+					operationId: randomUUID(),
+					confirmCapture: true,
+				};
+				assert.deepEqual(parseBackfillCapture(captureInput), captureInput);
+				assert.equal(
+					parseBackfillCapture({ ...captureInput, confirmCapture: false }),
+					null,
+				);
+				assert.equal(
+					(
+						await captureHistoricalBackfillEntry(tx, actor, box, {
+							...captureInput,
+							assessmentId: randomUUID(),
+						})
+					).status,
+					409,
+				);
+				assert.equal(
+					(
+						await captureHistoricalBackfillEntry(tx, actor, box, {
+							...captureInput,
+							window: { ...backfillWindow, afterIntentId: backfillSource.id },
+						})
+					).status,
+					409,
+				);
+
+				// A permanently blocked source remains visible only as a terminal metadata classification.
+				const b = await blockSourceLearning(tx, actor, box, {
+					intentId: backfillSource.id,
+					operationId: randomUUID(),
+					confirmPermanentBlock: true,
+				});
+				assert.equal(b.status, 200);
+				const blocked = await preview(tx);
+				assert(blocked.status === 200);
+				assert.equal(
+					blocked.entries.find((e) => e.intentId === backfillSource.id)?.status,
+					"blocked",
+				);
+				assert.equal(
+					(await captureHistoricalBackfillEntry(tx, actor, box, captureInput))
+						.status,
+					409,
+					"stale ready preview cannot survive terminal source block",
+				);
+
+				throw rollbackMarker;
+			}),
+			(e) => e === rollbackMarker,
+		);
+		for (const damage of [
+			"partial",
+			"legacy",
+			"other_sender",
+			"history",
+			"withdrawn",
+			"expired",
+		]) {
+			await assert.rejects(
+				db.transaction(async (tx) => {
+					const a = await changeSourcePrivacy(
+						tx,
+						actor,
+						box,
+						command(backfillSource.id, 0, true),
+					);
+					assert(a.assessment);
+					if (damage === "partial")
+						await tx
+							.update(submissionAcknowledgements)
+							.set({ state: "partial" })
+							.where(
+								eq(
+									submissionAcknowledgements.attemptId,
+									backfillSource.attempt.id,
+								),
+							);
+					if (damage === "legacy")
+						await tx
+							.delete(manualReviewProofs)
+							.where(eq(manualReviewProofs.intentId, backfillSource.id));
+					if (damage === "other_sender")
+						await tx
+							.update(manualReviewProofs)
+							.set({ reviewerId: owner })
+							.where(eq(manualReviewProofs.intentId, backfillSource.id));
+					if (damage === "history")
+						await tx
+							.delete(reviewedCandidateRevisions)
+							.where(eq(reviewedCandidateRevisions.id, candidateA.revisionId));
+					if (damage === "withdrawn")
+						assert.equal(
+							(
+								await changeSourcePrivacy(tx, actor, box, {
+									action: "withdraw",
+									operationId: randomUUID(),
+									intentId: backfillSource.id,
+									expectedVersion: 1,
+									reason: "Synthetic backfill withdrawal",
+								})
+							).status,
+							200,
+						);
+					if (damage === "expired")
+						await tx
+							.update(sourcePrivacyAssessments)
+							.set({
+								createdAt: new Date(Date.now() - 2000),
+								expiresAt: new Date(Date.now() - 1000),
+							})
+							.where(eq(sourcePrivacyAssessments.id, a.assessment.id));
+					const result = await preview(tx);
+					assert(result.status === 200);
+					const entry = result.entries.find(
+						(r) => r.intentId === backfillSource.id,
+					);
+					if (["partial", "legacy", "other_sender"].includes(damage))
+						assert.equal(entry, undefined, damage);
+					if (["withdrawn", "expired"].includes(damage))
+						assert.equal(entry?.status, "current_evidence_unavailable", damage);
+					if (damage === "history")
+						assert.equal(
+							result.entries.find((r) => r.intentId === source.id)?.status,
+							"candidate_history_review",
+						);
+					throw rollbackMarker;
+				}),
+				(e) => e === rollbackMarker,
+			);
+		}
+
+		// A real wait on the later accepted source must not return an earlier entry
+		// whose current sender-sharing proof has expired while the page was assembled.
+		const laterAssessment = await changeSourcePrivacy(
+			db,
+			actor,
+			box,
+			command(backfillSource.id, 0, true),
+		);
+		assert(laterAssessment.assessment);
+		const firstInOrder =
+			source.id < backfillSource.id ? source : backfillSource;
+		const lastInOrder = firstInOrder.id === source.id ? backfillSource : source;
+		const firstAssessmentId =
+			firstInOrder.id === source.id
+				? candidateA.assessmentId
+				: laterAssessment.assessment.id;
+		const [firstAssessment] = await db
+			.select()
+			.from(sourcePrivacyAssessments)
+			.where(eq(sourcePrivacyAssessments.id, firstAssessmentId));
+		const shortExpiry = Date.now() + 2000;
+		const pageBlocker = await pool.connect();
+		let pendingPage: ReturnType<typeof previewHistoricalBackfill> | undefined;
+		try {
+			await db
+				.update(sourcePrivacyAssessments)
+				.set({ expiresAt: new Date(shortExpiry) })
+				.where(eq(sourcePrivacyAssessments.id, firstAssessmentId));
+			await pageBlocker.query("begin");
+			await pageBlocker.query(
+				"select id from app.outbox where id=$1 for update",
+				[lastInOrder.id],
+			);
+			const {
+				rows: [{ pid }],
+			} = await pageBlocker.query("select pg_backend_pid() pid");
+			pendingPage = previewHistoricalBackfill(db, actor, box, backfillWindow);
+			const deadline = Date.now() + 1300;
+			let waiting = false;
+			while (Date.now() < deadline) {
+				await pageBlocker.query("select pg_stat_clear_snapshot()");
+				const {
+					rows: [r],
+				} = await pageBlocker.query(
+					"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid)) and query ilike '%outbox%') waiting",
+					[pid],
+				);
+				if (r.waiting) {
+					waiting = true;
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert(waiting, "actual later source read waits after earlier proof");
+			await new Promise((resolve) =>
+				setTimeout(resolve, Math.max(0, shortExpiry - Date.now() + 100)),
+			);
+			await pageBlocker.query("commit");
+			const result = await pendingPage;
+			assert(result.status === 200);
+			assert.equal(
+				result.entries.find((e) => e.intentId === firstInOrder.id)?.status,
+				"current_evidence_unavailable",
+			);
+			assert(
+				["ready_for_explicit_capture", "already_captured"].includes(
+					result.entries.find((e) => e.intentId === lastInOrder.id)?.status ??
+						"",
+				),
+			);
+			await db
+				.update(sourcePrivacyAssessments)
+				.set({ expiresAt: firstAssessment.expiresAt })
+				.where(eq(sourcePrivacyAssessments.id, firstAssessmentId));
+			const input = {
+				window: backfillWindow,
+				intentId: backfillSource.id,
+				assessmentId: laterAssessment.assessment.id,
+				operationId: randomUUID(),
+				confirmCapture: true,
+			};
+
+			// Simulate a delayed final wrapper clock after the nested capture has
+			// completed. The database clock (not a mocked clock) expires the source.
+			const wrapperExpiry = Date.now() + 2000;
+			await db
+				.update(sourcePrivacyAssessments)
+				.set({ expiresAt: new Date(wrapperExpiry) })
+				.where(eq(sourcePrivacyAssessments.id, laterAssessment.assessment.id));
+			let wrapperClocks = 0,
+				delayed = false;
+			const delayedDb = drizzle(pool, {
+				schema: fullSchema,
+				logger: {
+					logQuery(query) {
+						if (
+							query === "select clock_timestamp() at" &&
+							++wrapperClocks === 3
+						) {
+							delayed = true;
+							Atomics.wait(
+								new Int32Array(new SharedArrayBuffer(4)),
+								0,
+								0,
+								Math.max(0, wrapperExpiry - Date.now() + 100),
+							);
+						}
+					},
+				},
+			});
+			try {
+				assert.equal(
+					(await captureHistoricalBackfillEntry(delayedDb, actor, box, input))
+						.status,
+					409,
+				);
+				assert(
+					delayed,
+					"capture reached the wrapper final clock after nested writes",
+				);
+				assert.equal(
+					(
+						await db
+							.select()
+							.from(reviewedLearningEvents)
+							.where(eq(reviewedLearningEvents.intentId, backfillSource.id))
+					).length,
+					0,
+				);
+				assert.equal(
+					(
+						await db
+							.select()
+							.from(reviewedCaptureReceipts)
+							.where(eq(reviewedCaptureReceipts.id, input.operationId))
+					).length,
+					0,
+				);
+				assert.equal(
+					(
+						await db
+							.select()
+							.from(learningObservations)
+							.where(eq(learningObservations.sourceId, backfillSource.id))
+					).length,
+					0,
+				);
+			} finally {
+				await db
+					.update(sourcePrivacyAssessments)
+					.set({ expiresAt: laterAssessment.assessment.expiresAt })
+					.where(
+						eq(sourcePrivacyAssessments.id, laterAssessment.assessment.id),
+					);
+			}
+			const captures = await Promise.all([
+				captureHistoricalBackfillEntry(db, actor, box, input),
+				captureHistoricalBackfillEntry(db, actor, box, input),
+			]);
+			assert(captures.every((c) => c.status === 200));
+			assert.equal(
+				captures.filter((c) => c.status === 200 && !c.replayed).length,
+				1,
+			);
+			assert.equal(
+				(
+					await captureHistoricalBackfillEntry(db, actor, box, {
+						...input,
+						operationId: randomUUID(),
+					})
+				).status,
+				409,
+			);
+			const [recorded] = await db
+				.select()
+				.from(reviewedLearningEvents)
+				.where(eq(reviewedLearningEvents.intentId, backfillSource.id));
+			assert(recorded);
+			const revisions = await db
+				.select()
+				.from(reviewedCandidateRevisions)
+				.where(eq(reviewedCandidateRevisions.eventId, recorded.id));
+			assert.equal(revisions.length, 1);
+			const after = await preview(db);
+			assert(after.status === 200);
+			assert.equal(
+				after.entries.find((e) => e.intentId === backfillSource.id)?.status,
+				"already_captured",
+			);
+			assert.equal(
+				(await db.select().from(outbox).where(eq(outbox.id, backfillSource.id)))
+					.length,
+				1,
+			);
+		} finally {
+			await pageBlocker.query("rollback");
+			await pendingPage;
+			pageBlocker.release();
+			await db
+				.update(sourcePrivacyAssessments)
+				.set({ expiresAt: firstAssessment.expiresAt })
+				.where(eq(sourcePrivacyAssessments.id, firstAssessmentId));
+			// Explicit teardown of synthetic backfill capture before independent scenarios.
+			await db
+				.delete(reviewedLearningEvents)
+				.where(eq(reviewedLearningEvents.intentId, backfillSource.id));
+			await db
+				.delete(learningObservations)
+				.where(eq(learningObservations.sourceId, backfillSource.id));
+			await db
+				.delete(sourcePrivacyAssessments)
+				.where(eq(sourcePrivacyAssessments.id, laterAssessment.assessment.id));
+		}
+
 		const proposalId = randomUUID();
 		const proposedContent = (fragment: string) => ({
 			subject: "synthetic_admission",
@@ -1972,6 +2415,9 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 		);
 		await revokeWhileWaiting(sender, () =>
 			changeSourcePrivacy(db, actor, box, first),
+		);
+		await revokeWhileWaiting(sender, () =>
+			previewHistoricalBackfill(db, actor, box, backfillWindow),
 		);
 		await revokeWhileWaiting(
 			owner,

@@ -101,8 +101,9 @@ propagate revoked evidence into current approval/selection eligibility.
 The [terminal source retention barrier](SOURCE_LEARNING_RETENTION.md) now blocks
 source eligibility, and its bounded attributable-payload erasure preserves
 source and policy ancestry. Remaining W25/K01 work includes configured promotion
-workflow integration beyond recorded factual approvals, retention operations and
-explicitly scoped historical backfill. Real URL ingestion requires approved sources and SSRF/
+workflow integration beyond recorded factual approvals and operational retention.
+Sender-scoped [historical backfill](HISTORICAL_BACKFILL.md) provides a bounded
+current preview and explicit single-source capture without historical sends. Real URL ingestion requires approved sources and SSRF/
 freshness controls. K03/K04 budget/conversation/category integration and W27
 source/draft UI remain later gated work. Actual owner review, G5 exit, AI
 feasibility and notification activation remain open. The tracker retains W25 as
