@@ -2163,3 +2163,21 @@ conversation aggregation. Test missing/duplicate IDs, out-of-order history,
 ambiguous references, cycles, cross-mailbox/tenant isolation, revocation and
 revalidation. Settle the conversation model before making unified list/counts
 claim thread semantics. Keep all AI/notification and live-customer gates unchanged.
+
+### W16 — Explicit-reference planning checkpoint
+
+The first conversation-model increment adds a disconnected, deterministic
+mailbox-scoped planner. Complete revision-fenced metadata is mandatory; incomplete
+headers/inventories and exceeded budgets produce no proposals. Full-MIME hash and
+size distinguish equivalent provider copies from colliding Message-IDs. Missing
+ancestors connect siblings without subject guesses. Cycles and durable manual
+separation bridges block whole components, preserving existing membership.
+`CONVERSATION_MODEL.md` records loader, identity, alias and transaction requirements
+before wiring. No provider/database/UI behavior changes in this increment.
+
+Eight targeted tests pass, including aggregate count/byte limits. All 90 repository
+unit tests, type checks and lint pass on the final increment. Public HTTPS health
+returned `status: ok`. Independent review found no blocker in the isolated
+planner and required persistence coverage for canonical reuse across blocked
+components and substantiated header/inventory completeness. W16 remains the sole
+active task, 11/40 done; deployment remains the previously qualified W19 release.
