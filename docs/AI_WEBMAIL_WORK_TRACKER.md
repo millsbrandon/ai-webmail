@@ -1700,3 +1700,33 @@ No live schema change or worker/web hook is included. Next: scoped bounded
 services, atomic save/send/discard integration, exact-attempt fencing, recovery
 and visible status before enabling provider drafts. Production remains PR49
 with 26 migrations; W19 is still the sole active implementation task.
+
+### W19 — Atomic app draft/mirror transactions
+
+PR53 `1a20f79009db3d08963ec8eb286c10ff878d65aa` passed exact push CI
+`52673003874`. Continue on `feat/W19-draft-mirror-transactions`. Existing mirror
+heads now follow save/send/discard transactions even while provider processing
+is paused. Saves advance desired version/actor and cancel only unsubmitted
+appends. Submitted evidence and queued retirement survive. Sending blocks on
+submitting/pending/uncertain/conflicted sync, then records outbox and removal
+state atomically. Discard retains uncertain evidence, and late saves cannot
+resurrect removed/missing mirrored drafts.
+
+Independent review found an exact lost-response discard retry returning a false
+conflict. A scoped removed-head check now precedes absent-row version comparison;
+the original ID/version retry succeeds without modifying evidence. Re-review
+found no remaining blocker. Integration covers two editors, viewer/owner-without-
+grant and cross-mailbox denial, immutable earlier attempts, paused-workflow
+removal, repeat sends/discards, preserved retirement and a concurrent save/send
+race. Lint/typecheck, 77 unit, 56 integration and 29 Chromium tests pass (one
+opt-in performance case skipped), and both builds pass. Numbered cloud-sync
+copies of generated Next type files caused repeated duplicate declarations;
+a narrowly scoped TypeScript exclusion now leaves canonical types and source
+checked, and builds pass with those duplicate files present.
+
+No new mirrors are registered and provider processing remains disconnected.
+No migration is added in this increment. Production remains PR49; before a
+future deployment this code requires the ledger migrations from PR53. Next:
+bounded registration/attempt preparation and worker callbacks, followed by
+recovery/status UI and owned-provider qualification. Source/staged secret scans
+precede publication; W19 remains active.
