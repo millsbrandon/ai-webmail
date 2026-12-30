@@ -480,6 +480,8 @@ export const mailFolders = app.table(
 );
 
 export type ThreadHeaderEvidence = {
+	/** Positive observed identifiers, including duplicated/incomplete fields. */
+	observedIds?: string[];
 	source: "mime";
 	complete: boolean;
 	invalid: boolean;
@@ -597,6 +599,11 @@ export const conversations = app.table(
 			"conversation_not_self_alias",
 			sql`${t.mergedIntoId} is null or ${t.mergedIntoId} <> ${t.id}`,
 		),
+		index("conversation_alias_targets").on(
+			t.organizationId,
+			t.mailboxId,
+			t.mergedIntoId,
+		),
 		check("conversation_revision_valid", sql`${t.revision} > 0`),
 	],
 );
@@ -610,6 +617,7 @@ export const conversationMessages = app.table(
 		conversationId: uuid("conversation_id").notNull(),
 		contentHash: text("content_hash").notNull(),
 		size: integer("size").notNull(),
+		linkKeys: jsonb("link_keys").$type<string[]>().notNull().default([]),
 		headerEvidence: jsonb("header_evidence").$type<ThreadHeaderEvidence>(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
@@ -635,6 +643,7 @@ export const conversationMessages = app.table(
 				conversations.id,
 			],
 		}).onDelete("cascade"),
+		index("conversation_message_links").using("gin", t.linkKeys),
 		index("conversation_message_members").on(
 			t.organizationId,
 			t.mailboxId,

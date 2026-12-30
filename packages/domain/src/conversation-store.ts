@@ -12,9 +12,11 @@ import {
 } from "@ai-webmail/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { loadConversationClosure } from "./conversation-closure";
 import { planConversationMerges } from "./conversation-merges";
 import { planConversations } from "./conversation-plan";
 import type { MailboxScope } from "./mail-reconciliation";
+import { supportedThreadIdentifier } from "./thread-header-evidence";
 
 type Status = "pending" | "complete" | "limited" | "ambiguous";
 const limit = 10_000;
@@ -112,21 +114,13 @@ export function reconcileConversations(
 		const [activeSize] = await tx
 			.select({
 				count: sql<number>`count(*)::int`,
-				bytes: sql<string>`coalesce(sum(octet_length((${mailMessages.replyHeaders}->'threadEvidence')::text)),0)::bigint`,
+				bytes: sql<string>`coalesce(sum(octet_length(jsonb_build_object('evidence',${mailMessages.replyHeaders}->'threadEvidence','legacyId',${mailMessages.replyHeaders}->'messageId','legacyReferences',${mailMessages.replyHeaders}->'references')::text)),0)::bigint`,
 			})
 			.from(mailMessages)
 			.where(scoped(mailMessages));
-		const [retainedSize] = await tx
-			.select({
-				count: sql<number>`count(*)::int`,
-				bytes: sql<string>`coalesce(sum(octet_length(${conversationMessages.headerEvidence}::text)),0)::bigint`,
-			})
-			.from(conversationMessages)
-			.where(scoped(conversationMessages));
 		if (
 			activeSize.count > limit ||
-			retainedSize.count > limit ||
-			BigInt(activeSize.bytes) + BigInt(retainedSize.bytes) > 8n * 1024n * 1024n
+			BigInt(activeSize.bytes) > 8n * 1024n * 1024n
 		)
 			return finish("limited", previous?.inputDigest ?? "");
 
@@ -136,28 +130,45 @@ export function reconcileConversations(
 				contentHash: mailMessages.contentHash,
 				size: mailMessages.size,
 				evidence: sql<ThreadHeaderEvidence | null>`${mailMessages.replyHeaders}->'threadEvidence'`,
+				legacyId: sql<
+					string | null
+				>`${mailMessages.replyHeaders}->>'messageId'`,
+				legacyReferences: sql<
+					string[] | null
+				>`${mailMessages.replyHeaders}->'references'`,
 			})
 			.from(mailMessages)
 			.where(scoped(mailMessages))
 			.orderBy(asc(mailMessages.id))
 			.limit(limit + 1);
-		const identities = await tx
-			.select()
-			.from(conversationMessages)
-			.where(scoped(conversationMessages))
-			.orderBy(asc(conversationMessages.id))
-			.limit(limit + 1);
-		const groups = await tx
-			.select()
-			.from(conversations)
-			.where(scoped(conversations))
-			.limit(limit * 2 + 1);
-		if (
-			rows.length > limit ||
-			identities.length > limit ||
-			groups.length > limit * 2
-		)
-			return finish("limited", previous?.inputDigest ?? "");
+		const contentHashes = [
+			...new Set(
+				rows.flatMap((row) => (row.contentHash ? [row.contentHash] : [])),
+			),
+		];
+		const seed = await loadConversationClosure(
+			tx,
+			scope,
+			contentHashes,
+			BigInt(activeSize.bytes),
+			true,
+		);
+		if (!seed.complete) return finish("limited", previous?.inputDigest ?? "");
+		const identities = seed.identities;
+		const linkKeys = (row: (typeof rows)[number]) =>
+			[
+				...new Set(
+					[
+						row.legacyId,
+						...(row.legacyReferences ?? []),
+						row.evidence?.messageId,
+						row.evidence?.inReplyTo,
+						...(row.evidence?.references ?? []),
+						...(row.evidence?.observedIds ?? []),
+					].filter(supportedThreadIdentifier),
+				),
+			].sort();
+
 		const inputDigest = createHash("sha256")
 			.update(JSON.stringify(rows))
 			.digest("hex");
@@ -182,13 +193,13 @@ export function reconcileConversations(
 			contentHash: row.contentHash as string,
 			size: row.size,
 			headerEvidence: row.evidence,
+			linkKeys: linkKeys(row),
 		}));
 		if (additions.length) {
-			const insertedGroups = await tx
+			await tx
 				.insert(conversations)
 				.values(additions.map((row) => ({ ...scope, id: row.conversationId })))
 				.returning();
-			groups.push(...insertedGroups);
 			const inserted = await tx
 				.insert(conversationMessages)
 				.values(additions)
@@ -202,27 +213,36 @@ export function reconcileConversations(
 		let upgrades = 0;
 		for (const row of rows) {
 			const identity = byContent.get(`${row.contentHash}:${row.size}`);
+			if (!identity || upgrades >= batchSize) continue;
+			const keys = [
+				...new Set([...identity.linkKeys, ...linkKeys(row)]),
+			].sort();
+			const evidence =
+				row.evidence &&
+				(!identity.headerEvidence ||
+					(!identity.headerEvidence.complete && row.evidence.complete))
+					? row.evidence
+					: identity.headerEvidence;
 			if (
-				!identity ||
-				!row.evidence ||
-				identity.headerEvidence?.complete ||
-				upgrades >= batchSize
+				evidence === identity.headerEvidence &&
+				JSON.stringify(keys) === JSON.stringify([...identity.linkKeys].sort())
 			)
 				continue;
-			if (identity.headerEvidence && !row.evidence.complete) continue;
 			await tx
 				.update(conversationMessages)
-				.set({ headerEvidence: row.evidence })
+				.set({ headerEvidence: evidence, linkKeys: keys })
 				.where(
 					and(
 						scoped(conversationMessages),
 						eq(conversationMessages.id, identity.id),
 					),
 				);
-			identity.headerEvidence = row.evidence;
+			identity.headerEvidence = evidence;
+			identity.linkKeys = keys;
 			upgrades++;
 			changed = true;
 		}
+
 		const copies = await tx
 			.select()
 			.from(conversationCopies)
@@ -256,12 +276,32 @@ export function reconcileConversations(
 			)
 		)
 			return finish("pending", inputDigest);
+		const closure = await loadConversationClosure(
+			tx,
+			scope,
+			contentHashes,
+			BigInt(activeSize.bytes),
+		);
+		if (!closure.complete) return finish("limited", inputDigest);
+		const relevant = closure.identities;
+		const groups = relevant.length
+			? await tx
+					.select()
+					.from(conversations)
+					.where(
+						and(
+							scoped(conversations),
+							sql`${conversations.id} = any(${sql.param([...new Set(relevant.map((identity) => identity.conversationId))])}::uuid[])`,
+						),
+					)
+			: [];
+
 		const plan = planConversations(scope, {
 			...scope,
 			revision: String(previous?.revision ?? 0),
 			complete: true,
 			separations: [],
-			messages: identities.map((row) => ({
+			messages: relevant.map((row) => ({
 				...scope,
 				id: row.id,
 				contentHash: row.contentHash,
@@ -283,7 +323,7 @@ export function reconcileConversations(
 		const activeGroups = groups.filter((group) => group.mergedIntoId === null);
 		const decision = planConversationMerges(
 			activeGroups,
-			identities,
+			relevant,
 			plan.components,
 		);
 		for (const merge of decision.merges) {

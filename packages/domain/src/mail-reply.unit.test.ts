@@ -68,6 +68,7 @@ test("MIME keeps Reply-To and wire reference case separate from reconciliation I
 	assert.deepEqual(parsed.message.replyHeaders, {
 		threadEvidence: {
 			source: "mime",
+			observedIds: ["Case@Example.test", "Earlier@Example.test"],
 			complete: true,
 			invalid: false,
 			truncated: false,

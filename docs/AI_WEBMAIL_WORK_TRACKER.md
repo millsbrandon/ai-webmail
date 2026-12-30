@@ -2279,3 +2279,30 @@ isolated database was upgraded and schema generation reports no drift. Seven new
 persistence integration tests and four merge-planning unit tests cover the behavior
 above. Review is source-only by the independent agent; test execution is recorded
 from the implementer's runs. Browser/UI behavior is unchanged and not newly claimed.
+
+### W16 — Bounded active-inventory closure
+
+Persistence is pushed as `b7c574b8798517fdf1679650114a5a627ddd022d` in
+[PR #71](https://github.com/millsbrandon/ai-webmail/pull/71); exact push
+[CI 52700613438](https://github.com/millsbrandon/ai-webmail/actions/runs/52700613438)
+passed. Continue `feat/W16-conversation-closure`.
+
+Migration 0039 indexes positive identifier evidence. The loader seeds active
+content identities and expands all matching historical keys/duplicate owners and
+full existing membership, with cumulative limits before any merge. Unrelated
+unknown tombstones remain retained/quarantined instead of blocking active mail.
+Matching incomplete history still produces pending; exhausted closure produces
+limited. Completeness is explicitly available active inventory plus resolved
+historical links, not recovery of all historical correspondence. A 10,001-identity
+unrelated archive fixture now allows current grouping; linking that oversized
+history correctly preserves membership and reports limited.
+
+Final local checks: 101 unit and 77 integration tests, typecheck, lint and worker
+build pass. Fresh scratch migration through 39, insertion of synthetic incomplete
+historical evidence, then upgrade to 40 verifies positive-key retention; schema
+generation reports no drift. Independent source review found no blocker and
+required documenting that missing old identifiers cannot be reconstructed. The
+loader uses final closure, not seed rows, for membership planning; regression
+coverage caught and corrected that intermediate implementation error. No worker or
+UI wiring/deployment yet. Next: scoped thread reader and revision-fenced manual
+corrections; W16 remains active, 11/40 complete.

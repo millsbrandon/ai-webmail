@@ -147,3 +147,42 @@ Tests cover copies/reimports, aliases, collisions, sealed bridges, incomplete
 metadata, mailbox deletion, revision/scope rejection, resumable batches, concurrent
 idempotency and the database-side byte guard. Full conversation reader, explicit
 audited split/merge and practical partial-completeness handling remain W16 work.
+
+## Active-inventory closure (supersedes the global lifetime limit)
+
+Migration 0039 indexes positive identifier keys separately from overall header
+completeness. MIME parsing retains supported identifiers observed in duplicate or
+truncated selected fields without claiming those fields are complete. Existing
+retained evidence backfills known own IDs, parents and references; identifiers
+already discarded by older code cannot be reconstructed by this migration.
+
+Reconciliation now seeds exact content identities present in the active provider
+inventory. It expands all matching positive keys, duplicate owners and **full
+existing conversation membership** before planning any merge. Each frontier is
+scope-bound and preflighted in PostgreSQL; limits apply cumulatively to the union:
+10,000 identities, 8 MiB of active/retained metadata, 200,000 unique keys and 100
+expansion rounds. Exhaustion leaves grouping limited without finalizing an
+intermediate proposal. These are bounded active-inventory/reachable-history limits,
+not a cap on unrelated lifetime history. A regression stores 10,001 unrelated
+historical identities without blocking current mail, then confirms that linking
+the oversized group makes reconciliation limited and preserves membership.
+
+Inactive unknown identities without usable links and outside active membership
+are quarantined from automatic inference, not deleted. Their hash, membership and
+sealed policy remain available for exact-copy reimport. Unknown identities with
+matching observed keys, or belonging to an active conversation, are included and
+keep that reconciliation pending. Reimport triggers closure expansion again.
+
+**Complete means complete over the available active provider inventory and
+resolved historical links. It does not mean complete historical correspondence.**
+The reader must state this distinction and show pending/limited/ambiguous status;
+it may not imply unavailable historical mail was recovered. Old tombstones whose
+identifiers were never stored remain quarantined until an exact available copy
+supplies evidence. This resolves the unrelated-history activation limitations of
+the previous checkpoint; scoped reader presentation and atomic manual-correction
+revisions remain required before activation.
+
+Independent review found no blocker in this refinement. Tests cover historical
+bridges, incomplete matching owners, inactive members of sealed groups, unknown
+reimport and cumulative oversized closure. No polling or reader wiring is added
+by this checkpoint.
