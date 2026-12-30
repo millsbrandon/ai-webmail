@@ -26,6 +26,8 @@ import { getAccessibleMailbox, type MailboxActor } from "./mailbox-access";
 import { priceProposalBase } from "./price-proposal";
 import { loadSourceConsent } from "./source-consent";
 
+import { erasedSourceReason } from "./source-retention";
+
 const object = (v: unknown): v is Record<string, unknown> =>
 	!!v && typeof v === "object" && !Array.isArray(v);
 const uuid = (v: unknown): v is string =>
@@ -248,7 +250,14 @@ async function changeApproval(
 			const h = await getHead(tx, a, box, c.scopeDigest);
 			if (h && !headScope(h, mode)) return { status: 409 };
 			const [receipt] = await tx
-				.select()
+				.select({
+					id: policyApprovalDecisions.id,
+					headId: policyApprovalDecisions.headId,
+					actorId: policyApprovalDecisions.actorId,
+					requestHash: policyApprovalDecisions.requestHash,
+					factId: policyApprovalDecisions.factId,
+					version: policyApprovalDecisions.version,
+				})
 				.from(policyApprovalDecisions)
 				.where(eq(policyApprovalDecisions.id, c.operationId));
 			if (receipt)
@@ -280,6 +289,18 @@ async function changeApproval(
 					);
 				if (!node) return { status: 404 };
 				if (node.revoked) return { status: 409 };
+				const [provenance] = await tx
+					.select({ erasedAt: policyApprovalValues.erasedAt })
+					.from(policyApprovalValues)
+					.where(
+						and(
+							eq(policyApprovalValues.organizationId, a.organizationId),
+							eq(policyApprovalValues.mailboxId, box),
+							eq(policyApprovalValues.factId, node.id),
+						),
+					)
+					.limit(1);
+				const erasedAt = provenance?.erasedAt ?? (!provenance ? now : null);
 				await tx
 					.update(policyApprovalNodes)
 					.set({ revoked: true })
@@ -300,7 +321,8 @@ async function changeApproval(
 						action: "revoke",
 						actorId: a.userId,
 						requestHash,
-						reason: c.reason,
+						reason: erasedAt ? erasedSourceReason : c.reason,
+						erasedAt,
 						createdAt: now,
 					})
 					.onConflictDoNothing()
@@ -564,7 +586,11 @@ async function readApproval(
 		if (!identity) return { status: 404 };
 		const { scope, condition } = identity;
 		const decisions = await tx
-			.select()
+			.select({
+				id: policyApprovalDecisions.id,
+				action: policyApprovalDecisions.action,
+				actorId: policyApprovalDecisions.actorId,
+			})
 			.from(policyApprovalDecisions)
 			.where(eq(policyApprovalDecisions.factId, factId))
 			.limit(3);
@@ -573,6 +599,7 @@ async function readApproval(
 			return { status: 404 };
 		const [v] = await tx
 			.select({
+				erasedAt: policyApprovalValues.erasedAt,
 				confirmation: policyApprovalValues.confirmation,
 				calendarRevisionId: policyApprovalValues.calendarRevisionId,
 				approverId: policyApprovalValues.approverId,
@@ -593,6 +620,7 @@ async function readApproval(
 			.for("share");
 		if (
 			!v ||
+			v.erasedAt ||
 			(mode === "default"
 				? v.confirmation !== "reviewed_default_policy_v1" ||
 					v.calendarRevisionId !== null

@@ -249,7 +249,8 @@ export async function changeSourcePrivacy(
 			const current = await latest(tx, actor, mailboxId, command.intentId);
 			if (
 				(current?.version ?? 0) !== command.expectedVersion ||
-				current?.terminal
+				current?.terminal ||
+				current?.erasedAt
 			)
 				return { status: 409 };
 			if (command.action === "withdraw" && !current) return { status: 404 };

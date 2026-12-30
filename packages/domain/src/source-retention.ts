@@ -50,6 +50,27 @@ export async function sourceLearningBlocked(
 			.limit(1)
 	)[0];
 }
+export const erasedSourceReason = "Source learning erased";
+/** Caller holds a mailbox lock and has scoped the source identity. */
+export async function sourceErasedAt(
+	db: WebmailDatabase,
+	a: MailboxActor,
+	box: string,
+	intentId: string,
+) {
+	const [row] = await db
+		.select({ at: sourceLearningBlocks.erasedAt })
+		.from(sourceLearningBlocks)
+		.where(
+			and(
+				eq(sourceLearningBlocks.organizationId, a.organizationId),
+				eq(sourceLearningBlocks.mailboxId, box),
+				eq(sourceLearningBlocks.intentId, intentId),
+			),
+		)
+		.limit(1);
+	return row?.at ?? null;
+}
 /** A terminal eligibility block. Retained payload erasure is a separate, unfinished operation. */
 export async function blockSourceLearning(
 	db: WebmailDatabase,

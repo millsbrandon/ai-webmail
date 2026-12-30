@@ -42,7 +42,8 @@
 		"./extraction-preview": "./src/extraction-preview.ts",
 		"./extraction-records": "./src/extraction-records.ts",
 		"./source-retention": "./src/source-retention.ts",
-		"./source-retention-inventory": "./src/source-retention-inventory.ts"
+		"./source-retention-inventory": "./src/source-retention-inventory.ts",
+		"./source-payload-erasure": "./src/source-payload-erasure.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
