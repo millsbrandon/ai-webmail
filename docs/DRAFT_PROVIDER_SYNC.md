@@ -321,3 +321,22 @@ as the worker/schema; merely disabling provider processing does not make an old
 web server that ignores conflicts safe. Keep the current compatible release while
 resolving those heads. Owned-provider external-edit qualification remains separate
 from the local observation tests.
+
+
+## Owned-mailbox activation
+
+PR62's observation release is deployed with 36 migrations. Owned-provider tests
+verified external changed-copy preservation, original disappearance detection,
+blocked send/no outbox, idempotent owner detachment, and later local edit/discard
+without touching the external copy. One synthetic external draft intentionally
+remains for inspection. A separate mirrored reply sent through normal service
+operation reached the owned Inbox with a byte-exact attachment; its tracked draft
+copy was retired afterward.
+
+The feature is now enabled for the explicitly selected owned test mailbox only.
+Normal scheduled save and discard processing passed (64,496 ms and 60,786 ms,
+respectively). Both are individual observations, not latency guarantees. Temporary
+sessions/principals/scripts are removed; private receipts and synthetic mail remain.
+Owner settings now support normal folder selection/pause and recovery. W19 still
+requires edit leases and conflict comparison; provider activation is not complete
+project acceptance. Keep all existing AI/notification gates unchanged.

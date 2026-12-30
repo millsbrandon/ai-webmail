@@ -90,7 +90,7 @@ Gate status: LIVE MANUAL WORKFLOWS IN REVIEW. W17 fixture presentation was accep
 |---|---|---|---|---|
 | W17 | Build responsive shell/list/thread navigation | done | Eight target viewport widths in both themes; no overflow/header overlap; thread back/scroll, keyboard focus and axe pass | A10 |
 | W18 | Build search, labels, folders and per-user read state | review | D022 preview and D026 scoped cache search, counts and personal marks tested. Shared labels and guarded move/recovery deployed and owned-mailbox qualified; provider stars and owned-fixture freshness qualified; remaining route/workflow acceptance tracked below | A01,A02 |
-| W19 | Build composer and draft version/sync | in_progress | Versioned shared drafts, reviewed sending, attachments and reply/forward deployed; recipient groups pass PR37 checks. IMAP Drafts reconciliation remains open | A07,A15 |
+| W19 | Build composer and draft version/sync | in_progress | Versioned shared drafts, sending, attachments, recipient groups and provider mirroring/recovery deployed and owned-mailbox qualified. Edit leases and explicit conflict comparison remain open | A07,A15 |
 | W20 | Build internal notes, attribution and assignment | review | No internal content in customer MIME; actor recorded | A02,A07 |
 
 Exit: task evidence reviewed; failures resolved or explicitly blocking. Gate signature and release impact recorded before next phase.
@@ -1983,3 +1983,65 @@ schema generation reports no drift. Unrelated regenerated screenshots restored.
 Source/staged scans precede publication. Live remains PR60 with 35 migrations and
 provider drafts disabled. Next: exact CI, deployment and owned external-edit
 qualification before activation. W19 remains the sole active task.
+
+### W39/W19 — External-edit observation deployed and owned-provider recovery verified
+
+PR62 `70e53da1aac136d149e46cd79434df6f96a5140b` passed exact push CI
+`52682829398`. The source archive was hash-verified on the existing server;
+pre-build and pre-switch backups passed archive listing. Linux web/worker builds
+passed and migration 0035 brought production to 36 migrations. Both services and
+public/loopback health checks pass. Actual web/worker process environments were
+checked without displaying secrets; provider draft processing remains off.
+
+An independently reviewed isolated owned-provider test mirrored one new synthetic
+draft and recorded a matching observation. It simulated an external client by
+appending and byte-verifying a changed copy, retaining a private receipt, then
+retiring only the exact original synthetic UID. The app's read-only observer
+flagged the missing original; authenticated HTTPS send returned conflict and
+created no outbox intent. The owner's exact detachment retry was idempotent.
+Subsequent app edit/discard preserved the changed external copy byte-for-byte;
+no replacement or cleanup authority was invented from its copied app headers.
+No SMTP mail was sent in this test. One clearly named synthetic external draft
+is intentionally retained in provider Drafts for inspection. Original settings
+were restored, temporary principal/session/grants and remote script removed, and
+normal worker operation resumed. Public health remains ok.
+
+Mirrored sending, ordinary scheduled processing and activation are the remaining
+W19 release checks. The next delivery check uses one reviewed owned-recipient
+intent through public HTTPS and observes normal service delivery; it does not
+invoke a mailbox-wide sender from the test script. Other users' normal queued
+messages remain normal service operation, not test-selected work.
+
+The mirrored-send check passed through normal service operation: one exact reviewed
+owned-recipient intent was queued via two identical HTTPS requests, the worker
+recorded SMTP acceptance/Sent storage, and normal polling exposed the received
+message in Inbox. The provider draft preserved reply headers and the attachment;
+public attachment download was byte-exact. Only its tracked draft copy was retired
+after sending. The temporary owner session and remote script were removed; send
+receipt and synthetic mail remain. No manual SMTP queue selector or blind retry
+was used. Independently reviewed test changes removed that potential selector race
+before execution.
+
+Pre-activation inspection found zero enabled mailbox mirror settings and zero
+saved app drafts in the owned test mailbox. The feature gate is now enabled on
+both web and worker through explicit private service overrides; health checks pass.
+Mailbox configuration remains separately gated. Scheduled owned-mailbox save and
+discard qualification is next; no other mailbox is being enabled.
+
+
+Normal scheduled processing passed with no direct queue/transport invocation:
+the synthetic draft reached a verified provider copy after 64,496 ms and normal
+scheduled discard cleanup completed after 60,786 ms. These are single observations
+on one small owned mailbox, not percentiles or a large-mailbox freshness guarantee.
+The explicit provider folder setting remains enabled for the owned test mailbox;
+no other mailbox was enabled. Temporary owner session and remote script were
+removed. Both services and HTTPS health remain good. The last qualification sent
+no mail; the preceding mirrored-send qualification sent one owned test message.
+
+Independent completion-scope review confirms W19 must stay in progress: the
+playbook and earlier tracker evidence still require edit leases and conflict
+comparison. Optimistic version rejection/reload preserves data but does not fulfill
+those written controls. Continue W19 with lease acquisition/renewal/expiry,
+competing editors/revocation/reconnect and an accessible comparison retaining local
+edits. Keep version validation authoritative. W15 broader-provider/large-mailbox,
+W33 physical-device and W24 actual owner review remain separate open acceptance.
