@@ -1,7 +1,8 @@
 # W23 conditional follow-up safety
 
-Conditional follow-up implementation is locally qualified and awaiting exact-commit
-CI/release qualification. Manual scheduling is deployed separately. This work
+Conditional follow-up implementation passed exact-commit CI and is deployed.
+Owned-mailbox public qualification verified refusal when conversation evidence
+is incomplete; positive dispatch remains synthetic fake-transport evidence. This work
 does not enable AI replies or notifications.
 
 The explicit action will be “cancel if the conversation changes”, attached to
@@ -54,8 +55,9 @@ The opt-in is off by default and available only on scheduled reply drafts.
 Converting to a new message clears it. Exact retries preserve the original
 schedule and condition revision. Explicit cancellation is idempotent and clears
 waiting explanations. Resubmission always requires a new reviewed intent.
-Waiting/Needs reply lifecycle views and cancelled-intent redraft UX remain W23
-work; this checkpoint does not claim those flows complete.
+Cancelled-intent redrafting is implemented in the next local increment; see
+`evidence/W23-cancelled-redrafts/README.md`. Waiting/Needs reply lifecycle views
+remain W23 work; this checkpoint does not claim those flows complete.
 
 Lifecycle views must describe facts. Waiting can mean an explicitly armed
 follow-up; a cancelled or uncertain one needs review. “Needs reply” requires
@@ -70,3 +72,20 @@ must cover all of these, including corrections that are later reversed,
 restarts, grant revocation, source-copy replacement, stale/failed polls and
 concurrent cancellation/submission. New replies lacking reliable threading
 must be treated conservatively; no claim of exhaustive reply recognition.
+
+## Remaining lifecycle view implementation
+
+Independent acceptance review confirms that Waiting and Needs review alone do
+not satisfy the named Needs reply view. Implement explicit manual work state,
+with actor/time/version, current mailbox capability checks and conflict handling.
+Needs reply must mean an authorized person marked work as requiring a response;
+it must not infer customer intent from every inbound message or cancelled send.
+Waiting must distinguish a manually marked waiting state from an armed conditional
+follow-up. Explicit Clear/Done removes manual work state; uncertain SMTP never
+silently completes it.
+
+Bind manual state to durable logical provenance. Resolve aliases and preserve
+state across provider-copy replacement and manual split/merge; conflicting
+merged work states must remain visible for review rather than silently choosing
+one. Tests must compare scoped lists/counts, revocation, simultaneous edits,
+corrections and copy changes. This is a planned W23 increment, not delivered UI.

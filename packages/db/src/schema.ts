@@ -748,6 +748,7 @@ export type FollowupConditionEvidence = {
 export const outbox = app.table(
 	"outbox",
 	{
+		replySourceLogicalId: uuid("reply_source_logical_id"),
 		replyHeaders: jsonb("reply_headers").$type<OutgoingReplyHeaders>(),
 		deliveryResult: jsonb("delivery_result").$type<{
 			accepted: string[];
@@ -791,6 +792,7 @@ export const outbox = app.table(
 			.defaultNow(),
 	},
 	(t) => [
+		unique("outbox_scope_id").on(t.organizationId, t.mailboxId, t.id),
 		foreignKey({
 			columns: [t.organizationId, t.mailboxId],
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
@@ -816,6 +818,37 @@ export const outbox = app.table(
 		check(
 			"outbox_state_valid",
 			sql`${t.state} in ('queued','waiting','submitting','sent','sent_copy_failed','partially_sent','delivery_unknown','cancelled')`,
+		),
+	],
+);
+
+// Idempotent redraft receipts survive editing, discard and subsequent submission.
+export const outboxRedrafts = app.table(
+	"outbox_redrafts",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		sourceOutboxId: uuid("source_outbox_id").notNull(),
+		draftId: uuid("draft_id").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.sourceOutboxId],
+			foreignColumns: [outbox.organizationId, outbox.mailboxId, outbox.id],
+		}).onDelete("cascade"),
+		index("redrafts_source_actor").on(
+			t.organizationId,
+			t.mailboxId,
+			t.sourceOutboxId,
+			t.actorId,
+			t.createdAt,
 		),
 	],
 );

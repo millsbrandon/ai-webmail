@@ -651,7 +651,7 @@ export function LiveComposer({
 						expired. Your local text stays here.
 					</p>
 				)}
-				{initialNotice && !existing && <p>{initialNotice}</p>}
+				{initialNotice && <p>{initialNotice}</p>}
 				{content.replyToMessageId && (
 					<p>
 						Reply linked to the original message.{" "}
