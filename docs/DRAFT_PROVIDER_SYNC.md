@@ -150,3 +150,31 @@ late receipts, tombstones, two-copy cleanup after discard during replacement,
 reclamation age/safety, and blocked byte restoration. These services remain
 unwired: targeted retirement, reconciliation, scheduling, status/recovery UI and
 owned-provider qualification are required before enabling provider drafts.
+
+## Exact-copy inspection and retirement protocol
+
+The disconnected retirement seam validates the tracked UID, original folder epoch,
+size, raw hash and Draft/not-Deleted flags. Missing exact UIDs are distinguished
+from changed epochs, missing folders and transport failures. Inspection opens
+read-only. Retirement checkpoints the durable intent and current compose authority
+before mutation; a pre-existing absence also checkpoints a no-write outcome so
+its queued cleanup can complete. Unknown outcomes are only observed, never deleted
+again automatically. Completion atomically schedules the next eligible copy.
+Disabled/rebound accounts and revoked actors do not generate repeated cleanup
+attempts, while already performed operations can still record completion.
+
+The pinned ImapFlow 2.15.2 `messageDelete` implementation has a broad EXPUNGE
+fallback if UIDPLUS disappears during STORE. The app does not call it. Its isolated
+`draft-retire-client.ts` bridge uses public single-UID flag addition followed by
+an explicit single-UID EXPUNGE command through the pinned internal executor.
+There is no broad-command alternative. Capability loss after STORE stops with
+uncertainty; it does not clear flags or replay. This internal-API dependency is an
+explicit compatibility risk: every library upgrade must pass the TLS transcript
+regression and source review. Use a dedicated connection with auto-IDLE disabled.
+
+The local TLS provider fixture verifies exact wire commands, preservation of an
+unrelated Deleted copy, and capability withdrawal during STORE producing no
+EXPUNGE. Unit tests cover invalid/changed identities, revocation callbacks, lost
+responses, read-only recovery and caller mutation. No live provider cleanup has
+been enabled or qualified yet. Scheduling, recovery/status UI and owned-fixture
+acceptance remain open.
