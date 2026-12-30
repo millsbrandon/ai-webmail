@@ -14,6 +14,7 @@ class DraftRequestError extends Error {
 	constructor(
 		public status: number,
 		message: string,
+		public followupConflict = false,
 	) {
 		super(message);
 	}
@@ -74,6 +75,10 @@ export function LiveComposer({
 	const [content, setContent] = useState<MailDraft>(
 		existing ? blank : (initialContent ?? blank),
 	);
+	const [followupEnabled, setFollowupEnabled] = useState(false);
+	const [followupRevision, setFollowupRevision] = useState<string | null>(null);
+	const [followupStatus, setFollowupStatus] = useState("");
+	const [followupRefresh, setFollowupRefresh] = useState(0);
 	const [scheduleEnabled, setScheduleEnabled] = useState(false);
 	const [localTime, setLocalTime] = useState("");
 	const [scheduleChoice, setScheduleChoice] = useState("");
@@ -174,6 +179,7 @@ export function LiveComposer({
 							: response.status === 409
 								? "Conflict: another editor changed this draft. Your edits are still here. Compare the saved version to continue."
 								: "Unable to save or submit. Check your connection and mailbox access, then retry.",
+						detail?.followupConflict === true,
 					);
 				}
 				return await response.json();
@@ -187,6 +193,52 @@ export function LiveComposer({
 		},
 		[organizationId, mailboxId, id],
 	);
+	useEffect(() => {
+		if (!followupEnabled || !content.replyToMessageId || uncertain || sent)
+			return;
+		const task = new AbortController();
+		setFollowupRevision(null);
+		setFollowupStatus("Checking conversation sync…");
+		void call(
+			{
+				kind: "followup_preview",
+				id: content.replyToMessageId,
+				refresh: followupRefresh,
+			},
+			task.signal,
+		)
+			.then((result) => {
+				if (!task.signal.aborted && typeof result.revision === "string") {
+					setFollowupRevision(result.revision);
+					setFollowupStatus("Conversation checked.");
+				}
+			})
+			.catch((error) => {
+				if (!task.signal.aborted)
+					setFollowupStatus(
+						error instanceof Error
+							? error.message
+							: "Conversation check unavailable.",
+					);
+			});
+		return () => task.abort();
+	}, [
+		followupEnabled,
+		content.replyToMessageId,
+		followupRefresh,
+		call,
+		uncertain,
+		sent,
+	]);
+
+	useEffect(() => {
+		if (!content.replyToMessageId) {
+			setFollowupEnabled(false);
+			setFollowupRevision(null);
+			setFollowupStatus("");
+		}
+	}, [content.replyToMessageId]);
+
 	const acquire = useCallback(
 		async (
 			expectedVersion: number,
@@ -514,22 +566,32 @@ export function LiveComposer({
 			);
 			return;
 		}
+		if (
+			followupEnabled &&
+			(!scheduleEnabled || !content.replyToMessageId || !followupRevision)
+		) {
+			setStatus("Refresh the follow-up conversation check before scheduling.");
+			return;
+		}
 		setSending(true);
 		try {
 			if (!(await save())) return;
 			const result = await call({
 				kind: "send_draft",
 				scheduledAt,
+				followup: followupEnabled ? { revision: followupRevision } : undefined,
 				version: version.current,
 			});
 			setUncertain(false);
 			setSent(true);
 			setStatus(
-				result.state === "queued"
-					? scheduledAt
-						? "Scheduled for delivery"
-						: "Queued for delivery"
-					: result.state.replaceAll("_", " "),
+				result.state === "waiting"
+					? "Follow-up waiting"
+					: result.state === "queued"
+						? scheduledAt
+							? "Scheduled for delivery"
+							: "Queued for delivery"
+						: result.state.replaceAll("_", " "),
 			);
 			onSent();
 		} catch (error) {
@@ -538,7 +600,15 @@ export function LiveComposer({
 					error.status === 0 ||
 					error.status >= 500,
 			);
-			setHalted(error instanceof DraftRequestError && error.status === 409);
+			setHalted(
+				error instanceof DraftRequestError &&
+					error.status === 409 &&
+					!error.followupConflict,
+			);
+			if (error instanceof DraftRequestError && error.followupConflict) {
+				setFollowupRevision(null);
+				setFollowupStatus(error.message);
+			}
 			setStatus(
 				error instanceof Error ? error.message : "Submission unavailable",
 			);
@@ -780,7 +850,10 @@ export function LiveComposer({
 						<input
 							type="checkbox"
 							checked={scheduleEnabled}
-							onChange={(event) => setScheduleEnabled(event.target.checked)}
+							onChange={(event) => {
+								setScheduleEnabled(event.target.checked);
+								if (!event.target.checked) setFollowupEnabled(false);
+							}}
 						/>{" "}
 						Schedule this send
 					</label>
@@ -824,6 +897,36 @@ export function LiveComposer({
 									</select>
 								</label>
 							)}
+							{content.replyToMessageId && (
+								<div>
+									<label className="schedule-toggle">
+										<input
+											type="checkbox"
+											checked={followupEnabled}
+											onChange={(event) =>
+												setFollowupEnabled(event.target.checked)
+											}
+										/>
+										Cancel if the conversation changes
+									</label>
+									{followupEnabled && (
+										<>
+											<p>
+												Checked against synced mail; incomplete sync holds
+												delivery. Later arrivals can race submission.
+											</p>
+											<p role="status">{followupStatus}</p>
+											<button
+												type="button"
+												onClick={() => setFollowupRefresh((value) => value + 1)}
+											>
+												Refresh follow-up check
+											</button>
+										</>
+									)}
+								</div>
+							)}
+
 							{scheduledAt && (
 								<p role="status">
 									Scheduled for {describeSendTime(scheduledAt)} ({scheduledAt}).
@@ -840,6 +943,7 @@ export function LiveComposer({
 						type="submit"
 						disabled={
 							!loaded ||
+							(followupEnabled && !followupRevision) ||
 							mirror?.blockSend ||
 							mirrorStale ||
 							!filesReady ||
@@ -853,7 +957,9 @@ export function LiveComposer({
 						{uncertain
 							? "Retry send confirmation"
 							: scheduleEnabled
-								? "Schedule send"
+								? followupEnabled
+									? "Schedule follow-up"
+									: "Schedule send"
 								: "Send"}
 					</button>
 					<button

@@ -19,7 +19,7 @@ import {
 	getAccessibleMailbox,
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 export function validSend(v: Record<string, unknown>) {
 	return (
 		typeof v.id === "string" &&
@@ -40,7 +40,12 @@ export async function queueSend(
 	input: Record<string, unknown>,
 ) {
 	const scheduledAt = parseSendSchedule(input.scheduledAt);
-	if (!validSend(input) || scheduledAt === undefined) return null;
+	if (
+		!validSend(input) ||
+		scheduledAt === undefined ||
+		input.followup !== undefined
+	)
+		return null;
 	return db.transaction(async (tx) => {
 		if (!(await getAccessibleMailbox(tx, actor, mailboxId, "send", true)))
 			return null;
@@ -140,10 +145,23 @@ export async function outgoing(
 		if (cancelId) {
 			const [cancelled] = await tx
 				.update(outbox)
-				.set({ state: "cancelled" })
-				.where(and(scope, eq(outbox.id, cancelId), eq(outbox.state, "queued")))
+				.set({ state: "cancelled", followupReason: null })
+				.where(
+					and(
+						scope,
+						eq(outbox.id, cancelId),
+						inArray(outbox.state, ["queued", "waiting"]),
+					),
+				)
 				.returning({ id: outbox.id });
-			return { cancelled: !!cancelled };
+			if (cancelled) return { cancelled: true };
+			const [alreadyCancelled] = await tx
+				.select({ id: outbox.id })
+				.from(outbox)
+				.where(
+					and(scope, eq(outbox.id, cancelId), eq(outbox.state, "cancelled")),
+				);
+			return { cancelled: !!alreadyCancelled };
 		}
 		if (beforeId) {
 			const [cursor] = await tx
@@ -161,6 +179,8 @@ export async function outgoing(
 				deliveryResult: outbox.deliveryResult,
 				createdAt: outbox.createdAt,
 				scheduledAt: outbox.scheduledAt,
+				followup: sql<boolean>`${outbox.followupCondition} is not null`,
+				followupReason: outbox.followupReason,
 			})
 			.from(outbox)
 			.where(
