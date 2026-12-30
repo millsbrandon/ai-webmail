@@ -1,0 +1,2 @@
+ALTER TABLE "app"."learning_observation_receipts" ALTER COLUMN "created_at" SET DEFAULT clock_timestamp();--> statement-breakpoint
+ALTER TABLE "app"."learning_observations" ALTER COLUMN "observed_at" SET DEFAULT clock_timestamp();

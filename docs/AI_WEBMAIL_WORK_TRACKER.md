@@ -3030,3 +3030,32 @@ and all 131 unit tests pass, as do lint/typecheck. Final focused review found no
 remaining blocker. No schema/UI/worker/live change; exact new CI follows
 publication. W25 stays active, 15/40. Trusted repository assembly, transactional
 persistence/uniqueness, retention and downstream revocation remain next work.
+
+### W25 durable evidence-only observations — 30 December 2026
+
+PR91 `dba286d22725a0e692a9de1d8d6c8df0bb13aef9` passed exact push
+[CI 52742069775](https://github.com/millsbrandon/ai-webmail/actions/runs/52742069775).
+The next disconnected ledger captures only source-derived digests and bounded
+private metadata. Current mailbox grants precede receipt replay; outbox evidence
+also requires the original sender. Canonical snapshots deduplicate while each
+requester retains their own receipt attribution. Source cache deletion preserves
+history; new observations of missing sources fail. Every row remains constrained
+to evidence_only, with human review/sender/acceptance-time facts explicitly unknown.
+See [ledger contract](LEARNING_OBSERVATIONS.md).
+
+Independent review found transaction-start timestamps could precede the source
+state read after a lock wait. Actual insertion-clock defaults/service values and
+a held-lock source-transition test fix this. Metadata caps now precede hashing;
+source locks preserve preflight consistency. Final focused review found no
+remaining blocker. Initial typecheck caught a widened role string in the test
+fixture; literal typing corrected it. Fresh/upgraded isolated databases have
+52 migrations; production remains W23/48. Final full checks follow before the
+published checkpoint. W25 remains active, 15/40; no runtime learning is enabled.
+
+Final ledger validation: all 131 unit, 89 integration and 39 browser scenarios
+passed (one existing opt-in skip). Typecheck/lint, web/worker builds and all 52
+fresh/upgraded migrations passed. Source/history and staged secret scans precede
+publication. Historical screenshot churn was restored; no new UI claim applies.
+Independent final review accepted the insertion-clock fix and guarded metadata
+inputs. The next prerequisite is durable trusted review/acceptance/source-rule
+proof handling; this ledger alone never establishes candidate eligibility.
