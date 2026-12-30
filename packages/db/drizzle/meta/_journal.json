@@ -127,6 +127,20 @@
 			"when": 1798567388007,
 			"tag": "0017_blushing_firedrake",
 			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "7",
+			"when": 1798596292370,
+			"tag": "0018_exotic_madelyne_pryor",
+			"breakpoints": true
+		},
+		{
+			"idx": 19,
+			"version": "7",
+			"when": 1798596670206,
+			"tag": "0019_chemical_nomad",
+			"breakpoints": true
 		}
 	]
 }

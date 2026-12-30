@@ -1331,3 +1331,46 @@ backend capability enforcement, list filtering and narrow-screen controls.
 Labels are shared application metadata; provider keyword interoperability,
 provider moves and broader W18 acceptance remain separately open. No customer
 mail or additional live provider mutations are authorized by this sequence.
+
+### W18 — Shared mailbox labels
+
+Implementation on `feat/W18-mailbox-labels` adds mailbox-scoped shared labels,
+create/rename/delete controls, message membership and current-folder label
+filtering combined with search, unread and assignment. Names normalize NFKC,
+collapse spaces and reject controls; the limit is 64 characters and 100 labels
+per mailbox. Serialized writes enforce concurrent limits and name uniqueness.
+Viewers read; label capability is required for every write. Composite foreign
+keys prevent cross-mailbox links; provider-copy deletion removes its label links.
+Labels are application metadata, not provider keyword/folder changes.
+
+Successful mutation receipts preserve operation identity, actor, scope and exact
+payload. A lost response can be confirmed without replaying a change after a
+teammate's later edit. Rename/delete uses a frozen version; refreshed or deleted
+labels cannot silently change the target or switch rename into creation. Internal
+label names remain out of the content-free audit trail and outgoing mail.
+Receipt rows contain scoped private operation metadata; retain them with the
+mailbox until a deliberate retention/idempotency policy is implemented.
+
+Independent `/root/draft_review` found the refreshed rename-version and uncertain
+membership replay issues. Both are fixed and re-reviewed without blockers.
+Synthetic tests cover concurrent naming/caps, scope/revocation, composite keys,
+version conflicts, idempotent receipts after opposing changes and no mail sends.
+Browser tests verify committed-response loss, rename/deletion during editing,
+create/apply/filter/rename/delete, 280/320/390px containment and both-theme axe.
+Screenshots: `evidence/W18-labels/`; existing UI evidence refreshed.
+
+Local validation: 56 unit, 50 integration and 26 Chromium tests pass (dedicated
+performance test skipped); typecheck/lint and zero-vulnerability audit pass.
+All 20 migrations succeed in a fresh empty test database. The initially generated
+0018 FK order was corrected before publication; local migration was initially
+blocked by generated duplicate Next type files and then the FK order, not by
+production data. A browser checkbox assertion was corrected to await the server-
+confirmed controlled state. The final cancellation notice clears obsolete errors.
+Migrations 0018–0019 are additive; retain them on rollback. No live label change
+or migration has occurred yet. Broader provider move/keyword interoperability
+and remaining W18 acceptance are still open.
+
+Final visual inspection caught a legacy flex-basis enlarging the narrow label
+selector. Its height is now explicitly 44px with a browser regression assertion;
+the full 26-test browser suite passes again. Web/worker production builds and
+secret checks are required before this checkpoint is activated.

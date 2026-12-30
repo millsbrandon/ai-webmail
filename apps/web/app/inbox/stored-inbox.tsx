@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../../components/icon";
 import { InternalActivity } from "../../components/internal-activity";
 import { LiveComposer } from "../../components/live-composer";
+import { MessageLabels } from "../../components/message-labels";
 import {
 	clearCsrfTokenRequest,
 	requestCsrfToken,
@@ -206,7 +207,9 @@ function Mailbox({
 	onEditing: (value: boolean) => void;
 }) {
 	const [compose, setCompose] = useState(false);
-	const [internalEditing, setInternalEditing] = useState(false);
+	const [noteEditing, setInternalEditing] = useState(false);
+	const [labelEditing, setLabelEditing] = useState(false);
+	const internalEditing = noteEditing || labelEditing;
 	const [preparing, setPreparing] = useState(false);
 	const [initialDraft, setInitialDraft] = useState<MailDraft>();
 	const [draftNotice, setDraftNotice] = useState("");
@@ -261,6 +264,8 @@ function Mailbox({
 	const [query, setQuery] = useState("");
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [assignedToMe, setAssignedToMe] = useState(false);
+	const [labelId, setLabelId] = useState("");
+	const [labels, setLabels] = useState<Array<{ id: string; name: string }>>([]);
 	const [page, setPage] = useState({ offset: 0 });
 	const { offset } = page;
 	const tooManyTerms = query.trim().split(/\s+/).length > 20;
@@ -274,6 +279,23 @@ function Mailbox({
 	// Never persist private mail or share it between requests or users.
 	const detailCache = useRef(new Map<string, Detail>());
 	const [detailStatus, setDetailStatus] = useState("");
+	useEffect(() => {
+		void refresh;
+		const task = new AbortController();
+		api<{ labels: Array<{ id: string; name: string }> }>(task.signal, {
+			kind: "labels",
+			organizationId: box.organizationId,
+			mailboxId: box.id,
+		})
+			.then((result) => {
+				if (!task.signal.aborted) setLabels(result.labels);
+			})
+			.catch((error) => {
+				if (!task.signal.aborted) reportError(error);
+			});
+		return () => task.abort();
+	}, [box.organizationId, box.id, refresh, reportError]);
+
 	const remember = useCallback((message: Detail) => {
 		const cache = detailCache.current;
 		cache.delete(message.id);
@@ -356,6 +378,7 @@ function Mailbox({
 					query,
 					unreadOnly,
 					assignedToMe,
+					labelId: labelId || undefined,
 					offset: page.offset,
 					kind: "list",
 					path,
@@ -383,6 +406,7 @@ function Mailbox({
 		query,
 		unreadOnly,
 		assignedToMe,
+		labelId,
 		page,
 		refresh,
 		tooManyTerms,
@@ -776,6 +800,30 @@ function Mailbox({
 					>
 						Assigned to me
 					</button>
+					<label className="label-filter">
+						Label in this folder
+						<select
+							aria-label="Filter by label"
+							disabled={internalEditing}
+							value={labelId}
+							onChange={(event) => {
+								changeFilter();
+								setLabelId(event.target.value);
+							}}
+						>
+							<option value="">All labels</option>
+							{labelId && !labels.some((label) => label.id === labelId) && (
+								<option value={labelId} disabled>
+									Label unavailable
+								</option>
+							)}
+							{labels.map((label) => (
+								<option key={label.id} value={label.id}>
+									{label.name}
+								</option>
+							))}
+						</select>
+					</label>
 					{assignedToMe && (
 						<p className="assigned-filter-hint">
 							Assigned to you in this folder. Search and unread filters still
@@ -1103,6 +1151,16 @@ function Mailbox({
 								</>
 							)}
 						</details>
+						<MessageLabels
+							key={`labels:${id}`}
+							organizationId={organizationId}
+							mailboxId={mailboxId}
+							messageId={id}
+							refresh={refresh}
+							onEditing={setLabelEditing}
+							onDenied={unavailable}
+							onChanged={() => setRefresh((r) => r + 1)}
+						/>
 						<InternalActivity
 							key={id}
 							organizationId={organizationId}

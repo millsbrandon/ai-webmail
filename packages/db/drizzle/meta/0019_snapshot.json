@@ -1,0 +1,2447 @@
+{
+	"id": "1ef35eb9-b6d4-49b5-a081-0af0d891ad91",
+	"prevId": "8e570696-7b58-43bd-a0b6-e9da18fbaebe",
+	"version": "7",
+	"dialect": "postgresql",
+	"tables": {
+		"app.audit_events": {
+			"name": "audit_events",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"actor_user_id": {
+					"name": "actor_user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"actor_session_id": {
+					"name": "actor_session_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"action": {
+					"name": "action",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"target_id": {
+					"name": "target_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"outcome": {
+					"name": "outcome",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'success'"
+				},
+				"correlation_id": {
+					"name": "correlation_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"audit_events_actor_created_idx": {
+					"name": "audit_events_actor_created_idx",
+					"columns": [
+						{
+							"expression": "actor_user_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "created_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"audit_events_action_valid": {
+					"name": "audit_events_action_valid",
+					"value": "\"app\".\"audit_events\".\"action\" IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed')"
+				},
+				"audit_events_target_bounded": {
+					"name": "audit_events_target_bounded",
+					"value": "char_length(\"app\".\"audit_events\".\"target_id\") BETWEEN 1 AND 2048"
+				},
+				"audit_events_outcome_valid": {
+					"name": "audit_events_outcome_valid",
+					"value": "\"app\".\"audit_events\".\"outcome\" = 'success'"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.auth_sessions": {
+			"name": "auth_sessions",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"token_hash": {
+					"name": "token_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"csrf_token_hash": {
+					"name": "csrf_token_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"last_seen_at": {
+					"name": "last_seen_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"idle_expires_at": {
+					"name": "idle_expires_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"absolute_expires_at": {
+					"name": "absolute_expires_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"last_authenticated_at": {
+					"name": "last_authenticated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"authentication_method": {
+					"name": "authentication_method",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'unknown'"
+				},
+				"device_label": {
+					"name": "device_label",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'Browser session'"
+				},
+				"revoked_at": {
+					"name": "revoked_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"auth_sessions_token_hash_unique": {
+					"name": "auth_sessions_token_hash_unique",
+					"columns": [
+						{
+							"expression": "token_hash",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"auth_sessions_user_id_users_id_fk": {
+					"name": "auth_sessions_user_id_users_id_fk",
+					"tableFrom": "auth_sessions",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"auth_sessions_method_valid": {
+					"name": "auth_sessions_method_valid",
+					"value": "\"app\".\"auth_sessions\".\"authentication_method\" IN ('password', 'passkey', 'recovery', 'unknown')"
+				},
+				"auth_sessions_device_label_bounded": {
+					"name": "auth_sessions_device_label_bounded",
+					"value": "char_length(\"app\".\"auth_sessions\".\"device_label\") BETWEEN 1 AND 80"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.drafts": {
+			"name": "drafts",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"author_id": {
+					"name": "author_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"editor_id": {
+					"name": "editor_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"version": {
+					"name": "version",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 1
+				},
+				"content": {
+					"name": "content",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"drafts_mailbox_updated": {
+					"name": "drafts_mailbox_updated",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mailbox_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "updated_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"drafts_author_id_users_id_fk": {
+					"name": "drafts_author_id_users_id_fk",
+					"tableFrom": "drafts",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["author_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"drafts_editor_id_users_id_fk": {
+					"name": "drafts_editor_id_users_id_fk",
+					"tableFrom": "drafts",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["editor_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"drafts_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "drafts_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "drafts",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"drafts_positive_version": {
+					"name": "drafts_positive_version",
+					"value": "\"app\".\"drafts\".\"version\" > 0"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.invitations": {
+			"name": "invitations",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"email": {
+					"name": "email",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"token_hash": {
+					"name": "token_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_by": {
+					"name": "created_by",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"expires_at": {
+					"name": "expires_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"accepted_at": {
+					"name": "accepted_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"invitations_token_hash_unique": {
+					"name": "invitations_token_hash_unique",
+					"columns": [
+						{
+							"expression": "token_hash",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"invitations_organization_id_organizations_id_fk": {
+					"name": "invitations_organization_id_organizations_id_fk",
+					"tableFrom": "invitations",
+					"tableTo": "organizations",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"invitations_created_by_users_id_fk": {
+					"name": "invitations_created_by_users_id_fk",
+					"tableFrom": "invitations",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["created_by"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"invitations_email_normalized": {
+					"name": "invitations_email_normalized",
+					"value": "\"app\".\"invitations\".\"email\" = lower(btrim(\"app\".\"invitations\".\"email\"))"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.label_operations": {
+			"name": "label_operations",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"actor_id": {
+					"name": "actor_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"payload": {
+					"name": "payload",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"label_operations_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "label_operations_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "label_operations",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.login_attempts": {
+			"name": "login_attempts",
+			"schema": "app",
+			"columns": {
+				"account_hash": {
+					"name": "account_hash",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"failed_attempts": {
+					"name": "failed_attempts",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"window_started_at": {
+					"name": "window_started_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"locked_until": {
+					"name": "locked_until",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.mail_folders": {
+			"name": "mail_folders",
+			"schema": "app",
+			"columns": {
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"path": {
+					"name": "path",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"uid_validity": {
+					"name": "uid_validity",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"uid_next": {
+					"name": "uid_next",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"revision": {
+					"name": "revision",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"last_success": {
+					"name": "last_success",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"mail_folders_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "mail_folders_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "mail_folders",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"mail_folders_organization_id_mailbox_id_path_pk": {
+					"name": "mail_folders_organization_id_mailbox_id_path_pk",
+					"columns": ["organization_id", "mailbox_id", "path"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"folder_cursor_valid": {
+					"name": "folder_cursor_valid",
+					"value": "\"app\".\"mail_folders\".\"revision\">0 AND \"app\".\"mail_folders\".\"uid_validity\" BETWEEN 1 AND 4294967295 AND \"app\".\"mail_folders\".\"uid_next\" BETWEEN 1 AND 4294967295"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.mail_messages": {
+			"name": "mail_messages",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"path": {
+					"name": "path",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"uid_validity": {
+					"name": "uid_validity",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"uid": {
+					"name": "uid",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"message_id": {
+					"name": "message_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"reply_headers": {
+					"name": "reply_headers",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"content_hash": {
+					"name": "content_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"size": {
+					"name": "size",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"flags": {
+					"name": "flags",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"import_reason": {
+					"name": "import_reason",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"subject": {
+					"name": "subject",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"sender": {
+					"name": "sender",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"received_at": {
+					"name": "received_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"body": {
+					"name": "body",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"truncated": {
+					"name": "truncated",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"attachment_count": {
+					"name": "attachment_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"attachments": {
+					"name": "attachments",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'[]'::jsonb"
+				}
+			},
+			"indexes": {
+				"messages_wire_id": {
+					"name": "messages_wire_id",
+					"columns": [
+						{
+							"expression": "(\"reply_headers\"->'messageId')",
+							"asc": true,
+							"isExpression": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "gin",
+					"with": {}
+				},
+				"messages_reply_references": {
+					"name": "messages_reply_references",
+					"columns": [
+						{
+							"expression": "(\"reply_headers\"->'references')",
+							"asc": true,
+							"isExpression": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "gin",
+					"with": {}
+				},
+				"messages_list": {
+					"name": "messages_list",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mailbox_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "path",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "received_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"mail_messages_organization_id_mailbox_id_path_mail_folders_organization_id_mailbox_id_path_fk": {
+					"name": "mail_messages_organization_id_mailbox_id_path_mail_folders_organization_id_mailbox_id_path_fk",
+					"tableFrom": "mail_messages",
+					"tableTo": "mail_folders",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id", "path"],
+					"columnsTo": ["organization_id", "mailbox_id", "path"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {
+				"message_scope_id": {
+					"name": "message_scope_id",
+					"nullsNotDistinct": false,
+					"columns": ["organization_id", "mailbox_id", "id"]
+				},
+				"message_provider_key": {
+					"name": "message_provider_key",
+					"nullsNotDistinct": false,
+					"columns": [
+						"organization_id",
+						"mailbox_id",
+						"path",
+						"uid_validity",
+						"uid"
+					]
+				}
+			},
+			"policies": {},
+			"checkConstraints": {
+				"message_uid_valid": {
+					"name": "message_uid_valid",
+					"value": "\"app\".\"mail_messages\".\"uid\" BETWEEN 1 AND 4294967295 AND \"app\".\"mail_messages\".\"uid_validity\" BETWEEN 1 AND 4294967295"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.mailbox_connections": {
+			"name": "mailbox_connections",
+			"schema": "app",
+			"columns": {
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"credential": {
+					"name": "credential",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"next_poll_at": {
+					"name": "next_poll_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"last_attempt_at": {
+					"name": "last_attempt_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_success_at": {
+					"name": "last_success_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_duration_ms": {
+					"name": "last_duration_ms",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"error": {
+					"name": "error",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"mailbox_connections_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "mailbox_connections_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "mailbox_connections",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.mailbox_labels": {
+			"name": "mailbox_labels",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"name_key": {
+					"name": "name_key",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"version": {
+					"name": "version",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 1
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"mailbox_labels_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "mailbox_labels_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "mailbox_labels",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {
+				"mailbox_label_scope_id": {
+					"name": "mailbox_label_scope_id",
+					"nullsNotDistinct": false,
+					"columns": ["organization_id", "mailbox_id", "id"]
+				},
+				"mailbox_label_name": {
+					"name": "mailbox_label_name",
+					"nullsNotDistinct": false,
+					"columns": ["organization_id", "mailbox_id", "name_key"]
+				}
+			},
+			"policies": {},
+			"checkConstraints": {
+				"mailbox_label_name_bounded": {
+					"name": "mailbox_label_name_bounded",
+					"value": "char_length(\"app\".\"mailbox_labels\".\"name\") between 1 and 64 AND char_length(\"app\".\"mailbox_labels\".\"name_key\") between 1 and 64"
+				},
+				"mailbox_label_version": {
+					"name": "mailbox_label_version",
+					"value": "\"app\".\"mailbox_labels\".\"version\">0"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.mailbox_memberships": {
+			"name": "mailbox_memberships",
+			"schema": "app",
+			"columns": {
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"role": {
+					"name": "role",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"approve_ai": {
+					"name": "approve_ai",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"export": {
+					"name": "export",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"delete": {
+					"name": "delete",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"manage_rules": {
+					"name": "manage_rules",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"mailbox_memberships_mailbox_fk": {
+					"name": "mailbox_memberships_mailbox_fk",
+					"tableFrom": "mailbox_memberships",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"mailbox_memberships_organization_member_fk": {
+					"name": "mailbox_memberships_organization_member_fk",
+					"tableFrom": "mailbox_memberships",
+					"tableTo": "organization_memberships",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "user_id"],
+					"columnsTo": ["organization_id", "user_id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"mailbox_memberships_organization_id_mailbox_id_user_id_pk": {
+					"name": "mailbox_memberships_organization_id_mailbox_id_user_id_pk",
+					"columns": ["organization_id", "mailbox_id", "user_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"mailbox_memberships_role_valid": {
+					"name": "mailbox_memberships_role_valid",
+					"value": "\"app\".\"mailbox_memberships\".\"role\" IN ('viewer', 'responder', 'manager')"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.mailboxes": {
+			"name": "mailboxes",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"display_name": {
+					"name": "display_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"address": {
+					"name": "address",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'active'"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"mailboxes_organization_address_unique": {
+					"name": "mailboxes_organization_address_unique",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "address",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"mailboxes_organization_id_organizations_id_fk": {
+					"name": "mailboxes_organization_id_organizations_id_fk",
+					"tableFrom": "mailboxes",
+					"tableTo": "organizations",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {
+				"mailboxes_organization_id_unique": {
+					"name": "mailboxes_organization_id_unique",
+					"nullsNotDistinct": false,
+					"columns": ["organization_id", "id"]
+				}
+			},
+			"policies": {},
+			"checkConstraints": {
+				"mailboxes_address_normalized": {
+					"name": "mailboxes_address_normalized",
+					"value": "\"app\".\"mailboxes\".\"address\" = lower(btrim(\"app\".\"mailboxes\".\"address\"))"
+				},
+				"mailboxes_status_valid": {
+					"name": "mailboxes_status_valid",
+					"value": "\"app\".\"mailboxes\".\"status\" IN ('active', 'disabled')"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.message_activity": {
+			"name": "message_activity",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"message_id": {
+					"name": "message_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"kind": {
+					"name": "kind",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"author_id": {
+					"name": "author_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"author_name": {
+					"name": "author_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"body": {
+					"name": "body",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "''"
+				},
+				"assignee_id": {
+					"name": "assignee_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"assignee_name": {
+					"name": "assignee_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"assignment_version": {
+					"name": "assignment_version",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"message_activity_page": {
+					"name": "message_activity_page",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mailbox_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "message_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "created_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"message_activity_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "message_activity_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "message_activity",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"message_activity_kind": {
+					"name": "message_activity_kind",
+					"value": "\"app\".\"message_activity\".\"kind\" in ('note','assignment')"
+				},
+				"message_activity_body": {
+					"name": "message_activity_body",
+					"value": "char_length(\"app\".\"message_activity\".\"body\") <= 4000 AND (\"app\".\"message_activity\".\"kind\"<>'note' OR char_length(\"app\".\"message_activity\".\"body\")>0)"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.message_assignments": {
+			"name": "message_assignments",
+			"schema": "app",
+			"columns": {
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"message_id": {
+					"name": "message_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"assignee_id": {
+					"name": "assignee_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"assignee_name": {
+					"name": "assignee_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"version": {
+					"name": "version",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"message_assignments_assignee_id_users_id_fk": {
+					"name": "message_assignments_assignee_id_users_id_fk",
+					"tableFrom": "message_assignments",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["assignee_id"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "no action"
+				},
+				"message_assignments_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "message_assignments_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "message_assignments",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"message_assignments_organization_id_mailbox_id_message_id_pk": {
+					"name": "message_assignments_organization_id_mailbox_id_message_id_pk",
+					"columns": ["organization_id", "mailbox_id", "message_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"message_assignment_version": {
+					"name": "message_assignment_version",
+					"value": "\"app\".\"message_assignments\".\"version\">0"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.message_labels": {
+			"name": "message_labels",
+			"schema": "app",
+			"columns": {
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"message_id": {
+					"name": "message_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"label_id": {
+					"name": "label_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"message_labels_filter": {
+					"name": "message_labels_filter",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mailbox_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "label_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "message_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"message_labels_organization_id_mailbox_id_message_id_mail_messages_organization_id_mailbox_id_id_fk": {
+					"name": "message_labels_organization_id_mailbox_id_message_id_mail_messages_organization_id_mailbox_id_id_fk",
+					"tableFrom": "message_labels",
+					"tableTo": "mail_messages",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id", "message_id"],
+					"columnsTo": ["organization_id", "mailbox_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"message_labels_organization_id_mailbox_id_label_id_mailbox_labels_organization_id_mailbox_id_id_fk": {
+					"name": "message_labels_organization_id_mailbox_id_label_id_mailbox_labels_organization_id_mailbox_id_id_fk",
+					"tableFrom": "message_labels",
+					"tableTo": "mailbox_labels",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id", "label_id"],
+					"columnsTo": ["organization_id", "mailbox_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"message_labels_message_id_label_id_pk": {
+					"name": "message_labels_message_id_label_id_pk",
+					"columns": ["message_id", "label_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.organization_memberships": {
+			"name": "organization_memberships",
+			"schema": "app",
+			"columns": {
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"role": {
+					"name": "role",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"organization_memberships_organization_id_organizations_id_fk": {
+					"name": "organization_memberships_organization_id_organizations_id_fk",
+					"tableFrom": "organization_memberships",
+					"tableTo": "organizations",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"organization_memberships_user_id_users_id_fk": {
+					"name": "organization_memberships_user_id_users_id_fk",
+					"tableFrom": "organization_memberships",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"organization_memberships_organization_id_user_id_pk": {
+					"name": "organization_memberships_organization_id_user_id_pk",
+					"columns": ["organization_id", "user_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"organization_memberships_role_valid": {
+					"name": "organization_memberships_role_valid",
+					"value": "\"app\".\"organization_memberships\".\"role\" IN ('owner', 'administrator', 'member')"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.organizations": {
+			"name": "organizations",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.outbox": {
+			"name": "outbox",
+			"schema": "app",
+			"columns": {
+				"reply_headers": {
+					"name": "reply_headers",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"delivery_result": {
+					"name": "delivery_result",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"cc": {
+					"name": "cc",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "''"
+				},
+				"bcc": {
+					"name": "bcc",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "''"
+				},
+				"attachments": {
+					"name": "attachments",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'[]'::jsonb"
+				},
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"recipient": {
+					"name": "recipient",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"subject": {
+					"name": "subject",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"body": {
+					"name": "body",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"state": {
+					"name": "state",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'queued'"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"outbox_delivery_queue": {
+					"name": "outbox_delivery_queue",
+					"columns": [
+						{
+							"expression": "organization_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mailbox_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "state",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "created_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"outbox_user_id_users_id_fk": {
+					"name": "outbox_user_id_users_id_fk",
+					"tableFrom": "outbox",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"outbox_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "outbox_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "outbox",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"outbox_state_valid": {
+					"name": "outbox_state_valid",
+					"value": "\"app\".\"outbox\".\"state\" in ('queued','submitting','sent','sent_copy_failed','partially_sent','delivery_unknown','cancelled')"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.passkey_challenges": {
+			"name": "passkey_challenges",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"challenge_hash": {
+					"name": "challenge_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"purpose": {
+					"name": "purpose",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"session_id": {
+					"name": "session_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"expires_at": {
+					"name": "expires_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"consumed_at": {
+					"name": "consumed_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"passkey_challenges_hash_unique": {
+					"name": "passkey_challenges_hash_unique",
+					"columns": [
+						{
+							"expression": "challenge_hash",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"passkey_challenges_user_id_users_id_fk": {
+					"name": "passkey_challenges_user_id_users_id_fk",
+					"tableFrom": "passkey_challenges",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"passkey_challenges_session_id_auth_sessions_id_fk": {
+					"name": "passkey_challenges_session_id_auth_sessions_id_fk",
+					"tableFrom": "passkey_challenges",
+					"tableTo": "auth_sessions",
+					"schemaTo": "app",
+					"columnsFrom": ["session_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"passkey_challenges_context_valid": {
+					"name": "passkey_challenges_context_valid",
+					"value": "(\"app\".\"passkey_challenges\".\"purpose\" = 'authentication' AND \"app\".\"passkey_challenges\".\"user_id\" IS NULL AND \"app\".\"passkey_challenges\".\"session_id\" IS NULL) OR (\"app\".\"passkey_challenges\".\"purpose\" = 'registration' AND \"app\".\"passkey_challenges\".\"user_id\" IS NOT NULL AND \"app\".\"passkey_challenges\".\"session_id\" IS NOT NULL)"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.passkeys": {
+			"name": "passkeys",
+			"schema": "app",
+			"columns": {
+				"credential_id": {
+					"name": "credential_id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"public_key": {
+					"name": "public_key",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"counter": {
+					"name": "counter",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"transports": {
+					"name": "transports",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'[]'::jsonb"
+				},
+				"device_type": {
+					"name": "device_type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"backed_up": {
+					"name": "backed_up",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"last_used_at": {
+					"name": "last_used_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"passkeys_user_id_users_id_fk": {
+					"name": "passkeys_user_id_users_id_fk",
+					"tableFrom": "passkeys",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"passkeys_device_type_valid": {
+					"name": "passkeys_device_type_valid",
+					"value": "\"app\".\"passkeys\".\"device_type\" IN ('singleDevice', 'multiDevice')"
+				},
+				"passkeys_counter_nonnegative": {
+					"name": "passkeys_counter_nonnegative",
+					"value": "\"app\".\"passkeys\".\"counter\" >= 0"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.poll_jobs": {
+			"name": "poll_jobs",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mailbox_id": {
+					"name": "mailbox_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"kind": {
+					"name": "kind",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"state": {
+					"name": "state",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'ready'"
+				},
+				"due_at": {
+					"name": "due_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"lease_token": {
+					"name": "lease_token",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"lease_expires_at": {
+					"name": "lease_expires_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"attempts": {
+					"name": "attempts",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"last_error": {
+					"name": "last_error",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_succeeded_at": {
+					"name": "last_succeeded_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"poll_jobs_due_idx": {
+					"name": "poll_jobs_due_idx",
+					"columns": [
+						{
+							"expression": "state",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "due_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"poll_jobs_organization_id_mailbox_id_mailboxes_organization_id_id_fk": {
+					"name": "poll_jobs_organization_id_mailbox_id_mailboxes_organization_id_id_fk",
+					"tableFrom": "poll_jobs",
+					"tableTo": "mailboxes",
+					"schemaTo": "app",
+					"columnsFrom": ["organization_id", "mailbox_id"],
+					"columnsTo": ["organization_id", "id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {
+				"poll_jobs_mailbox_unique": {
+					"name": "poll_jobs_mailbox_unique",
+					"nullsNotDistinct": false,
+					"columns": ["organization_id", "mailbox_id"]
+				}
+			},
+			"policies": {},
+			"checkConstraints": {
+				"poll_jobs_kind_valid": {
+					"name": "poll_jobs_kind_valid",
+					"value": "\"app\".\"poll_jobs\".\"kind\" = 'synthetic.poll'"
+				},
+				"poll_jobs_state_valid": {
+					"name": "poll_jobs_state_valid",
+					"value": "\"app\".\"poll_jobs\".\"state\" IN ('ready', 'running', 'failed')"
+				},
+				"poll_jobs_attempts_valid": {
+					"name": "poll_jobs_attempts_valid",
+					"value": "\"app\".\"poll_jobs\".\"attempts\" BETWEEN 0 AND 5"
+				},
+				"poll_jobs_error_valid": {
+					"name": "poll_jobs_error_valid",
+					"value": "\"app\".\"poll_jobs\".\"last_error\" IN ('processor_failed', 'lease_expired')"
+				},
+				"poll_jobs_lease_valid": {
+					"name": "poll_jobs_lease_valid",
+					"value": "(\"app\".\"poll_jobs\".\"state\" = 'running' AND \"app\".\"poll_jobs\".\"lease_token\" IS NOT NULL AND \"app\".\"poll_jobs\".\"lease_expires_at\" IS NOT NULL) OR (\"app\".\"poll_jobs\".\"state\" <> 'running' AND \"app\".\"poll_jobs\".\"lease_token\" IS NULL AND \"app\".\"poll_jobs\".\"lease_expires_at\" IS NULL)"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"app.read_marks": {
+			"name": "read_marks",
+			"schema": "app",
+			"columns": {
+				"message_id": {
+					"name": "message_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"unread": {
+					"name": "unread",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"read_marks_message_id_mail_messages_id_fk": {
+					"name": "read_marks_message_id_mail_messages_id_fk",
+					"tableFrom": "read_marks",
+					"tableTo": "mail_messages",
+					"schemaTo": "app",
+					"columnsFrom": ["message_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"read_marks_user_id_users_id_fk": {
+					"name": "read_marks_user_id_users_id_fk",
+					"tableFrom": "read_marks",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"read_marks_message_id_user_id_pk": {
+					"name": "read_marks_message_id_user_id_pk",
+					"columns": ["message_id", "user_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.recovery_codes": {
+			"name": "recovery_codes",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"code_hash": {
+					"name": "code_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"used_at": {
+					"name": "used_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"recovery_codes_hash_unique": {
+					"name": "recovery_codes_hash_unique",
+					"columns": [
+						{
+							"expression": "code_hash",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"recovery_codes_user_id_users_id_fk": {
+					"name": "recovery_codes_user_id_users_id_fk",
+					"tableFrom": "recovery_codes",
+					"tableTo": "users",
+					"schemaTo": "app",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.system_settings": {
+			"name": "system_settings",
+			"schema": "app",
+			"columns": {
+				"key": {
+					"name": "key",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"value": {
+					"name": "value",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"app.users": {
+			"name": "users",
+			"schema": "app",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"user_handle": {
+					"name": "user_handle",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"email": {
+					"name": "email",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"display_name": {
+					"name": "display_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"password_hash": {
+					"name": "password_hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'active'"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"users_email_unique": {
+					"name": "users_email_unique",
+					"columns": [
+						{
+							"expression": "email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"users_user_handle_unique": {
+					"name": "users_user_handle_unique",
+					"columns": [
+						{
+							"expression": "user_handle",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"users_email_normalized": {
+					"name": "users_email_normalized",
+					"value": "\"app\".\"users\".\"email\" = lower(btrim(\"app\".\"users\".\"email\"))"
+				},
+				"users_status_valid": {
+					"name": "users_status_valid",
+					"value": "\"app\".\"users\".\"status\" in ('active', 'disabled')"
+				}
+			},
+			"isRLSEnabled": false
+		}
+	},
+	"enums": {},
+	"schemas": {},
+	"sequences": {},
+	"roles": {},
+	"policies": {},
+	"views": {},
+	"_meta": {
+		"columns": {},
+		"schemas": {},
+		"tables": {}
+	}
+}
