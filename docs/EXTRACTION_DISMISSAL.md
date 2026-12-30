@@ -44,11 +44,7 @@ prior local checkpoint only with synthetic database restoration: older readers d
 not understand dismissal visibility and must not be activated against these review
 decisions. No production migration is authorized by this checkpoint.
 
-Next is explicit extraction-to-proposal interpretation. That linkage must store a
-permanent origin discriminator on every linked revision independently of the
-origin lookup, so deletion cannot downgrade a linked proposal into a manual one.
-Origin and first revision must be atomic; later revisions cannot omit/switch it,
-manual proposals cannot acquire it, and missing history cannot restart. Current
-source/run/dismissal proofs and exact hint quote must precede private proposal
-fetches, and downstream approval/selection must inherit invalidation. Those
-integrations are not implemented or claimed by this dismissal checkpoint.
+The [reviewed extraction origin workflow](EXTRACTION_ORIGINS.md) now links
+explicit interpretations to proposals and carries dismissal/withdrawal
+invalidation into current factual approval and policy selection. Its retained
+origin and independent revision markers guard source and history retention.

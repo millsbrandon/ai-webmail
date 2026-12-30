@@ -3784,3 +3784,42 @@ across 138 commits; staged secret scan passed.
 Next is extraction-to-proposal linkage with a permanent
 independent origin discriminator, current proof/quote checks and downstream
 approval/selection invalidation; dismissal alone does not establish that linkage.
+
+
+### W25 explicit extraction-to-proposal origins — 2026-12-30
+
+Dismissal PR112 `2d94626b3ad739327e79300f4935736941ac4ee7` passed exact push
+[CI 52793154617](https://github.com/millsbrandon/ai-webmail/actions/runs/52793154617).
+Added an optional explicit human interpretation link on existing proposal commands,
+preserving manual request serialization and separate consent/authority/approval.
+Current exact hint quote, source/run validity and dismissal precede private
+proposal retrieval. Independent paired revision markers and retained origins
+prevent stripping/grafting provenance or reusing a lost linked history.
+Review found a partial latest-history deletion path; the origin now also retains
+the current revision ID/version/disposition, updated atomically with the linked
+proposal. The encoded-size rejection precedes origin insertion. Migration
+0069 was regenerated and reviewed before application, local schema 70.
+Synthetic tests cover linked/manual isolation, missing origins/history,
+deleted latest pending/withdrawn revisions, and conditional approval and selection
+invalidation. The initial targeted run exposed synthetic fixture interference from
+a withdrawn run identity; explicit test-owned cleanup now separates the scenarios,
+and the targeted test passed. See [origin contract](EXTRACTION_ORIGINS.md).
+
+Final review required explicit legacy JSON serialization, concurrent creation
+and competing revisions, and actual origin-head UPDATE blocking across run expiry.
+Added those regressions; expiration rolls back the pending revision and head
+update. The final fixture restores the stored run expiry precisely. Independent
+final review found no remaining blocker.
+
+All 184 unit and 97 integration tests passed, including the new concurrency and
+expiry wait, with a final targeted source-privacy test after the teardown
+refinement. Lint, full typecheck, web and worker builds passed. Fresh database
+applied all 70 migrations. Sequential Chromium passed 39 with one existing skip.
+Historical browser artifacts were restored because no UI changed. History secret
+scan passed across 139 commits; staged secret scan passed.
+
+W25 remains the sole active task, 15/40 complete. Production W23/48, no
+model/provider call or deployment. Next: source-learning retention contract and
+terminal source barrier, followed by bounded transactional derived-payload
+erasure preserving metadata and approval ancestry. Historical backfill and
+approved source ingestion remain tracked; no guessed live retention deadlines.

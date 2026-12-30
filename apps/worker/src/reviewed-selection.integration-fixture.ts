@@ -8,7 +8,13 @@ import {
 	changeConditionalApproval,
 	changeDefaultApproval,
 	readApprovalScopeHistory,
+	readConditionalApproval,
 } from "@ai-webmail/domain/default-approval";
+import {
+	dismissExtractionHint,
+	withdrawExtraction,
+} from "@ai-webmail/domain/extraction-records";
+import { readFactProposal } from "@ai-webmail/domain/fact-proposal-store";
 import type { MailboxActor } from "@ai-webmail/domain/mailbox-access";
 import {
 	selectNoEventDefaultPolicy,
@@ -244,6 +250,45 @@ export async function exerciseConditionalSelection(
 		assert.deepEqual(selected.selection.factIds, [event.operationId]);
 	}
 	assert.equal(logged.priceReads(), 2);
+	const origin = await readFactProposal(
+		db,
+		owner,
+		box,
+		String(event.proposalId),
+	);
+	assert(origin.status === 200 && origin.extraction);
+	const link = origin.extraction;
+	for (const wholeRun of [false, true]) {
+		await isolated(logged.db, async (tx) => {
+			const command = {
+				runId: link.runId,
+				operationId: randomUUID(),
+				reason: "Synthetic revocation of extraction evidence",
+			};
+			assert.equal(
+				(wholeRun
+					? await withdrawExtraction(tx, owner, box, command)
+					: await dismissExtractionHint(tx, owner, box, {
+							...command,
+							fingerprint: link.hintFingerprint,
+						})
+				).status,
+				200,
+			);
+			logged.queries.length = 0;
+			assert.equal(
+				(await readConditionalApproval(tx, owner, box, event.operationId))
+					.status,
+				404,
+			);
+			assert.equal(logged.priceReads(), 0);
+			assert.equal(
+				(await selectReviewedPolicy(tx, owner, box, scope)).selection?.status,
+				"review",
+			);
+		});
+	}
+
 	assert.equal(
 		(await selectNoEventDefaultPolicy(db, owner, box, scope)).selection?.status,
 		"review",

@@ -93,8 +93,13 @@ persist jobs/results or automatically promote facts. The subsequent
 [retained capture service](EXTRACTION_RECORDS.md) adds synchronous durable
 run/result deduplication and withdrawal barriers; it is not a model queue.
 
-Remaining W25/K01 work includes review/dismissal and extraction-to-proposal linkage,
-configured promotion workflow/integration beyond the recorded factual approvals,
+The [dismissal review](EXTRACTION_DISMISSAL.md) and
+[explicit extraction origins](EXTRACTION_ORIGINS.md) now preserve terminal
+review decisions, bind human interpretations to exact retained hints, and
+propagate revoked evidence into current approval/selection eligibility.
+
+Remaining W25/K01 work includes configured promotion workflow/integration beyond
+the recorded factual approvals,
 review/retention operations and explicitly scoped historical backfill. Real URL ingestion requires approved sources and SSRF/
 freshness controls. K03/K04 budget/conversation/category integration and W27
 source/draft UI remain later gated work. Actual owner review, G5 exit, AI

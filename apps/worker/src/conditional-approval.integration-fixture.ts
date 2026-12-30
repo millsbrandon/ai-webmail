@@ -17,6 +17,11 @@ import {
 	readDefaultApproval,
 	readDefaultApprovalHistory,
 } from "@ai-webmail/domain/default-approval";
+import { previewCandidateExtraction } from "@ai-webmail/domain/extraction-preview";
+import {
+	captureExtraction,
+	readExtraction,
+} from "@ai-webmail/domain/extraction-records";
 import { changeFactProposal } from "@ai-webmail/domain/fact-proposal-store";
 import type { MailboxActor } from "@ai-webmail/domain/mailbox-access";
 import type { PolicyCondition } from "@ai-webmail/domain/policy-selection";
@@ -145,9 +150,31 @@ export async function exerciseConditionalApproval(
 		(await changeCalendarEvidence(db, owner, box, calendarCommand)).status,
 		200,
 	);
+	const preview = await previewCandidateExtraction(
+		db,
+		owner,
+		box,
+		intentId,
+		candidateRevisionId,
+	);
+	assert(preview.previewId);
+	const capture = await captureExtraction(db, owner, box, {
+		intentId,
+		candidateRevisionId,
+		previewDigest: preview.previewId,
+	});
+	assert(capture.runId);
+	const extracted = await readExtraction(db, owner, box, capture.runId);
+	assert(extracted.hints?.length);
+	const extraction = {
+		runId: capture.runId,
+		hintFingerprint: extracted.hints[0].fingerprint,
+		confirmInterpretation: true,
+	};
 	const makeCommand = async (
 		c: PolicyCondition,
 		overrides: Record<string, unknown> = {},
+		linked = false,
 	) => {
 		const proposalId = randomUUID(),
 			proposalRevisionId = randomUUID();
@@ -186,6 +213,7 @@ export async function exerciseConditionalApproval(
 					intentId,
 					candidateRevisionId,
 					content: proposal,
+					...(linked ? { extraction } : {}),
 				})
 			).status,
 			200,
@@ -213,7 +241,7 @@ export async function exerciseConditionalApproval(
 	};
 	const eventGrant = grants.get("event");
 	assert(eventGrant);
-	const command = await makeCommand(condition),
+	const command = await makeCommand(condition, {}, true),
 		factId = command.operationId;
 	assert.equal(
 		(await changeDefaultApproval(db, owner, box, command)).status,

@@ -15,8 +15,8 @@ import { changeSourcePrivacy } from "@ai-webmail/domain/source-privacy";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool, PoolClient } from "pg";
-
 import { exerciseExtractionDismissal } from "./extraction-dismissal.integration-fixture";
+import { exerciseExtractionOrigins } from "./extraction-origin.integration-fixture";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 async function isolated(
@@ -466,6 +466,18 @@ export async function exerciseExtractionRecords(
 				true,
 			);
 		});
+	await exerciseExtractionOrigins(
+		logged,
+		owner,
+		sender,
+		box,
+		runId,
+		intentId,
+		revisionId,
+		queries,
+		pool,
+		waitFor,
+	);
 	const dismissal = await exerciseExtractionDismissal(
 		logged,
 		owner,
@@ -529,4 +541,14 @@ export async function exerciseExtractionRecords(
 		).length,
 		1,
 	);
+	// End this synthetic withdrawal scenario before independent approval fixtures
+	// use the same fake accepted source. No application retention path deletes heads.
+	await db.transaction(async (tx) => {
+		await tx
+			.delete(schema.extractionHintDismissals)
+			.where(eq(schema.extractionHintDismissals.runId, runId));
+		await tx
+			.delete(schema.extractionRuns)
+			.where(eq(schema.extractionRuns.id, runId));
+	});
 }
