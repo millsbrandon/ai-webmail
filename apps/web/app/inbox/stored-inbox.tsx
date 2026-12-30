@@ -288,6 +288,11 @@ function Mailbox({
 	// Never persist private mail or share it between requests or users.
 	const detailCache = useRef(new Map<string, Detail>());
 	const [detailStatus, setDetailStatus] = useState("");
+	const [messageActionNotice, setMessageActionNotice] = useState("");
+	useEffect(() => {
+		void id;
+		setMessageActionNotice("");
+	}, [id]);
 	useEffect(() => {
 		void refresh;
 		const task = new AbortController();
@@ -562,6 +567,7 @@ function Mailbox({
 		setDetail(undefined);
 	}
 	async function download(index: number, name: string, messageId = id) {
+		setMessageActionNotice("");
 		const task = new AbortController();
 		downloads.current.add(task);
 		try {
@@ -597,7 +603,7 @@ function Mailbox({
 			setTimeout(() => URL.revokeObjectURL(url), 10000);
 		} catch (error) {
 			if (!task.signal.aborted) {
-				setDetailStatus(
+				setMessageActionNotice(
 					"Attachment download unavailable. Your internal changes are preserved.",
 				);
 				reportError(error);
@@ -608,6 +614,7 @@ function Mailbox({
 	}
 	async function mark(message: Detail) {
 		if (previewId) return;
+		setMessageActionNotice("");
 		const task = new AbortController();
 		actions.current = task;
 		setBusy(true);
@@ -630,7 +637,7 @@ function Mailbox({
 			}
 		} catch (error) {
 			if (!task.signal.aborted) {
-				setDetailStatus(
+				setMessageActionNotice(
 					"Read status update unavailable. Your internal changes are preserved.",
 				);
 				reportError(error);
@@ -1112,6 +1119,7 @@ function Mailbox({
 							{detailStatus || (preparing ? "Preparing draft…" : "")}
 						</p>
 						{replyNotice && <p role="status">{replyNotice}</p>}
+						{messageActionNotice && <p role="status">{messageActionNotice}</p>}
 
 						{detail?.moveState && (
 							<p className="mail-move-notice" role="status">

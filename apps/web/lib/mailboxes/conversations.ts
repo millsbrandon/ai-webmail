@@ -27,6 +27,7 @@ export type ConversationRow = {
 	copies: Array<{ id: string; path: string; unread: boolean }>;
 };
 export type ConversationView = {
+	canManage: boolean;
 	conversationId: string | null;
 	revision: string;
 	sealed: boolean;
@@ -36,6 +37,14 @@ export type ConversationView = {
 	nextOffset: number | null;
 	rows: ConversationRow[];
 };
+export function conversationRevision(
+	revision: number,
+	folders: readonly { path: string; revision: number }[],
+) {
+	return createHash("sha256")
+		.update(JSON.stringify([revision, folders]))
+		.digest("hex");
+}
 /** One authorized snapshot, paged by logical message; bodies remain lazy/scoped. */
 export function readConversation(
 	db: WebmailDatabase,
@@ -97,9 +106,7 @@ export function readConversation(
 				Date.now() - state.checkedAt.getTime() < 180000 &&
 				known.size === folders.length &&
 				folders.every((folder) => known.get(folder.path) === folder.revision);
-			const revision = createHash("sha256")
-				.update(JSON.stringify([state?.revision ?? 0, folders]))
-				.digest("hex");
+			const revision = conversationRevision(state?.revision ?? 0, folders);
 			if (offset > 0 && query.revision !== revision)
 				return {
 					status: 409,
@@ -110,6 +117,7 @@ export function readConversation(
 				};
 			const empty: ConversationView = {
 				conversationId: null,
+				canManage: mailbox.capabilities.includes("manage_conversations"),
 				revision,
 				sealed: false,
 				readiness: "pending",
@@ -224,6 +232,7 @@ export function readConversation(
 		`);
 			const page = result.rows[0];
 			const data: ConversationView = {
+				canManage: mailbox.capabilities.includes("manage_conversations"),
 				conversationId,
 				revision,
 				sealed,

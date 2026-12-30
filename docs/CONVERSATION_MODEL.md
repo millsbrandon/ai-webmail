@@ -208,3 +208,30 @@ and runs only after a completed folder sync. A grouping failure does not mark
 provider sync failed; stale readiness is visible. This checkpoint supplies reader
 wiring but does not activate production grouping or claim manual corrections are
 complete. Revision-fenced, audited split/merge remains the next activation gate.
+
+## Manual correction contract
+
+`manage_conversations` is an explicit mailbox-manager capability. Organization
+ownership alone does not grant it. A correction locks the mailbox, rechecks the
+grant and fences both grouping and current folder revisions. A split separates
+one stable logical identity with all its folder copies and seals both groups.
+A merge requires two canonical groups, redirects source aliases, and seals the
+chosen destination. Automatic reconciliation cannot silently rejoin two sealed
+groups, including after an exact-content reimport. These operations change only
+application grouping, never IMAP folders, read flags or sent mail.
+
+Each correction has an immutable operation ID and a bounded audit receipt with
+actor, scope, IDs and expected revision; no subject, body or customer text is
+stored in that receipt. Exact retries return the recorded result without repeating
+membership changes, including after later corrections. A competing correction
+must refresh after a revision conflict. Manager controls search only authorized
+mailbox subjects for bounded destination choices and explain that retained history
+and all folder copies move together. An uncertain request retains its operation
+through normal grouping refreshes so it can be retried safely.
+
+An unsubmitted correction selection is tied to the revision the manager reviewed;
+any intervening revision requires choosing it again. Pending immutable operations
+retain their original payload through refresh and canonical alias changes. Browser
+coverage deliberately drops successful mutation responses, refreshes, then retries
+both split and merge to verify this recovery path. Mobile controls expose the full
+selected destination outside the native select before submission.

@@ -2343,3 +2343,45 @@ the fixed toolbar consumed most of a 320×430 viewport. At heights up to 540px t
 reader now scrolls its toolbar with the content. The browser regression explicitly
 scrolls to an expanded message, its select control and attachment, and verifies
 the toolbar no longer consumes the reading viewport.
+
+### W16 — Manual correction implementation (in progress)
+
+PR73 reader checkpoint `5be8cf3a76a60d7504e55e49e06d0acc623f290f` is pushed;
+exact push CI 52708784916 passed. Independent final screenshot review found no
+remaining reader blocker. Continue `feat/W16-conversation-corrections` with W16
+still the only task in progress, 11/40 complete.
+
+Added mailbox-manager split/merge service with locked grant recheck, grouping
+and folder revision fencing, all-copy logical identity semantics, sealed boundaries,
+alias redirection and atomic metadata-only audit/idempotency. Integration tests
+pass for responder/owner denial, revocation while blocked on the mailbox lock,
+concurrent same-revision changes, split surviving automatic reconciliation,
+merging sealed groups with aliases, retries after later corrections and stale
+folder revisions. Full unit/integration checks currently pass (101/79).
+
+Manager UI and scoped subject picker are being qualified. Independent review
+caught that a revision-keyed remount could lose an uncertain operation after a
+refresh; the control now preserves its immutable retry payload through refreshed
+revisions/aliases. Browser retry, split/merge, accessibility and screenshot evidence
+remain under validation. No production activation yet.
+
+Final correction qualification: the full browser suite passed (32 passed, one
+existing opt-in skip), including committed-but-lost split and merge responses,
+refresh through changed revisions/aliases, exact retries, and reconfirmation of
+unsubmitted selections after an intervening folder revision. Full destination
+subject/sender is readable outside the mobile select. Independent source review
+found no remaining blocker after those fixes. Final screenshot review is recorded
+in the release checkpoint. Fresh scratch install applied 42 migrations; schema
+regeneration reports no drift. Backend unit/integration checks remain 101/79.
+
+An initial full-suite run exposed a background-refresh race clearing an attachment
+failure notice while internal edits were open. Action feedback is now independent
+of detail-refresh status, retains unsaved edits, and clears on a new message/action.
+The focus-refresh regression and final full suite passed. Development-only fixture
+selector timeouts were corrected with explicit visible-label-matching select names;
+interrupted/overlapping diagnostic runs are not counted as acceptance evidence.
+
+Independent final source and screenshot review found no remaining blocker.
+Final web build, typecheck and lint passed after the review fixes; worker build
+passed for this checkpoint. Production activation awaits exact-commit CI and the
+owned-mailbox release qualification, not a claim of whole-project completion.

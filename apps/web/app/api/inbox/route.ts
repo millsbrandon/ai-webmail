@@ -9,6 +9,10 @@ import {
 import { readBoundedJsonBody } from "../../../lib/auth/request-body";
 import { getActiveSession } from "../../../lib/auth/sessions";
 import { getDatabase } from "../../../lib/database";
+import {
+	conversationTargets,
+	correctConversation,
+} from "../../../lib/mailboxes/conversation-corrections";
 import { readConversation } from "../../../lib/mailboxes/conversations";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
@@ -208,6 +212,38 @@ async function handle(request: NextRequest) {
 				operationId,
 				assigneeId,
 				version,
+			});
+			return reply(result.status, result.data);
+		}
+		if (kind === "conversation_targets") {
+			const { sourceId, search = "" } = parsed.value;
+			if (!uuid(sourceId) || typeof search !== "string") return reply(400);
+			const result = await conversationTargets(
+				db,
+				actor,
+				mailboxId,
+				sourceId,
+				search,
+			);
+			return reply(result.status, result.data);
+		}
+		if (kind === "correct_conversation") {
+			const { operationId, sourceId, revision, mode, selection } = parsed.value;
+			if (
+				!uuid(operationId) ||
+				!uuid(sourceId) ||
+				!uuid(selection) ||
+				typeof revision !== "string" ||
+				(mode !== "split" && mode !== "merge")
+			)
+				return reply(400);
+			const result = await correctConversation(db, actor, mailboxId, {
+				operationId,
+				sourceId,
+				revision,
+				...(mode === "split"
+					? { kind: mode, logicalId: selection }
+					: { kind: mode, targetId: selection }),
 			});
 			return reply(result.status, result.data);
 		}

@@ -2808,3 +2808,35 @@ input:focus-visible {
 		overflow: visible;
 	}
 }
+
+.conversation-corrections {
+	margin-block: 16px;
+	overflow-wrap: anywhere;
+}
+.conversation-corrections :where(summary) {
+	min-height: 44px;
+	padding-block: 12px;
+	cursor: pointer;
+}
+.conversation-corrections :where(fieldset) {
+	min-width: 0;
+	margin: 0;
+	padding: 12px;
+	border: 1px solid var(--border-control);
+}
+.conversation-corrections :where(label) {
+	display: grid;
+	gap: 6px;
+	margin-block: 8px;
+}
+.conversation-corrections :where(input, select) {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	color: var(--text);
+	background: var(--surface);
+	border: 1px solid var(--border-control);
+	border-radius: 6px;
+	font: inherit;
+}

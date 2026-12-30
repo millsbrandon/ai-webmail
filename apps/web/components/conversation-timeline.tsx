@@ -4,6 +4,7 @@ import type {
 	ConversationRow,
 	ConversationView,
 } from "../lib/mailboxes/conversations";
+import { ConversationCorrections } from "./conversation-corrections";
 import { AppIcon } from "./icon";
 
 type Request = <T>(signal: AbortSignal, payload?: object) => Promise<T>;
@@ -376,6 +377,17 @@ export function ConversationTimeline(props: Props) {
 						</button>
 					</nav>
 				</>
+			)}
+			{view?.conversationId && view.canManage && (
+				<ConversationCorrections
+					view={view}
+					organizationId={organizationId}
+					mailboxId={mailboxId}
+					request={request}
+					disabled={props.disabled || busy}
+					onDenied={onDenied}
+					onChanged={() => setRetry((value) => value + 1)}
+				/>
 			)}
 			<details className="conversation-about">
 				<summary>About these messages</summary>

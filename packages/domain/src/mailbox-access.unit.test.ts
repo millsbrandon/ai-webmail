@@ -48,6 +48,7 @@ test("responders get manual collaboration but not privileged capabilities by def
 		assert.ok(granted.includes(capability));
 	}
 	assert.ok(!granted.includes("manage_templates"));
+	assert.ok(!granted.includes("manage_conversations"));
 });
 
 test("manager defaults allow approval and rules but explicit denial takes precedence", () => {
@@ -55,6 +56,7 @@ test("manager defaults allow approval and rules but explicit denial takes preced
 	assert.ok(defaults.includes("approve_ai"));
 	assert.ok(defaults.includes("manage_rules"));
 	assert.ok(defaults.includes("manage_templates"));
+	assert.ok(defaults.includes("manage_conversations"));
 	assert.ok(!defaults.includes("export"));
 	assert.ok(!defaults.includes("delete"));
 	const restricted = capabilitiesForMembership({
