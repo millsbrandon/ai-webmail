@@ -82,3 +82,10 @@ rechecks, durable uniqueness, retention and downstream source revocation handlin
 remain unimplemented. Existing historical outbox records are not upgraded by this
 contract. No live mail, worker/API route, model extraction, promotion or send is
 connected; manual email continues independently.
+
+Review provenance now has an explicit `manual_reviewed` value for the known
+manual-review action without asserting who authored the text. It still requires
+all exact payload/review/acceptance, category, privacy and current authorization
+checks. Future repository assembly must not map an unknown author to `human`.
+See [persisted authorization prerequisites](LEARNING_AUTHORIZATION.md); their
+`rulesComplete` flag is not a complete full-evidence snapshot.

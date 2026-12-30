@@ -140,6 +140,12 @@ test("only exact human-reviewed actually accepted final replies become candidate
 		evaluateLearningEvent(event, state).outcome,
 		"candidate_eligible",
 	);
+	state.sources[0].origin = "manual_reviewed";
+	assert.equal(
+		evaluateLearningEvent(event, state).outcome,
+		"candidate_eligible",
+		"known review action does not assert human authorship",
+	);
 	state.sources[0].origin = "autonomous";
 	assert.equal(evaluateLearningEvent(event, state).outcome, "excluded");
 });

@@ -3141,3 +3141,45 @@ remote tree verification precede publication. Independent final review is clear.
 Next: persisted learning authorization/rules and exact-context category decisions,
 with bounded complete snapshots and immediate revocation semantics. Manual review
 provenance must remain distinct from an unsupported claim of human authorship.
+
+### W25 persisted learning authorization — 30 December 2026
+
+PR94 `a6eae3476df48d738812e9e1f77b829d17bfa6c3` passed exact push
+[CI 52749855702](https://github.com/millsbrandon/ai-webmail/actions/runs/52749855702).
+Owner-managed configuration now has disconnected immutable whole-set revisions:
+explicit learner/reviewer grants, enabled state, bounded allow/deny rules, expiry,
+actor/reason and exact receipts. Current owner plus mailbox read access precedes
+changes/replay; current learner read and reviewer send grants constrain loading.
+No owner content/learning bypass or source-policy activation is introduced.
+See [authorization contract](LEARNING_AUTHORIZATION.md).
+
+Whole-set version fencing prevents concurrent replacement loss; no rule truncation
+or stale-policy fallback is allowed. Expired deny rules block rather than vanish.
+A historical receipt never restores old grants. The loader's rulesComplete flag
+covers only this policy, not full eligibility; future candidate persistence must
+retain its transaction locks/version fences. Manual-review action is now explicit
+provenance, without relabelling unknown authorship as human.
+
+Independent review found the ordinary 1,000-revision cap could prevent disabling
+learning. One terminal disabled revision 1,001 is now reserved; it cannot be
+re-enabled and old receipts cannot revive it. Synthetic capacity/disable tests
+pass. Other tests cover owner without mailbox grant, implicit learning denial,
+current learner/reviewer removal, simultaneous replacements and retries, expired
+denies, malformed/oversized configurations, UUID canonicalization, and actual
+owner demotion during a mailbox lock wait. Final focused review found no blocker.
+
+Fresh/upgraded isolated databases have 55 migrations; production stays W23/48.
+No runtime caller/model/network integration exists. W25 remains active, 15/40.
+Exact-context category decisions and complete trusted repository assembly remain
+next prerequisites; this policy snapshot alone cannot authorize a candidate.
+Final regression and publication results follow.
+
+Final validation: 131 unit tests, 93 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 55
+fresh/upgraded migrations passed. Initial formatter control-character complaints
+were corrected before final checks. Historical screenshot churn was restored;
+there is no UI change. History secret scan passed 121 commits; staged scan and
+exact remote tree verification precede publication. Independent final review is
+clear, including the documented terminal capacity boundary. Next: exact observed
+logical-context evidence and versioned category decisions, without inferring
+inbound direction or eligibility for an entire conversation.

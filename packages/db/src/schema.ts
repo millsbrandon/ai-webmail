@@ -1821,3 +1821,60 @@ export const submissionAcknowledgements = app.table(
 		),
 	],
 );
+
+export type LearningPolicyRule = {
+	id: string;
+	effect: "allow" | "deny";
+	target: "all_customer" | "contact" | "domain";
+	value: string;
+	subdomains: boolean;
+	reviewerIds: string[];
+	expiresAt: string;
+};
+export type LearningPolicyConfiguration = {
+	enabled: boolean;
+	learnerIds: string[];
+	reviewerIds: string[];
+	expiresAt: string;
+	rules: LearningPolicyRule[];
+};
+export const learningPolicyRevisions = app.table(
+	"learning_policy_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		version: integer("version").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		configuration: jsonb("configuration")
+			.$type<LearningPolicyConfiguration>()
+			.notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("learning_policy_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.version,
+		),
+		foreignKey({
+			name: "learning_policy_mailbox",
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"learning_policy_identity",
+			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$'`,
+		),
+		check(
+			"learning_policy_configuration",
+			sql`jsonb_typeof(${t.configuration})='object' and octet_length(${t.configuration}::text)<=65536`,
+		),
+	],
+);
