@@ -10,6 +10,7 @@ import type { MailboxActor } from "@ai-webmail/domain/mailbox-access";
 import { changeSourcePrivacy } from "@ai-webmail/domain/source-privacy";
 import { and, eq } from "drizzle-orm";
 import type { Pool } from "pg";
+import { exerciseExtractionRecords } from "./extraction-records.integration-fixture";
 /** Only the caller's fake accepted-source fixture; no provider/model calls. */
 export async function exerciseExtractionPreview(
 	db: WebmailDatabase,
@@ -193,5 +194,15 @@ export async function exerciseExtractionPreview(
 		(await preview()).previewId,
 		a.previewId,
 		"restored synthetic permission does not alter exact preview identity",
+	);
+	await exerciseExtractionRecords(
+		db,
+		pool,
+		owner,
+		sender,
+		box,
+		intentId,
+		revisionId,
+		assessmentId,
 	);
 }

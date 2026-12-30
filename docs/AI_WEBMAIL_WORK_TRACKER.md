@@ -3715,3 +3715,32 @@ History secret scan passed across 136 commits; staged secret scan passed.
 Next: persisted bounded extraction attempts/results, scoped idempotency and
 retained review/withdrawal barriers. Preview identity alone is not durable dedupe
 or automatic learning; W25 remains active and no live/model route is enabled.
+
+### W25 retained deterministic extraction — 2026-12-30
+
+Preview PR110 `280c9486c23aff4e2e179588db3312d75e1a14ac` passed
+exact push [CI 52786793034](https://github.com/millsbrandon/ai-webmail/actions/runs/52786793034).
+Added synchronous retained capture identity and exact private hint rows, not a
+model queue. Current source preview, original expiry, canonical output integrity
+and scope are checked before retained output fetch and again after waits. Retries
+cannot repair deleted output or extend expiry. Concurrent captures deduplicate;
+empty results persist once. Terminal withdrawal deletes hints but retains exact
+identity and operation evidence, remains available at both capacity limits and
+after source loss, and blocks recapture of that candidate/algorithm run.
+
+Migration 0067 was independently reviewed before application. Local schema is 68;
+a fresh isolated database applied all 68 migrations. Source review prompted the
+explicit min(original,current) expiry check before retained-hint queries. Actual
+INSERT and source-permission waits exercise expiry/rollback/privacy behavior.
+The fixture's overloaded Pool.connect type was corrected to PoolClient before
+validation. All 183 unit and 97 integration tests passed; Chromium passed 39
+with one existing skip. Lint, full typecheck and web/worker builds passed.
+Independent final code/test/documentation review is clear. See
+[retained record contract](EXTRACTION_RECORDS.md). W25 remains sole active task,
+15/40 complete; production stays W23/48, with no live/model/provider activation.
+
+Historical browser artifacts were restored because no UI changed. History secret
+scan passed across 137 commits; staged secret scan passed. Next is explicit
+review/dismissal and extraction-to-proposal linkage with current-proof and retained
+withdrawal checks. No automatic promotion, scheduling, model or live activation
+is established by this retained capture checkpoint.
