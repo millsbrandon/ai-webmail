@@ -235,3 +235,14 @@ retain their original payload through refresh and canonical alias changes. Brows
 coverage deliberately drops successful mutation responses, refreshes, then retries
 both split and merge to verify this recovery path. Mobile controls expose the full
 selected destination outside the native select before submission.
+
+
+## Activation qualification
+
+The reader/correction release is activated for the explicitly authorized owned
+test mailbox. Public qualification matched an expected three-message fixture's
+logical membership and provider-copy set, resolved canonical/alias IDs, and verified
+a non-selected message body and attachment bytes. Conflicting mailbox identifiers
+remain explicitly ambiguous with preserved membership. This accepts the bounded
+W16 model; it does not establish complete historical recovery, provider-wide load,
+physical-device qualification or W18 unified list/count behavior.
