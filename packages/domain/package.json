@@ -22,11 +22,12 @@
 		"./followup-condition": "./src/followup-condition.ts",
 		"./followup-store": "./src/followup-store.ts",
 		"./knowledge": "./src/knowledge.ts",
-		"./policy-selection": "./src/policy-selection.ts"
+		"./policy-selection": "./src/policy-selection.ts",
+		"./learning-evidence": "./src/learning-evidence.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
-		"test:unit": "tsx --test src/followup-condition.unit.test.ts src/send-schedule.unit.test.ts src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts src/mail-recipients.unit.test.ts src/conversation-plan.unit.test.ts src/thread-header-evidence.unit.test.ts src/conversation-merges.unit.test.ts src/knowledge.unit.test.ts src/policy-selection.unit.test.ts",
+		"test:unit": "tsx --test src/followup-condition.unit.test.ts src/send-schedule.unit.test.ts src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts src/mail-recipients.unit.test.ts src/conversation-plan.unit.test.ts src/thread-header-evidence.unit.test.ts src/conversation-merges.unit.test.ts src/knowledge.unit.test.ts src/policy-selection.unit.test.ts src/learning-evidence.unit.test.ts",
 		"test:integration": "node --env-file-if-exists=../../.env --import tsx --test src/poll-queue.integration.test.ts src/conversation-store.integration.test.ts src/knowledge.integration.test.ts"
 	},
 	"dependencies": {
