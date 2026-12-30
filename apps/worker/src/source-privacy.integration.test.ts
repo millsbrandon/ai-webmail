@@ -7,6 +7,7 @@ import {
 	conversationCopies,
 	conversationMessages,
 	conversations,
+	factProposalRevisions,
 	learningObservations,
 	learningPolicyRevisions,
 	mailboxConnections,
@@ -26,6 +27,10 @@ import {
 } from "@ai-webmail/db/schema";
 import { changeContextCategory } from "@ai-webmail/domain/context-category";
 import { readContextEvidence } from "@ai-webmail/domain/context-evidence";
+import {
+	changeFactProposal,
+	readFactProposal,
+} from "@ai-webmail/domain/fact-proposal-store";
 import { changeLearningPolicy } from "@ai-webmail/domain/learning-authorization";
 import {
 	createManuallyReviewedIntent,
@@ -46,7 +51,7 @@ import {
 } from "./reviewed-submission";
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
-test("original sender explicitly shares only a reviewed fragment and can withdraw after authorization or source loss", async () => {
+test("reviewed evidence, capture and fact proposals preserve privacy, authority and retention boundaries", async () => {
 	const url = new URL(process.env.DATABASE_URL ?? "");
 	url.pathname = "/webmail_test";
 	const { db, pool } = createDatabase(url.href);
@@ -370,6 +375,81 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		assert.equal(candidateA.state, "pending_review");
 		assert(!JSON.stringify(candidateA).includes("Private"));
 		assert(!JSON.stringify(candidateA).includes("hidden@example.test"));
+		const proposalId = randomUUID();
+		const proposedContent = (fragment: string) => ({
+			subject: "synthetic_admission",
+			venueId: "synthetic_venue",
+			audience: "general_public",
+			unit: "person",
+			category: "price",
+			value: { kind: "money_exact", minor: 2000, currency: "USD" },
+			condition: { kind: "default" },
+			temporal: {
+				kind: "absolute",
+				validFrom: "2026-01-01T00:00:00.000Z",
+				validUntil: "2027-12-31T00:00:00.000Z",
+				timezone: "America/New_York",
+				cutoffMinute: 240,
+			},
+			statementKind: "general_policy",
+			attribution: "sender_statement",
+			tax: "unknown",
+			minimumQuantity: null,
+			confidence: 0.9,
+			reason: "Synthetic extraction, never adopted policy",
+			quote: {
+				start: 0,
+				end: Array.from(fragment).length,
+				digest: hash(fragment),
+			},
+		});
+		const proposalCommand = {
+			operationId: randomUUID(),
+			proposalId,
+			expectedVersion: 0,
+			reason: "Owner extracted a proposal for separate factual review",
+			action: "propose",
+			intentId: source.id,
+			candidateRevisionId: candidateA.revisionId,
+			content: proposedContent(selected),
+		};
+		assert.equal(
+			(await changeFactProposal(db, actor, box, proposalCommand)).status,
+			404,
+			"sender membership is not owner authority",
+		);
+		const proposals = await Promise.all([
+			changeFactProposal(db, ownerActor, box, proposalCommand),
+			changeFactProposal(db, ownerActor, box, proposalCommand),
+		]);
+		assert(proposals.every((r) => r.status === 200));
+		assert.equal(proposals.filter((r) => !r.replayed).length, 1);
+		const proposalA = await readFactProposal(db, ownerActor, box, proposalId);
+		assert.equal(proposalA.status, 200);
+		assert.equal(proposalA.state, "pending_review");
+		assert.equal(proposalA.sourceAuthorship, "unknown");
+		assert(proposalA.reviewReasons?.includes("authority_not_established"));
+		assert(proposalA.reviewReasons?.includes("scope_not_verified"));
+		assert.equal(proposalA.quoteText, selected);
+		assert(!JSON.stringify(proposalA).includes("Private"));
+		assert(!JSON.stringify(proposalA).includes("hidden@example.test"));
+		assert.equal(
+			(
+				await changeFactProposal(db, ownerActor, box, {
+					...proposalCommand,
+					operationId: randomUUID(),
+					expectedVersion: 1,
+					content: {
+						...proposalCommand.content,
+						quote: {
+							...proposalCommand.content.quote,
+							digest: hash("fabricated quote"),
+						},
+					},
+				})
+			).status,
+			409,
+		);
 		const fragmentB = Array.from(selected).slice(2).join("");
 		const selectB = {
 			...command(source.id, version, true),
@@ -402,12 +482,75 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		assert.equal(candidateB.fragment, fragmentB);
 		assert.equal(candidateB.version, 3);
 		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).status,
+			404,
+			"candidate replacement hides old proposal",
+		);
+		const proposalBCommand = {
+			...proposalCommand,
+			operationId: randomUUID(),
+			expectedVersion: 1,
+			candidateRevisionId: candidateB.revisionId,
+			content: proposedContent(fragmentB),
+		};
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalBCommand)).status,
+			200,
+		);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).quoteText,
+			fragmentB,
+		);
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalCommand)).status,
+			200,
+		);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			2,
+			"old receipt cannot restore an older proposal",
+		);
+
+		const concurrentUpdates = await Promise.all(
+			[1, 2].map((n) =>
+				changeFactProposal(db, ownerActor, box, {
+					...proposalBCommand,
+					operationId: randomUUID(),
+					expectedVersion: 2,
+					reason: `Synthetic concurrent extraction ${n}`,
+				}),
+			),
+		);
+		assert.deepEqual(concurrentUpdates.map((r) => r.status).sort(), [200, 409]);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			3,
+		);
+		await db
+			.delete(reviewedCandidateRevisions)
+			.where(eq(reviewedCandidateRevisions.id, candidateA.revisionId ?? ""));
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).version,
+			3,
+			"deleting older candidate A preserves current B proposal",
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(factProposalRevisions)
+					.where(eq(factProposalRevisions.id, proposalCommand.operationId))
+			).length,
+			0,
+			"old candidate retention removes only its linked proposal revision",
+		);
+		assert.equal(
 			(await captureReviewedCandidate(db, actor, box, captureB)).status,
 			200,
 		);
 		assert.equal(
 			(await captureReviewedCandidate(db, actor, box, captureA)).status,
-			200,
+			409,
 		);
 		assert.equal(
 			(await readReviewedCandidate(db, ownerActor, box, source.id)).fragment,
@@ -440,7 +583,7 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 					.from(reviewedCandidateRevisions)
 					.where(eq(reviewedCandidateRevisions.mailboxId, box))
 			).length,
-			3,
+			2,
 		);
 
 		// Capture waits behind a real withdrawal and must observe the new latest assessment.
@@ -506,6 +649,116 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			200,
 		);
 		// A storage wait crossing expiry rolls back the event, observation and revision together.
+		const proposalCandidate = await readReviewedCandidate(
+			db,
+			ownerActor,
+			box,
+			source.id,
+		);
+		assert(proposalCandidate.revisionId);
+		const proposalExpiry = new Date(Date.now() + 1200);
+		const savedExpiry = restoreSharing.assessment.expiresAt;
+		await db
+			.update(sourcePrivacyAssessments)
+			.set({ expiresAt: proposalExpiry })
+			.where(eq(sourcePrivacyAssessments.id, restoreSharing.assessment.id));
+		const expiredProposalCommand = {
+			...proposalCommand,
+			operationId: randomUUID(),
+			proposalId: randomUUID(),
+			candidateRevisionId: proposalCandidate.revisionId,
+		};
+		const beforeProposalWait = (
+			await db
+				.select({ id: factProposalRevisions.id })
+				.from(factProposalRevisions)
+				.where(eq(factProposalRevisions.mailboxId, box))
+		).length;
+		const proposalBlocker = await pool.connect();
+		let pendingProposal: ReturnType<typeof changeFactProposal> | undefined;
+		try {
+			await proposalBlocker.query("begin");
+			await proposalBlocker.query(
+				"insert into app.fact_proposal_revisions(id,organization_id,mailbox_id,proposal_id,version,intent_id,candidate_revision_id,actor_id,request_hash,reason,state,content,content_digest,quote_text) values($1,$2,$3,$4,1,$5,$6,$7,$8,'Synthetic held receipt','pending_review',$9::jsonb,$10,$11)",
+				[
+					expiredProposalCommand.operationId,
+					org,
+					box,
+					expiredProposalCommand.proposalId,
+					source.id,
+					proposalCandidate.revisionId,
+					owner,
+					hash("held"),
+					JSON.stringify(proposedContent(selected)),
+					hash("held-content"),
+					selected,
+				],
+			);
+			const {
+				rows: [{ pid }],
+			} = await proposalBlocker.query("select pg_backend_pid() pid");
+			pendingProposal = changeFactProposal(
+				db,
+				ownerActor,
+				box,
+				expiredProposalCommand,
+			);
+			let waiting = false;
+			const deadline = Date.now() + 900;
+			while (Date.now() < deadline) {
+				const {
+					rows: [r],
+				} = await proposalBlocker.query(
+					"select exists(select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))) waiting",
+					[pid],
+				);
+				if (r.waiting) {
+					waiting = true;
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert(
+				waiting,
+				"proposal reaches real INSERT wait before candidate expiry",
+			);
+			await new Promise((resolve) =>
+				setTimeout(
+					resolve,
+					Math.max(0, proposalExpiry.getTime() - Date.now() + 30),
+				),
+			);
+			await proposalBlocker.query("rollback");
+			assert.equal((await pendingProposal).status, 409);
+		} finally {
+			await proposalBlocker.query("rollback");
+			await pendingProposal;
+			proposalBlocker.release();
+		}
+		assert.equal(
+			(
+				await db
+					.select({ id: factProposalRevisions.id })
+					.from(factProposalRevisions)
+					.where(eq(factProposalRevisions.mailboxId, box))
+			).length,
+			beforeProposalWait,
+		);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(factProposalRevisions)
+					.where(
+						eq(factProposalRevisions.id, expiredProposalCommand.operationId),
+					)
+			).length,
+			0,
+		);
+		await db
+			.update(sourcePrivacyAssessments)
+			.set({ expiresAt: savedExpiry })
+			.where(eq(sourcePrivacyAssessments.id, restoreSharing.assessment.id));
 		const expiringSource = await prepare();
 		const expiry = new Date(Date.now() + 1200);
 		const expiringAssessment = await changeSourcePrivacy(db, actor, box, {
@@ -754,6 +1007,14 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		await revokeWhileWaiting(sender, () =>
 			captureReviewedCandidate(db, actor, box, captureB),
 		);
+		await revokeWhileWaiting(
+			owner,
+			() => changeFactProposal(db, ownerActor, box, proposalBCommand),
+			true,
+		);
+		await revokeWhileWaiting(owner, () =>
+			changeFactProposal(db, ownerActor, box, proposalBCommand),
+		);
 		const partial = await prepare();
 		await db
 			.update(submissionAcknowledgements)
@@ -889,7 +1150,7 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 						eq(reviewedCandidateRevisions.eventId, candidateA.eventId ?? ""),
 					)
 			).length,
-			4,
+			3,
 			"outbox cleanup preserves explicit candidate history",
 		);
 
@@ -905,6 +1166,36 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 		assert(withdrawn.assessment);
 		version = withdrawn.assessment.version;
 		assert.equal(withdrawn.assessment.selectedText, null);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).status,
+			404,
+		);
+		const withdrawProposal = {
+			operationId: randomUUID(),
+			proposalId,
+			expectedVersion: 3,
+			action: "withdraw",
+			reason: "Withdraw after source and sharing authorization loss",
+		};
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, withdrawProposal)).status,
+			200,
+		);
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalBCommand)).status,
+			200,
+		);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, proposalId)).status,
+			404,
+		);
+		const [withdrawnProposal] = await db
+			.select()
+			.from(factProposalRevisions)
+			.where(eq(factProposalRevisions.id, withdrawProposal.operationId));
+		assert.equal(withdrawnProposal.content, null);
+		assert.equal(withdrawnProposal.quoteText, null);
+
 		assert.equal(
 			(await readReviewedCandidate(db, ownerActor, box, source.id)).status,
 			404,
@@ -1216,6 +1507,148 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 			beforeGlobalCap,
 			"mailbox cap leaves every capture table unchanged",
 		);
+		const proposalLimitCandidate = await readReviewedCandidate(
+			db,
+			ownerActor,
+			box,
+			retentionTarget.seeded.id,
+		);
+		assert(proposalLimitCandidate.revisionId);
+		const proposalLimitCommand = {
+			...proposalCommand,
+			operationId: randomUUID(),
+			proposalId: randomUUID(),
+			intentId: retentionTarget.seeded.id,
+			candidateRevisionId: proposalLimitCandidate.revisionId,
+		};
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalLimitCommand))
+				.status,
+			200,
+		);
+		const [proposalTemplate] = await db
+			.select()
+			.from(factProposalRevisions)
+			.where(eq(factProposalRevisions.id, proposalLimitCommand.operationId));
+		assert(proposalTemplate);
+		await db.insert(factProposalRevisions).values(
+			Array.from({ length: 99 }, (_, i) => ({
+				...proposalTemplate,
+				id: randomUUID(),
+				version: i + 2,
+				requestHash: hash(`proposal-cap-${i}`),
+			})),
+		);
+		const proposalCount = async () =>
+			(
+				await db.execute<{ n: number }>(
+					sql`select count(*)::int n from ${factProposalRevisions} where mailbox_id=${box}`,
+				)
+			).rows[0].n;
+		const perProposalCount = await proposalCount();
+		assert.equal(
+			(
+				await changeFactProposal(db, ownerActor, box, {
+					...proposalLimitCommand,
+					operationId: randomUUID(),
+					expectedVersion: 100,
+				})
+			).status,
+			409,
+		);
+		assert.equal(await proposalCount(), perProposalCount);
+		const proposalTerminal = {
+			operationId: randomUUID(),
+			proposalId: proposalLimitCommand.proposalId,
+			expectedVersion: 100,
+			action: "withdraw",
+			reason: "Proposal capacity withdrawal",
+		};
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalTerminal)).status,
+			200,
+		);
+		assert.equal(
+			(
+				await readFactProposal(
+					db,
+					ownerActor,
+					box,
+					proposalLimitCommand.proposalId,
+				)
+			).status,
+			404,
+		);
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, proposalTerminal)).status,
+			200,
+		);
+		assert.equal(
+			(
+				await changeFactProposal(db, ownerActor, box, {
+					...proposalLimitCommand,
+					operationId: randomUUID(),
+					expectedVersion: 101,
+				})
+			).status,
+			409,
+		);
+		const globalProposal = {
+			...proposalLimitCommand,
+			operationId: randomUUID(),
+			proposalId: randomUUID(),
+		};
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, globalProposal)).status,
+			200,
+		);
+		while ((await proposalCount()) < 1000) {
+			const count = Math.min(100, 1000 - (await proposalCount())),
+				id = randomUUID();
+			await db.insert(factProposalRevisions).values(
+				Array.from({ length: count }, (_, i) => ({
+					...proposalTemplate,
+					id: randomUUID(),
+					proposalId: id,
+					version: i + 1,
+					requestHash: hash(`mailbox-proposal-cap-${id}-${i}`),
+				})),
+			);
+		}
+		assert.equal(
+			(
+				await changeFactProposal(db, ownerActor, box, {
+					...globalProposal,
+					operationId: randomUUID(),
+					expectedVersion: 1,
+				})
+			).status,
+			409,
+		);
+		assert.equal(await proposalCount(), 1000);
+		assert.equal(
+			(
+				await changeFactProposal(db, ownerActor, box, {
+					operationId: randomUUID(),
+					proposalId: globalProposal.proposalId,
+					expectedVersion: 1,
+					action: "withdraw",
+					reason: "Mailbox proposal capacity withdrawal",
+				})
+			).status,
+			200,
+		);
+		assert.equal(
+			(await changeFactProposal(db, ownerActor, box, globalProposal)).status,
+			200,
+		);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, globalProposal.proposalId))
+				.status,
+			404,
+			"receipt cannot restore withdrawn proposal",
+		);
+
 		assert.equal(
 			(
 				await readReviewedCandidate(
@@ -1249,6 +1682,31 @@ test("original sender explicitly shares only a reviewed fragment and can withdra
 				)
 			).status,
 			404,
+		);
+		await db
+			.delete(reviewedCandidateRevisions)
+			.where(
+				eq(reviewedCandidateRevisions.id, proposalLimitCandidate.revisionId),
+			);
+		assert.equal(
+			(
+				await db
+					.select()
+					.from(factProposalRevisions)
+					.where(
+						eq(
+							factProposalRevisions.candidateRevisionId,
+							proposalLimitCandidate.revisionId,
+						),
+					)
+			).length,
+			0,
+		);
+		assert.equal(
+			(await readFactProposal(db, ownerActor, box, globalProposal.proposalId))
+				.status,
+			404,
+			"deleting current evidence cannot reveal stale withdrawn content",
 		);
 		// Deleting a retained assessment removes only its derived revision and receipt.
 		await db

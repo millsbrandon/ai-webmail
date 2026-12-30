@@ -3310,3 +3310,52 @@ staged scan and exact remote tree verification precede publication. Independent
 final review is clear. Next: bounded structured fact proposals and exact evidence
 quotes, preserving uncertainty, audience/venue scope, exceptions and source
 withdrawal without silently promoting selected text into factual authority.
+
+
+### W25 structured fact proposals — 30 December 2026
+
+PR98 `7d1a6af63b46976e5d7de7b7fd133e2296cbcc6c` passed exact push
+[CI 52760099800](https://github.com/millsbrandon/ai-webmail/actions/runs/52760099800).
+Bounded manual extraction proposals now quote exact selected candidate evidence
+and preserve typed exact money/ranges/unknowns, subject, venue, audience, unit,
+conditions, temporal uncertainty, statement kind and attribution. Every result
+remains pending; authority, interpretation and scope are unverified. The pure
+policy selector now includes audience to prevent public/staff price crossover.
+See [structured proposal contract](STRUCTURED_FACT_PROPOSALS.md).
+
+Owner plus mailbox read access is required; proposal revisions bind the exact
+current candidate, source sharing and quote. Source authorship remains unknown;
+manual reviewer, accepted-send time and proposer stay separate. Old receipts
+return identifiers only. Current source replacement hides stale proposals;
+withdrawal remains possible after source loss and reserves capacity at both
+limits. No approval or implicit permanent adoption is introduced.
+
+Six new pure tests cover quotations/offers, exact/range/unknown values, source
+instructions, Unicode quotes, scope and unresolved tonight/DST references; an
+additional policy test verifies audience isolation. Integration covers racing
+proposal updates, stale exact receipts, owner role/mailbox-grant removal during
+actual lock waits, and an INSERT wait crossing candidate expiry with complete
+rollback. Candidate A deletion preserves newer valid B proposal history; current
+evidence deletion hides derived proposals without exposing stale withdrawn text.
+Both proposal limits preserve terminal withdrawal. Initial retention testing
+correctly removed an old capture receipt; its expected retry was corrected to
+conflict rather than pretending deleted history still exists. Independent review
+found no remaining blocker subject to the final checks.
+
+Migration0059 adds scoped pending/withdrawn proposal revisions; isolated databases
+now have 60 migrations. Production remains W23/48. No live learning, model call,
+factual approval/promotion or outbound send is activated. W25 remains sole active
+task, 15/40 complete. Explicit scoped authority and approval/supersession remain
+next; extraction and factual adoption are separate decisions. Final regression
+and publication results follow.
+
+Final validation: 140 unit tests, 95 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 60
+fresh/upgraded migrations passed. A second formatter pass corrected expanded test
+layout before final lint. Historical screenshot churn was restored; no UI change
+is claimed. History secret scan passed 125 commits; staged scan and exact remote
+tree verification precede publication. Independent final review is clear, including
+the subsequently passing mailbox-grant wait case. Next prerequisite is explicit
+scoped decision-authority configuration; factual approval must remain separate
+until selection can enforce current authority, source sharing, exact qualifiers,
+resolved conditions and supersession without stale-price fallback.

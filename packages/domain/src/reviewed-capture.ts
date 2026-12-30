@@ -456,7 +456,10 @@ export async function readReviewedCandidate(
 		);
 		if (shared.status !== 200 || !shared.assessmentId) return { status: 404 };
 		const [event] = await tx
-			.select({ id: reviewedLearningEvents.id })
+			.select({
+				id: reviewedLearningEvents.id,
+				acceptedAt: reviewedLearningEvents.acceptedAt,
+			})
 			.from(reviewedLearningEvents)
 			.where(
 				and(
@@ -499,6 +502,7 @@ export async function readReviewedCandidate(
 			assessmentId: shared.assessmentId,
 			assessorId: shared.assessorId,
 			capturedAt: revision.createdAt,
+			sourceAcceptedAt: event.acceptedAt,
 			expiresAt: shared.expiresAt,
 		};
 	});
