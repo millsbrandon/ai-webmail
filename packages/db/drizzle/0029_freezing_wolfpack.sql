@@ -1,0 +1,2 @@
+DROP INDEX "app"."draft_mirror_one_retirement";--> statement-breakpoint
+CREATE UNIQUE INDEX "draft_mirror_one_retirement" ON "app"."draft_mirror_attempts" USING btree ("organization_id","mailbox_id","draft_id","path",((("target_copy"->>'uidValidity')::numeric)::bigint),((("target_copy"->>'uid')::numeric)::bigint)) WHERE "app"."draft_mirror_attempts"."kind"='retire' AND "app"."draft_mirror_attempts"."state" NOT IN ('failed','cancelled');
