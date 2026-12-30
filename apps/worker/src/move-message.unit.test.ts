@@ -29,6 +29,7 @@ function fixture() {
 				path,
 				uidValidity: path === "INBOX" ? 7n : 9n,
 				readOnly: options.readOnly,
+				uidNext: 1,
 			};
 		},
 		async fetchOne(uid, query, options) {
@@ -55,10 +56,16 @@ function fixture() {
 }
 test("native move checks UID identity and destination then returns exact single-message mapping", async () => {
 	const { client, calls } = fixture();
-	const result = await moveMessage(client, identity, async () => {
-		calls.push("durable-intent");
-		return true;
-	});
+	const result = await moveMessage(
+		client,
+		identity,
+		async (validity, uidNext) => {
+			assert.equal(validity, 9);
+			assert.equal(uidNext, 1);
+			calls.push("durable-intent");
+			return true;
+		},
+	);
 	assert.deepEqual(result, {
 		state: "moved",
 		destination: "Archive",

@@ -25,10 +25,28 @@ type Move = {
 	reason: string | null;
 	canCancel: boolean;
 };
-type Data = { enabled: boolean; canMove: boolean; moves: Move[] };
+type Data = {
+	enabled: boolean;
+	canMove: boolean;
+	canRecover: boolean;
+	recoveries: Array<{
+		id: string;
+		moveId: string;
+		state: string;
+		reason: string | null;
+	}>;
+	moves: Move[];
+};
 type Change =
 	| { kind: "queue_move"; id: string; messageId: string; destination: string }
-	| { kind: "cancel_move"; id: string };
+	| { kind: "cancel_move"; id: string }
+	| {
+			kind: "recover_move";
+			id: string;
+			moveId: string;
+			mode: "source" | "destination";
+			candidateId?: string;
+	  };
 export function MessageMoves({
 	organizationId,
 	mailboxId,
@@ -57,9 +75,24 @@ export function MessageMoves({
 		[busy, setBusy] = useState(false),
 		[pending, setPending] = useState<Change>(),
 		[revision, setRevision] = useState(0);
+	const [review, setReview] = useState<{
+		moveId: string;
+		canCheckSource: boolean;
+		limited: boolean;
+		candidates: Array<{
+			id: string;
+			uid: number;
+			subject: string;
+			sender: string;
+			receivedAt: string;
+		}>;
+	}>();
+	const [candidateId, setCandidateId] = useState("");
+	const [reviewBusy, setReviewBusy] = useState(false);
 	const live = useRef(true),
 		flight = useRef(false);
-	const dirty = !!destination || !!pending || busy;
+	const dirty =
+		!!destination || !!candidateId || !!pending || busy || reviewBusy;
 	useEffect(() => {
 		onEditing(dirty);
 	}, [dirty, onEditing]);
@@ -148,10 +181,14 @@ export function MessageMoves({
 				return;
 			}
 			setDestination("");
+			setCandidateId("");
+			setReview(undefined);
 			setStatus(
 				operation.kind === "queue_move"
 					? "Move request saved. Current status appears below."
-					: "Queued move cancelled.",
+					: operation.kind === "cancel_move"
+						? "Queued move cancelled."
+						: "Recovery check queued. Current status appears below.",
 			);
 			onChanged();
 		} catch {
@@ -164,6 +201,31 @@ export function MessageMoves({
 			if (live.current) setBusy(false);
 		}
 	}
+	async function loadRecovery(moveId: string) {
+		if (reviewBusy || dirty) return;
+		setReviewBusy(true);
+		setStatus("Loading recovery options…");
+		try {
+			const result = await call({ kind: "move_candidates", moveId });
+			if (!live.current) return;
+			if ([401, 403, 404].includes(result.status)) {
+				onDenied();
+				return;
+			}
+			if (result.status !== 200) {
+				setStatus(result.data.error || "Recovery options unavailable.");
+				return;
+			}
+			setReview({ moveId, ...result.data });
+			setStatus("");
+		} catch {
+			if (live.current)
+				setStatus("Recovery options unavailable. Reconnect and try again.");
+		} finally {
+			if (live.current) setReviewBusy(false);
+		}
+	}
+
 	const active = data?.moves.some((move) =>
 		["queued", "submitting", "unknown", "reconcile"].includes(move.state),
 	);
@@ -232,15 +294,16 @@ export function MessageMoves({
 									</button>
 								</div>
 							)}
-							{destination && !pending && !busy && (
+							{(destination || candidateId) && !pending && !busy && (
 								<button
 									type="button"
 									onClick={() => {
 										setDestination("");
+										setCandidateId("");
 										setStatus("");
 									}}
 								>
-									Cancel folder selection
+									Cancel selection
 								</button>
 							)}
 							{data.moves.length ? (
@@ -259,6 +322,136 @@ export function MessageMoves({
 													do not repeat this move.
 												</p>
 											)}
+											{data.recoveries
+												?.filter((check) => check.moveId === move.id)
+												.slice(0, 1)
+												.map((check) => (
+													<p key={check.id} role="status">
+														Recovery {check.state}:{" "}
+														{check.reason ||
+															"Waiting for a read-only provider check."}
+													</p>
+												))}
+											{data.enabled &&
+												data.canRecover &&
+												["unknown", "reconcile"].includes(move.state) && (
+													<>
+														<button
+															type="button"
+															disabled={
+																dirty ||
+																data.recoveries?.some(
+																	(check) =>
+																		check.moveId === move.id &&
+																		["queued", "checking"].includes(
+																			check.state,
+																		),
+																)
+															}
+															onClick={() => void loadRecovery(move.id)}
+														>
+															Review move recovery
+														</button>
+														{review?.moveId === move.id && (
+															<div className="message-move-editor">
+																<p>
+																	Recovery checks current provider copies
+																	without moving or deleting mail. Matching
+																	content is evidence to review, not automatic
+																	permission to merge copies with separate
+																	internal history.
+																</p>
+																{review.canCheckSource && (
+																	<button
+																		type="button"
+																		disabled={dirty}
+																		onClick={() =>
+																			void save({
+																				kind: "recover_move",
+																				id: crypto.randomUUID(),
+																				moveId: move.id,
+																				mode: "source",
+																			})
+																		}
+																	>
+																		Verify original remains
+																	</button>
+																)}
+																<label>
+																	Matching destination copy
+																	<select
+																		aria-label="Matching destination copy"
+																		value={candidateId}
+																		disabled={busy || !!pending}
+																		onChange={(event) =>
+																			setCandidateId(event.target.value)
+																		}
+																	>
+																		<option value="">
+																			Choose a copy to verify
+																		</option>
+																		{review.candidates.map((copy) => (
+																			<option key={copy.id} value={copy.id}>
+																				{copy.subject || "(No subject)"} —{" "}
+																				{copy.sender} —{" "}
+																				{new Date(
+																					copy.receivedAt,
+																				).toLocaleString()}{" "}
+																				(copy {copy.uid})
+																			</option>
+																		))}
+																	</select>
+																</label>
+																{review.candidates
+																	.filter((copy) => copy.id === candidateId)
+																	.map((copy) => (
+																		<p key={copy.id}>
+																			Selected copy {copy.uid}:{" "}
+																			{copy.subject || "(No subject)"}
+																			<br />
+																			{copy.sender}
+																			<br />
+																			{new Date(
+																				copy.receivedAt,
+																			).toLocaleString()}
+																		</p>
+																	))}
+																{!review.candidates.length && (
+																	<p>
+																		No matching synced copy is available. Wait
+																		for sync or review the provider folders.
+																	</p>
+																)}
+																{review.limited && (
+																	<p>
+																		Only the first 100 matching copies are
+																		shown. Operator review may be needed.
+																	</p>
+																)}
+																<button
+																	type="button"
+																	disabled={!candidateId || busy || !!pending}
+																	onClick={() => {
+																		if (
+																			window.confirm(
+																				"Verify this destination copy and reconnect retained history if it matches? No provider message will be moved or deleted.",
+																			)
+																		)
+																			void save({
+																				kind: "recover_move",
+																				id: crypto.randomUUID(),
+																				moveId: move.id,
+																				mode: "destination",
+																				candidateId,
+																			});
+																	}}
+																>
+																	Verify selected copy
+																</button>
+															</div>
+														)}
+													</>
+												)}
 											{move.canCancel && data.canMove && (
 												<button
 													type="button"

@@ -95,6 +95,7 @@ test("durable moves preserve local metadata, recheck rights and never replay unc
 			uidValidity: 1,
 			uid: 1,
 			size: 100,
+			contentHash: "a".repeat(64),
 			flags: [],
 			importReason: "initial_history",
 			subject: "Public fixture",
@@ -207,6 +208,7 @@ test("durable moves preserve local metadata, recheck rights and never replay unc
 					path,
 					uidValidity: path === "INBOX" ? 1n : 2n,
 					readOnly: options.readOnly,
+					uidNext: 1,
 				};
 			},
 			async fetchOne() {
@@ -240,6 +242,9 @@ test("durable moves preserve local metadata, recheck rights and never replay unc
 			uidValidity: 2,
 			uid: 9,
 		});
+		await db
+			.insert(readMarks)
+			.values({ messageId: conflictingId, userId: viewer, unread: true });
 		await moveNext({ db, pool }, account, connect);
 		const [confirmed] = await db
 			.select()
@@ -557,6 +562,9 @@ test("durable moves preserve local metadata, recheck rights and never replay unc
 			uidValidity: 1,
 		});
 		await db
+			.insert(readMarks)
+			.values({ messageId: blockingCopy, userId: viewer, unread: true });
+		await db
 			.update(mailMoves)
 			.set({
 				state: "reconcile",
@@ -576,6 +584,7 @@ test("durable moves preserve local metadata, recheck rights and never replay unc
 			path,
 			uidValidity: path === "INBOX" ? 1n : 3n,
 			readOnly: options.readOnly,
+			uidNext: 1,
 		});
 		client.messageMove = async () => {
 			moves++;

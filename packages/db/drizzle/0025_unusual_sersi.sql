@@ -1,0 +1,2 @@
+ALTER TABLE "app"."move_recoveries" DROP CONSTRAINT "move_recovery_mode";--> statement-breakpoint
+ALTER TABLE "app"."move_recoveries" ADD CONSTRAINT "move_recovery_mode" CHECK (("app"."move_recoveries"."mode"='source' AND "app"."move_recoveries"."candidate_id" IS NULL AND "app"."move_recoveries"."candidate_uid" IS NULL) OR ("app"."move_recoveries"."mode"='destination' AND "app"."move_recoveries"."candidate_id" IS NOT NULL AND "app"."move_recoveries"."candidate_uid" IS NOT NULL AND "app"."move_recoveries"."candidate_uid" BETWEEN 1 AND 4294967295));

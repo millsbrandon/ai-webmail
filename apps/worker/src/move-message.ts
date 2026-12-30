@@ -9,7 +9,12 @@ export interface MoveClient {
 	mailboxOpen(
 		path: string,
 		options: { readOnly: boolean },
-	): Promise<{ path: string; uidValidity: bigint; readOnly?: boolean }>;
+	): Promise<{
+		path: string;
+		uidValidity: bigint;
+		readOnly?: boolean;
+		uidNext: number;
+	}>;
 	fetchOne(
 		uid: string,
 		query: { uid: true },
@@ -49,7 +54,10 @@ const validPath = (value: string) =>
 export async function moveMessage(
 	client: MoveClient,
 	identity: MoveIdentity,
-	beforeMove: (destinationUidValidity: number) => Promise<boolean>,
+	beforeMove: (
+		destinationUidValidity: number,
+		destinationStartUidNext: number,
+	) => Promise<boolean>,
 ): Promise<MoveResult> {
 	if (
 		!validPath(identity.source) ||
@@ -78,7 +86,8 @@ export async function moveMessage(
 		});
 		if (
 			target.path !== identity.destination ||
-			!validUid(Number(target.uidValidity))
+			!validUid(Number(target.uidValidity)) ||
+			!validUid(target.uidNext)
 		)
 			return { state: "destination_unavailable" };
 		const source = await client.mailboxOpen(identity.source, {
@@ -97,7 +106,7 @@ export async function moveMessage(
 		);
 		if (!message || message.uid !== identity.uid) return { state: "missing" };
 		if (!supported()) return { state: "unsupported" };
-		if (!(await beforeMove(Number(target.uidValidity))))
+		if (!(await beforeMove(Number(target.uidValidity), target.uidNext)))
 			return { state: "cancelled" };
 		// No asynchronous operation between this final fallback guard and UID MOVE.
 		if (!supported()) return { state: "unsupported" };
@@ -117,7 +126,8 @@ export async function moveMessage(
 		)
 			return { state: "unknown" };
 		const uid = result.uidMap.get(identity.uid);
-		if (uid === undefined || !validUid(uid)) return { state: "unknown" };
+		if (uid === undefined || !validUid(uid) || uid < target.uidNext)
+			return { state: "unknown" };
 		return {
 			state: "moved",
 			destination: identity.destination,
