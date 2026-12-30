@@ -1,5 +1,6 @@
 import { type PriceQualifiers, validPriceQualifiers } from "./price-qualifiers";
 import { parseSendSchedule } from "./send-schedule";
+import { createTradingCalendar as calendar } from "./trading-calendar";
 
 // Pure policy evaluation over trusted, authorized repository records; not an auth boundary.
 export type PolicyScope = PriceQualifiers & {
@@ -151,56 +152,6 @@ const conditionKey = (c: PolicyCondition) =>
 		: c.kind === "event"
 			? JSON.stringify(["event", c.tradingDate, c.occurrenceId])
 			: JSON.stringify(["override", c.tradingDate, c.occurrenceId]);
-function calendar(zone: string) {
-	const f = new Intl.DateTimeFormat("en-CA", {
-		timeZone: zone,
-		calendar: "iso8601",
-		numberingSystem: "latn",
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		hourCycle: "h23",
-	});
-	const parts = (ms: number) => {
-		const p = Object.fromEntries(
-			f.formatToParts(ms).map((v) => [v.type, v.value]),
-		);
-		return {
-			day: `${p.year}-${p.month}-${p.day}`,
-			hour: Number(p.hour),
-			minute: Number(p.minute),
-			second: Number(p.second),
-		};
-	};
-	// Enumerate observed offsets around the calendar day, then verify each exact wall time.
-	// Missing/repeated cutoff wall times fail closed; no implicit DST choice.
-	const boundary = (day: string, minute: number) => {
-		const naive = Date.parse(`${day}T00:00:00.000Z`) + minute * 60000;
-		const offsets = new Set<number>();
-		for (let h = -36; h <= 36; h += 3) {
-			const sample = naive + h * 3600000,
-				p = parts(sample);
-			offsets.add(
-				Date.parse(`${p.day}T00:00:00.000Z`) +
-					(p.hour * 3600 + p.minute * 60 + p.second) * 1000 -
-					sample,
-			);
-		}
-		const candidates = [...offsets]
-			.map((offset) => naive - offset)
-			.filter((candidate) => {
-				const p = parts(candidate);
-				return (
-					p.day === day && p.hour * 60 + p.minute === minute && p.second === 0
-				);
-			});
-		return candidates.length === 1 ? candidates[0] : null;
-	};
-	return { parts, boundary };
-}
 export type PolicyPlanInput = Omit<
 	PolicyInput,
 	"eligibility" | "eligibilityComplete" | "authorities"

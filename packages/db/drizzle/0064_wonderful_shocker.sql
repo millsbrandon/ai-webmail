@@ -1,0 +1,2 @@
+ALTER TABLE "app"."calendar_evidence_heads" DROP CONSTRAINT "calendar_evidence_head_valid";--> statement-breakpoint
+ALTER TABLE "app"."calendar_evidence_heads" ADD CONSTRAINT "calendar_evidence_head_valid" CHECK ("app"."calendar_evidence_heads"."version">0 and octet_length("app"."calendar_evidence_heads"."venue_id") between 1 and 128);
