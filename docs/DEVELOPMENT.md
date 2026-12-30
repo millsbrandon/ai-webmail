@@ -389,3 +389,8 @@ and cached plain text. Counts reflect the current filter. Opening a
 message loads its text on demand. Explicit read/unread choices override
 the imported Seen flag for that user until the cached message is removed.
 There are no IMAP writes, remote images or attachment downloads here.
+
+Generated Next route types should not be cloud-synced. The web TypeScript config
+excludes space-suffixed duplicate files only beneath `.next/types` and
+`.next/dev/types`, preventing numbered conflict copies from redeclaring generated
+globals. Canonical generated types and all application source remain checked.

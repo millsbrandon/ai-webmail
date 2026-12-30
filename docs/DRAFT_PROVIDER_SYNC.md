@@ -100,3 +100,17 @@ must commit together, without making mirror cleanup part of SMTP retries.
 Payload retention and cleanup remain explicit unfinished work; do not accumulate
 unbounded snapshots or enable this ledger in production before budgets and
 recovery controls are implemented.
+
+## Save/send/discard transactions
+
+Existing registered mirror heads now participate in the app draft transaction,
+including while provider processing is paused. Lock order is current grants,
+draft, mirror head, then attempt. Saving advances the desired version/actor and
+cancels only a queued append; submitted bytes/actors and retirement work remain.
+Sending waits for submitting, verification-pending, unknown or conflicted mirror
+work, then atomically creates the immutable outbox intent and removal tombstone.
+Discarding preserves unresolved provider evidence. Both removal paths cancel
+only queued appends; previously queued retirement remains available for cleanup.
+An exact retry of an already committed discard succeeds through its scoped
+removed head. A removed or missing mirrored draft cannot be recreated by a late
+save. These hooks do not register new mirrors or start provider processing.

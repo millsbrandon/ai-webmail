@@ -1,5 +1,11 @@
 import type { WebmailDatabase } from "@ai-webmail/db/client";
-import { drafts, mailMessages, outbox } from "@ai-webmail/db/schema";
+import {
+	draftMirrorAttempts,
+	draftMirrorHeads,
+	drafts,
+	mailMessages,
+	outbox,
+} from "@ai-webmail/db/schema";
 import { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
 
 export { type MailDraft, validMailDraft } from "@ai-webmail/domain/mail-draft";
@@ -9,7 +15,7 @@ import {
 	getAccessibleMailbox,
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { validSend } from "./send";
 
 type Operation =
@@ -85,11 +91,105 @@ export async function draftOperation(
 				);
 			if (sent) return { status: 200, data: sent };
 		}
+		// All mirror services use grants -> draft -> head -> attempt lock order.
+		// These hooks remain active even if provider processing is paused.
+		const mirrorKey = and(
+			eq(draftMirrorHeads.organizationId, actor.organizationId),
+			eq(draftMirrorHeads.mailboxId, mailboxId),
+			eq(draftMirrorHeads.draftId, operation.id),
+		);
+		const [mirror] = await tx
+			.select()
+			.from(draftMirrorHeads)
+			.where(mirrorKey)
+			.for("update");
+
+		if (
+			!row &&
+			operation.kind === "discard_draft" &&
+			mirror?.desiredState === "removed"
+		)
+			return { status: 200, data: { discarded: true } };
 		if (
 			(row?.version ?? 0) !== operation.version ||
 			(row && !validMailDraft(row.content))
 		)
 			return { status: 409, data: {} };
+		const attemptScope = and(
+			eq(draftMirrorAttempts.organizationId, actor.organizationId),
+			eq(draftMirrorAttempts.mailboxId, mailboxId),
+			eq(draftMirrorAttempts.draftId, operation.id),
+		);
+		if (
+			mirror?.desiredState === "removed" &&
+			operation.kind !== "discard_draft"
+		)
+			return {
+				status: 409,
+				data: {
+					error:
+						"This draft has already been sent or discarded. Start a new draft to continue.",
+				},
+			};
+		if (mirror && !row && operation.kind !== "discard_draft")
+			return {
+				status: 409,
+				data: {
+					error:
+						"The saved draft is unavailable. Start a new draft to continue.",
+				},
+			};
+		if (mirror && operation.kind === "send_draft") {
+			const [unresolved] = await tx
+				.select({ id: draftMirrorAttempts.id })
+				.from(draftMirrorAttempts)
+				.where(
+					and(
+						attemptScope,
+						inArray(draftMirrorAttempts.state, [
+							"submitting",
+							"verification_pending",
+							"unknown",
+							"conflict",
+						]),
+					),
+				)
+				.for("update")
+				.limit(1);
+			if (unresolved)
+				return {
+					status: 409,
+					data: {
+						error:
+							"Provider draft synchronization needs to finish or be reviewed before sending. Your saved draft is preserved.",
+					},
+				};
+		}
+		async function removeMirror() {
+			if (!mirror || mirror.desiredState === "removed") return;
+			await tx
+				.update(draftMirrorHeads)
+				.set({
+					desiredState: "removed",
+					desiredActorId: actor.userId,
+					updatedAt: new Date(),
+				})
+				.where(mirrorKey);
+			await tx
+				.update(draftMirrorAttempts)
+				.set({
+					state: "cancelled",
+					reason: "Draft sent or discarded before provider submission.",
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						attemptScope,
+						eq(draftMirrorAttempts.kind, "append"),
+						eq(draftMirrorAttempts.state, "queued"),
+					),
+				);
+		}
 		const sourceId =
 			operation.kind === "save_draft"
 				? operation.content.replyToMessageId
@@ -148,6 +248,31 @@ export async function draftOperation(
 						})
 						.onConflictDoNothing()
 						.returning({ version: drafts.version });
+			if (saved && mirror) {
+				await tx
+					.update(draftMirrorHeads)
+					.set({
+						desiredVersion: saved.version,
+						desiredActorId: actor.userId,
+						updatedAt: new Date(),
+					})
+					.where(mirrorKey);
+				await tx
+					.update(draftMirrorAttempts)
+					.set({
+						state: "cancelled",
+						reason:
+							"A newer draft version was saved before provider submission.",
+						updatedAt: new Date(),
+					})
+					.where(
+						and(
+							attemptScope,
+							eq(draftMirrorAttempts.kind, "append"),
+							eq(draftMirrorAttempts.state, "queued"),
+						),
+					);
+			}
 			return saved ? { status: 200, data: saved } : { status: 409, data: {} };
 		}
 		if (operation.kind === "send_draft") {
@@ -169,9 +294,11 @@ export async function draftOperation(
 				body: row.content.body,
 				attachments: row.content.attachments,
 			});
+			await removeMirror();
 			await tx.delete(drafts).where(key);
 			return { status: 200, data: { state: "queued" } };
 		}
+		await removeMirror();
 		await tx.delete(drafts).where(key);
 		return { status: 200, data: { discarded: true } };
 	});
