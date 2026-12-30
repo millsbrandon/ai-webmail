@@ -12,6 +12,7 @@ import { getDatabase } from "../../../lib/database";
 import { draftOperation, validMailDraft } from "../../../lib/mailboxes/drafts";
 import { inboxCatalog, queryInbox } from "../../../lib/mailboxes/inbox";
 import { internalActivity } from "../../../lib/mailboxes/internal-activity";
+import { labelOperation } from "../../../lib/mailboxes/labels";
 import { relatedMessages } from "../../../lib/mailboxes/related-messages";
 import { replySeed } from "../../../lib/mailboxes/reply-drafts";
 import { outgoing, queueSend } from "../../../lib/mailboxes/send";
@@ -60,6 +61,55 @@ async function handle(request: NextRequest) {
 		} = parsed.value;
 		if (!uuid(organizationId) || !uuid(mailboxId)) return reply(404);
 		const actor = { organizationId, userId: session.userId };
+		if (
+			kind === "labels" ||
+			kind === "create_label" ||
+			kind === "rename_label" ||
+			kind === "delete_label" ||
+			kind === "set_label"
+		) {
+			const { messageId, name, version, applied, operationId } = parsed.value;
+			if (kind === "labels") {
+				if (messageId !== undefined && !uuid(messageId)) return reply(400);
+				const result = await labelOperation(db, actor, mailboxId, {
+					kind,
+					messageId: messageId as string | undefined,
+				});
+				return reply(result.status, result.data);
+			}
+			if (!uuid(id) || !uuid(operationId)) return reply(400);
+			if (kind === "set_label") {
+				if (!uuid(messageId) || typeof applied !== "boolean") return reply(400);
+				const result = await labelOperation(db, actor, mailboxId, {
+					kind,
+					id,
+					operationId,
+					messageId,
+					applied,
+				});
+				return reply(result.status, result.data);
+			}
+			if (kind === "create_label") {
+				if (typeof name !== "string") return reply(400);
+				const result = await labelOperation(db, actor, mailboxId, {
+					kind,
+					id,
+					operationId,
+					name,
+				});
+				return reply(result.status, result.data);
+			}
+			if (typeof version !== "number") return reply(400);
+			if (kind === "rename_label" && typeof name !== "string")
+				return reply(400);
+			const operation =
+				kind === "delete_label"
+					? ({ kind, id, version, operationId } as const)
+					: ({ kind, id, version, name: name as string, operationId } as const);
+			const result = await labelOperation(db, actor, mailboxId, operation);
+			return reply(result.status, result.data);
+		}
+
 		if (
 			kind === "activity" ||
 			kind === "add_note" ||
@@ -174,7 +224,7 @@ async function handle(request: NextRequest) {
 			return result ? reply(200, result) : reply(400);
 		}
 
-		const { assignedToMe } = parsed.value;
+		const { assignedToMe, labelId } = parsed.value;
 		let result: Awaited<ReturnType<typeof queryInbox>>;
 		if (
 			kind === "list" &&
@@ -188,6 +238,7 @@ async function handle(request: NextRequest) {
 			query.trim().split(/\s+/).length <= 20 &&
 			typeof unreadOnly === "boolean" &&
 			(assignedToMe === undefined || typeof assignedToMe === "boolean") &&
+			(labelId === undefined || uuid(labelId)) &&
 			typeof offset === "number" &&
 			Number.isSafeInteger(offset) &&
 			offset >= 0 &&
@@ -199,6 +250,7 @@ async function handle(request: NextRequest) {
 				query,
 				unreadOnly,
 				assignedToMe: assignedToMe === true,
+				labelId: labelId as string | undefined,
 				offset,
 			});
 		} else if (kind === "folders")

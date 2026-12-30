@@ -329,6 +329,10 @@ export const auditEvents = app.table(
 				| "mailbox.configured"
 				| "note.created"
 				| "assignment.changed"
+				| "label.created"
+				| "label.renamed"
+				| "label.deleted"
+				| "message.labels_changed"
 			>()
 			.notNull(),
 		targetId: text("target_id").notNull(),
@@ -345,7 +349,7 @@ export const auditEvents = app.table(
 		),
 		check(
 			"audit_events_action_valid",
-			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed')`,
+			sql`${table.action} IN ('session.created', 'session.revoked', 'sessions.revoked_others', 'user.disabled', 'passkey.registered', 'passkey.removed', 'recovery.rotated', 'mailbox.access_changed', 'user.password_reset', 'team.invited', 'mailbox.configured', 'note.created', 'assignment.changed', 'label.created', 'label.renamed', 'label.deleted', 'message.labels_changed')`,
 		),
 		check(
 			"audit_events_target_bounded",
@@ -498,6 +502,7 @@ export const mailMessages = app.table(
 			.default([]),
 	},
 	(t) => [
+		unique("message_scope_id").on(t.organizationId, t.mailboxId, t.id),
 		unique("message_provider_key").on(
 			t.organizationId,
 			t.mailboxId,
@@ -680,5 +685,85 @@ export const messageAssignments = app.table(
 			foreignColumns: [mailboxes.organizationId, mailboxes.id],
 		}).onDelete("cascade"),
 		check("message_assignment_version", sql`${t.version}>0`),
+	],
+);
+
+export const mailboxLabels = app.table(
+	"mailbox_labels",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		name: text("name").notNull(),
+		nameKey: text("name_key").notNull(),
+		version: integer("version").notNull().default(1),
+	},
+	(t) => [
+		unique("mailbox_label_scope_id").on(t.organizationId, t.mailboxId, t.id),
+		unique("mailbox_label_name").on(t.organizationId, t.mailboxId, t.nameKey),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
+		check(
+			"mailbox_label_name_bounded",
+			sql`char_length(${t.name}) between 1 and 64 AND char_length(${t.nameKey}) between 1 and 64`,
+		),
+		check("mailbox_label_version", sql`${t.version}>0`),
+	],
+);
+export const messageLabels = app.table(
+	"message_labels",
+	{
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		messageId: uuid("message_id").notNull(),
+		labelId: uuid("label_id").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.messageId, t.labelId] }),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.messageId],
+			foreignColumns: [
+				mailMessages.organizationId,
+				mailMessages.mailboxId,
+				mailMessages.id,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId, t.labelId],
+			foreignColumns: [
+				mailboxLabels.organizationId,
+				mailboxLabels.mailboxId,
+				mailboxLabels.id,
+			],
+		}).onDelete("cascade"),
+		index("message_labels_filter").on(
+			t.organizationId,
+			t.mailboxId,
+			t.labelId,
+			t.messageId,
+		),
+	],
+);
+
+// Successful mutation receipts confirm retries without replaying later state changes.
+export const labelOperations = app.table(
+	"label_operations",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		actorId: uuid("actor_id").notNull(),
+		payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.organizationId, t.mailboxId],
+			foreignColumns: [mailboxes.organizationId, mailboxes.id],
+		}).onDelete("cascade"),
 	],
 );

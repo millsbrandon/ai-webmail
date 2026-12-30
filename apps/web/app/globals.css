@@ -2456,3 +2456,70 @@ input:focus-visible {
 	font-size: 12px;
 	overflow-wrap: anywhere;
 }
+
+.message-labels {
+	padding: 12px;
+	border-bottom: 1px solid var(--border-decorative);
+	overflow-wrap: anywhere;
+}
+.message-label-options,
+.message-label-editor {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.stored-inbox .message-labels label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.stored-inbox .message-label-editor label {
+	flex-direction: column;
+	align-items: stretch;
+	flex: 1 1 180px;
+	min-width: 0;
+}
+.stored-inbox .mail-reader .message-label-editor input,
+.stored-inbox .mail-reader .message-label-editor select {
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+	color: var(--text);
+	background: var(--surface);
+	border: 1px solid var(--border-control);
+	border-radius: 8px;
+	font-size: 16px;
+	padding: 8px;
+}
+.stored-inbox .mail-reader .message-label-options input {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+}
+
+.stored-inbox .label-filter {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	flex: 1 1 100%;
+	min-width: 0;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+.stored-inbox .stored-filter .label-filter select {
+	flex: none;
+	height: 44px;
+	min-width: 0;
+	width: 100%;
+	min-height: 44px;
+	border: 1px solid var(--border-control);
+	border-radius: 8px;
+	padding: 8px;
+	color: var(--text);
+	background: var(--surface);
+	font-size: 16px;
+}
