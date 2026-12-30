@@ -29,7 +29,8 @@
 		"./learning-authorization": "./src/learning-authorization.ts",
 		"./context-evidence": "./src/context-evidence.ts",
 		"./context-category": "./src/context-category.ts",
-		"./source-privacy": "./src/source-privacy.ts"
+		"./source-privacy": "./src/source-privacy.ts",
+		"./reviewed-capture": "./src/reviewed-capture.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",

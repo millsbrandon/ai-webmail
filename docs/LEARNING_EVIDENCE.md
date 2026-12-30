@@ -96,3 +96,10 @@ Newer legal/revoked decisions and conflicting latest records cannot be hidden by
 selecting an older customer version. See [context evidence and decisions](CONTEXT_CATEGORY_DECISIONS.md).
 A category completeness assertion alone never establishes the other snapshot
 requirements or permission to learn, call a model, or send.
+
+The disconnected reviewed-capture service now assembles these outbound snapshots
+under the same transaction that persists an explicit selected-fragment candidate.
+See [capture contract](REVIEWED_CANDIDATE_CAPTURE.md). Exact outbound duplicates
+check current source/category/grant/rule/review/acceptance eligibility before their
+duplicate outcome; a canonical event never grants permission to capture again.
+Inbound observations remain evidence-only and unconnected to runtime learning.

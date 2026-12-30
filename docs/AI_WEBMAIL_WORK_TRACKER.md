@@ -3266,3 +3266,47 @@ remote tree verification precede publication. Independent final review is clear.
 Next increment combines trusted assembly and capture in one transaction, avoiding
 a transferable stale eligibility snapshot; candidate revisions must bind exact
 assessment/fragment identities and never gain authority merely by capture.
+
+
+### W25 reviewed candidate capture — 30 December 2026
+
+PR97 `36aed63f27a6e8650c3a62d6064ee78e752a262f` passed exact push
+[CI 52757953104](https://github.com/millsbrandon/ai-webmail/actions/runs/52757953104).
+Trusted assembly and explicit capture now share one mailbox transaction, keeping
+permission/proof locks through storage. Canonical accepted-send events retain
+exact payload/review/attempt/acknowledgement and evidence-only observation links.
+Only selected text and bounded provenance enter pending candidate revisions.
+See [capture contract](REVIEWED_CANDIDATE_CAPTURE.md).
+
+Each candidate revision binds an exact assessment/fragment. Sharing B hides old
+candidate A until B is explicitly captured under the same canonical event. Old
+receipts return identifiers without restoring visibility. Current owner/read and
+exact latest sharing bindings gate owner reads. Source-private capture is allowed
+only to the original authorized sender and never appears in the owner queue.
+The pure evaluator now checks current eligibility before a duplicate outcome.
+
+Tests cover actual grant/withdrawal lock waits, racing exact captures, A→B fragment
+revision identity, source deletion, policy/category changes, both seeded capture
+limits and privacy withdrawal, and a storage wait crossing expiry. The latter
+rolls back observation/event/revision/receipt together. Retention tests exposed
+NO ACTION ordering during organization cleanup; migration0058 adds cascades from
+retained assessment/observation to their derived records. Applied0057 was not
+rewritten. Source-only deletion retains explicit evidence. Independent final
+review found no remaining blocker after these concrete regressions.
+
+Fresh/upgraded isolated databases have 59 migrations; production remains W23/48.
+No runtime learning, model/extraction, factual promotion or outbound send is
+activated. W25 remains the sole active task, 15/40 complete. Structured fact
+extraction/review, authority/scoping and promotion/history remain next; a pending
+fragment is neither a policy nor an accepted price. Final regression/publication
+results follow.
+
+Final validation: 133 unit tests, 95 integration tests and 39 browser scenarios
+passed (one existing opt-in skip). Lint/typecheck, web/worker builds and all 59
+fresh/upgraded migrations passed. A second formatter pass corrected generated
+layout in the expanded test before the final lint pass. Historical screenshots
+were restored; no UI change is claimed. History secret scan passed 124 commits;
+staged scan and exact remote tree verification precede publication. Independent
+final review is clear. Next: bounded structured fact proposals and exact evidence
+quotes, preserving uncertainty, audience/venue scope, exceptions and source
+withdrawal without silently promoting selected text into factual authority.
