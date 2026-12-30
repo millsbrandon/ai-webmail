@@ -18,13 +18,19 @@ import {
 	wireReferences,
 } from "@ai-webmail/domain/mail-reply";
 import type { ImapFlow } from "imapflow";
+import { readThreadHeaders } from "./read-thread-headers";
 import { withMailbox } from "./transport";
 
 export async function readInbox(
 	client: ImapFlow,
 	previous?: StoredImportFolder,
 	path = "INBOX",
-	budget: { bytes: number; downloads: number; headers?: number } = {
+	budget: {
+		bytes: number;
+		downloads: number;
+		headers?: number;
+		threadHeaders?: number;
+	} = {
 		bytes: 0,
 		downloads: 0,
 	},
@@ -81,20 +87,30 @@ export async function readInbox(
 			references: wireReferences(row.envelope?.inReplyTo),
 		};
 		if (prior?.contentHash) {
-			if (
-				prior.replyHeaders?.addressesComplete === undefined &&
-				(budget.headers ?? 0) < 100
-			) {
-				headerUpdates.set(uid, {
-					...envelopeHeaders,
-					// Envelopes lack References. Never replace prior MIME evidence
-					// with the partial parent field during address backfill.
-					references:
-						prior.replyHeaders?.references ?? envelopeHeaders.references,
-					...(prior.replyHeaders?.threadEvidence
-						? { threadEvidence: prior.replyHeaders.threadEvidence }
-						: {}),
-				});
+			const needsAddresses =
+				prior.replyHeaders?.addressesComplete === undefined;
+			const needsThread =
+				!prior.replyHeaders?.threadEvidence && (budget.threadHeaders ?? 0) < 20;
+			if ((needsAddresses || needsThread) && (budget.headers ?? 0) < 100) {
+				let updated = needsAddresses
+					? {
+							...envelopeHeaders,
+							// Envelopes lack References; preserve existing full MIME evidence.
+							references:
+								prior.replyHeaders?.references ?? envelopeHeaders.references,
+							...(prior.replyHeaders?.threadEvidence
+								? { threadEvidence: prior.replyHeaders.threadEvidence }
+								: {}),
+						}
+					: { ...(prior.replyHeaders ?? envelopeHeaders) };
+				if (needsThread) {
+					budget.threadHeaders = (budget.threadHeaders ?? 0) + 1;
+					updated = {
+						...updated,
+						threadEvidence: await readThreadHeaders(client, uid),
+					};
+				}
+				headerUpdates.set(uid, updated);
 				budget.headers = (budget.headers ?? 0) + 1;
 			}
 			messages.push({ ...prior, flags, size });

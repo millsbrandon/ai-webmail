@@ -291,7 +291,7 @@ test("legacy reply metadata backfill shares a bounded budget without downloading
 			throw Error("Known bodies must not be downloaded");
 		},
 	} as unknown as ImapFlow;
-	const budget = { bytes: 0, downloads: 0, headers: 0 };
+	const budget = { bytes: 0, downloads: 0, headers: 0, threadHeaders: 20 };
 	const previous = { path: "INBOX", uidValidity: 1, uidNext: 151, messages };
 	const first = await readInbox(client, previous, "INBOX", budget);
 	assert.equal(first.headerUpdates?.size, 100);
@@ -377,4 +377,74 @@ test("legacy address backfill preserves full MIME references and explicit parent
 	]);
 	assert.deepEqual(result.headerUpdates?.get(1)?.threadEvidence, evidence);
 	assert.equal(result.headerUpdates?.get(1)?.addressesComplete, true);
+});
+
+test("historical header recovery shares its cap across folders and never re-fetches recorded evidence", async () => {
+	const messages = Array.from({ length: 25 }, (_, i) => ({
+		uid: i + 1,
+		size: 100,
+		flags: [],
+		messageId: `${i}@x`,
+		contentHash: "a".repeat(64),
+		importReason: "initial_history" as const,
+		replyHeaders: {
+			addressesComplete: true,
+			messageId: `${i}@x`,
+			replyTo: [],
+			to: [],
+			cc: [],
+			references: [],
+		},
+	}));
+	let fetched = 0;
+	const client = {
+		mailboxOpen: async () => ({
+			exists: 25,
+			uidNext: 26,
+			uidValidity: 1n,
+			readOnly: true,
+		}),
+		fetchAll: async () => messages.map((row) => ({ ...row, flags: new Set() })),
+		fetchOne: async (
+			uid: string,
+			query: { source?: unknown; bodyParts?: unknown },
+		) => {
+			assert.equal(query.source, undefined);
+			assert(query.bodyParts);
+			fetched++;
+			return {
+				uid: Number(uid),
+				headers:
+					Number(uid) === 25
+						? Buffer.alloc(65537, 65)
+						: Buffer.from(`Message-ID: <${uid}@x>\r\n\r\n`),
+			};
+		},
+	} as unknown as ImapFlow;
+	const previous = { path: "INBOX", uidValidity: 1, uidNext: 26, messages };
+	const budget = { bytes: 0, downloads: 0, headers: 0, threadHeaders: 0 };
+	const first = await readInbox(client, previous, "INBOX", budget);
+	assert.equal(fetched, 20);
+	assert.equal(first.headerUpdates?.size, 20);
+	assert.equal(first.headerUpdates?.get(25)?.threadEvidence?.truncated, true);
+	assert.equal(budget.bytes, 0);
+	assert.equal(budget.downloads, 0);
+	const nextFolder = await readInbox(
+		client,
+		{ ...previous, path: "Sent" },
+		"Sent",
+		budget,
+	);
+	assert.equal(nextFolder.headerUpdates?.size, 0);
+	assert.equal(fetched, 20);
+	const updated = {
+		...previous,
+		messages: messages.map((row) => ({
+			...row,
+			replyHeaders: first.headerUpdates?.get(row.uid) ?? row.replyHeaders,
+		})),
+	};
+	const next = await readInbox(client, updated);
+	assert.equal(next.headerUpdates?.size, 5);
+	assert.equal(fetched, 25);
 });

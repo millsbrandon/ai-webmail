@@ -15,12 +15,14 @@ import { createDatabase } from "@ai-webmail/db/client";
 import { importInbox } from "@ai-webmail/domain/inbox-import";
 import { draftRetireClient } from "./draft-retire-client";
 import { syncTestInbox } from "./read-inbox";
+import { readThreadHeaders } from "./read-thread-headers";
 import { retireDraftCopy } from "./retire-draft";
 import { deliverMessage, verifyMailbox, withMailbox } from "./transport";
 
 const dir = mkdtempSync(join(tmpdir(), "mail-fixture-"));
 const auth = { user: "fixture@example.test", pass: randomUUID() };
 const commands: string[] = [];
+const headerCommands: string[] = [];
 const servers: Server[] = [];
 const sockets = new Set<Socket>();
 let fixture: { imapPort: number; smtpPort: number; ca: Buffer };
@@ -134,6 +136,15 @@ before(async () => {
 					const read = verb === "EXAMINE" ? "READ-ONLY" : "READ-WRITE";
 					s.write(
 						`* FLAGS (\\Seen \\Draft \\Deleted)\r\n* ${draftExists ? 2 : 1} EXISTS\r\n* OK [PERMANENTFLAGS (\\Seen \\Draft \\Deleted)] flags\r\n* OK [UIDVALIDITY 42] valid\r\n* OK [UIDNEXT 3] next\r\n${tag} OK [${read}] open\r\n`,
+					);
+					return;
+				}
+				if (verb === "UID" && line.includes("BODY.PEEK[HEADER]")) {
+					headerCommands.push(line);
+					assert.match(line, / UID FETCH 1 .*BODY\.PEEK\[HEADER\]<0\.65537>/);
+					const headers = raw.slice(0, raw.indexOf("\r\n\r\n") + 4);
+					s.write(
+						`* 1 FETCH (UID 1 BODY[HEADER]<0> {${Buffer.byteLength(headers)}}\r\n${headers})\r\n${tag} OK headers\r\n`,
 					);
 					return;
 				}
@@ -514,4 +525,19 @@ test("draft retirement emits only exact UID EXPUNGE and stops when UIDPLUS disap
 	} finally {
 		draftMode = "off";
 	}
+});
+
+test("pinned IMAP adapter emits bounded read-only HEADER PEEK and decodes its response", async () => {
+	const before = headerCommands.length;
+	const result = await withMailbox(
+		auth,
+		async (client) => {
+			await client.mailboxOpen("INBOX", { readOnly: true });
+			return readThreadHeaders(client, 1);
+		},
+		fixture,
+	);
+	assert.equal(headerCommands.length, before + 1);
+	assert.equal(result.complete, true);
+	assert.equal(result.messageId, "one@example.test");
 });
