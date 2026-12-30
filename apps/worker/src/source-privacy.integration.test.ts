@@ -54,6 +54,7 @@ import {
 	readSharedSourceFragment,
 } from "@ai-webmail/domain/source-privacy";
 import { and, eq, sql } from "drizzle-orm";
+import { exerciseDefaultApproval } from "./default-approval.integration-fixture";
 import {
 	prepareReviewedSubmission,
 	recordSubmissionAcknowledgement,
@@ -949,6 +950,18 @@ test("reviewed evidence, capture and fact proposals preserve privacy, authority 
 				})
 			).status,
 			409,
+		);
+		assert(candidateA.revisionId);
+		await exerciseDefaultApproval(
+			db,
+			pool,
+			ownerActor,
+			actor,
+			box,
+			source.id,
+			consentScope,
+			candidateA.revisionId,
+			proposedContent(selected),
 		);
 		const fragmentB = Array.from(selected).slice(2).join("");
 		const selectB = {

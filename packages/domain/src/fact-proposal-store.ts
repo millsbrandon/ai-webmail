@@ -280,6 +280,7 @@ export async function readFactProposal(
 		return {
 			status: 200,
 			proposalId,
+			intentId: revision.intentId,
 			revisionId: revision.id,
 			version: revision.version,
 			state: "pending_review" as const,

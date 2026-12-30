@@ -3481,3 +3481,34 @@ review is clear. Next is default-only explicit fact approval, followed by scoped
 authoritative calendar evidence and a transactional selection adapter. Missing
 calendar evidence will never mean “no event.” W25 remains sole active task;
 15/40 complete. Production remains W23/48; no sends or model calls occurred.
+
+
+### W25 default-only explicit fact approval — in progress
+
+Consent checkpoint PR102 is published as
+`d9a29fc76301625301205dd29f7f68932b32de71`; exact push
+[CI 52767901720](https://github.com/millsbrandon/ai-webmail/actions/runs/52767901720) passed.
+Continue W25 with explicit interpretation/scope/validity/source-authority
+confirmation, current proposal/consent/delegation bindings, immutable ancestry
+and separate private approval values. Metadata heads and permanent node
+revocation tombstones prevent retention from restoring permission. This is
+disconnected default-policy approval only; event calendar and transactional
+selection remain separate prerequisites. Migration 0062 is applied locally
+(63 total), not production. Focused validation and independent review follow.
+
+[Default approval contract](DEFAULT_APPROVAL.md) now documents the implementation
+and retention boundaries. Three new grouped pure tests and the extended synthetic
+accepted-send integration pass, including actual owner revocation/storage expiry
+waits, evidence replacement, history gaps, future successors and cap-preserving
+revocation. Full typecheck passed. Independent final review found no remaining
+blocker within disconnected default approval and owner review. Broad regression,
+fresh migration and publication checks are running.
+
+Validation: `npm run test:unit` passed 152 tests; `npm run test:integration`
+passed 96; single-worker Chromium passed 39 with one existing skip. Lint,
+full typecheck, web/worker builds and a fresh isolated 63-migration restore
+passed. No UI changed; generated historical screenshots were restored. Final
+independent review is clear. W25 remains sole active task, 15/40 complete;
+production stays W23/48. Next is owner-attested authoritative calendar coverage
+with explicit no-event dates, bounded freshness and current attester permission.
+No model requests, provider writes, external sends or production changes.
