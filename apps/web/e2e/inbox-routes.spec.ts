@@ -376,7 +376,7 @@ test("authorized inbox URLs survive reload/history and preserve open edits", asy
 		await expect(page.locator(".unified-conversation")).toHaveCount(50);
 		const unifiedEvidence = resolve("../../docs/evidence/W18-unified-inbox");
 		await mkdir(unifiedEvidence, { recursive: true });
-		for (const width of [280, 320, 390, 768, 1440])
+		for (const width of [280, 320, 360, 375, 390, 414, 430, 768, 1440])
 			for (const colorScheme of ["light", "dark"] as const) {
 				await page.setViewportSize({ width, height: 820 });
 				await page.emulateMedia({ colorScheme });
@@ -398,6 +398,46 @@ test("authorized inbox URLs survive reload/history and preserve open edits", asy
 					});
 				}
 			}
+		for (const viewport of [
+			{ width: 568, height: 320 },
+			{ width: 844, height: 390 },
+			{ width: 320, height: 430 },
+		]) {
+			await page.setViewportSize(viewport);
+			await page.evaluate(() =>
+				document.documentElement.style.setProperty("--mail-safe-left", "20px"),
+			);
+			await page.evaluate(() =>
+				document.documentElement.style.setProperty("--mail-safe-right", "20px"),
+			);
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+			expect(
+				await page
+					.locator(".unified-inbox button,.unified-inbox input")
+					.evaluateAll((controls) =>
+						controls.every((control) => {
+							const rect = control.getBoundingClientRect();
+							return rect.left >= 0 && rect.right <= innerWidth;
+						}),
+					),
+			).toBe(true);
+		}
+		await page.evaluate(() => {
+			document.documentElement.style.removeProperty("--mail-safe-left");
+			document.documentElement.style.removeProperty("--mail-safe-right");
+			document.documentElement.style.fontSize = "200%";
+		});
+		await page.setViewportSize({ width: 320, height: 820 });
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		).toBe(true);
+		await page.evaluate(() => (document.documentElement.style.fontSize = ""));
 		await page.goto(`/inbox?mailbox=${b}`);
 		await expect(page.locator(".mail-thread-link")).toHaveCount(1);
 		await db
