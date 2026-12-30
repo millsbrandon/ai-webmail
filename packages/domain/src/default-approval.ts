@@ -520,9 +520,23 @@ export async function readDefaultApproval(
 		if (!approval || decisions.some((d) => d.action === "revoke"))
 			return { status: 404 };
 		const [v] = await tx
-			.select()
+			.select({
+				approverId: policyApprovalValues.approverId,
+				expiresAt: policyApprovalValues.expiresAt,
+				proposalId: policyApprovalValues.proposalId,
+				proposalRevisionId: policyApprovalValues.proposalRevisionId,
+				candidateRevisionId: policyApprovalValues.candidateRevisionId,
+				assessmentId: policyApprovalValues.assessmentId,
+				intentId: policyApprovalValues.intentId,
+				sourceReviewerId: policyApprovalValues.sourceReviewerId,
+				authorityId: policyApprovalValues.authorityId,
+				consentId: policyApprovalValues.consentId,
+				timezone: policyApprovalValues.timezone,
+				cutoffMinute: policyApprovalValues.cutoffMinute,
+			})
 			.from(policyApprovalValues)
-			.where(eq(policyApprovalValues.factId, factId));
+			.where(eq(policyApprovalValues.factId, factId))
+			.for("share");
 		if (
 			!v ||
 			v.approverId !== approval.actorId ||
@@ -544,8 +558,6 @@ export async function readDefaultApproval(
 		if (
 			!fact ||
 			decisionScopeDigest(fact.scope) !== h.scopeDigest ||
-			fact.valueMinor !== v.valueMinor ||
-			fact.confidence !== v.confidence ||
 			fact.validFrom !== node.validFrom.toISOString() ||
 			fact.validUntil !== node.validUntil.toISOString() ||
 			fact.timezone !== v.timezone ||
@@ -587,19 +599,39 @@ export async function readDefaultApproval(
 			);
 		if (expiresAt <= at || node.validUntil <= at || node.declaredAt > at)
 			return { status: 404 };
+		// Current permissions and exact bindings are established before reading the retained price.
+		const [price] = await tx
+			.select({
+				valueMinor: policyApprovalValues.valueMinor,
+				confidence: policyApprovalValues.confidence,
+			})
+			.from(policyApprovalValues)
+			.where(eq(policyApprovalValues.factId, factId));
+		if (
+			!price ||
+			price.valueMinor !== fact.valueMinor ||
+			price.confidence !== fact.confidence ||
+			expiresAt <= (await clock(tx))
+		)
+			return { status: 404 };
 		return {
 			status: 200,
 			reviewOnly: true as const,
 			selectable: false as const,
 			factId,
 			scope,
-			valueMinor: v.valueMinor,
-			confidence: v.confidence,
+			valueMinor: price.valueMinor,
+			confidence: price.confidence,
 			declaredAt: node.declaredAt,
 			validFrom: node.validFrom,
 			validUntil: node.validUntil,
 			supersedes: node.supersedes,
 			expiresAt,
+			timezone: v.timezone,
+			cutoffMinute: v.cutoffMinute,
+			sourceId: v.intentId,
+			evidenceId: v.candidateRevisionId,
+			approvalId: approval.id,
 			proposalRevisionId: v.proposalRevisionId,
 			authorityId: v.authorityId,
 			consentId: v.consentId,

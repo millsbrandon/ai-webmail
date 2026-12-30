@@ -29,6 +29,10 @@ import {
 } from "@ai-webmail/domain/source-consent";
 import { and, eq } from "drizzle-orm";
 import type { Pool } from "pg";
+import {
+	exerciseNoEventFutureTransition,
+	exerciseNoEventSelection,
+} from "./no-event-selection.integration-fixture";
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 /** Reuses only the caller's synthetic accepted-send fixture. No provider or network sends. */
@@ -193,6 +197,7 @@ export async function exerciseDefaultApproval(
 		(await readDefaultApproval(db, sender, box, factId)).status,
 		404,
 	);
+	await exerciseNoEventSelection(db, pool, owner, sender, box, scope, factId);
 	const metadata = await readDefaultApprovalHistory(
 		db,
 		owner,
@@ -482,7 +487,7 @@ export async function exerciseDefaultApproval(
 	const future = await makeProposal({
 		temporal: {
 			...(content.temporal as object),
-			validFrom: new Date(Date.now() + 120000).toISOString(),
+			validFrom: new Date(Date.now() + 3000).toISOString(),
 		},
 	});
 	const race = await Promise.all([
@@ -502,6 +507,16 @@ export async function exerciseDefaultApproval(
 	assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
 	const successor = race.find((r) => r.status === 200)?.factId;
 	assert(successor);
+	await exerciseNoEventFutureTransition(
+		db,
+		pool,
+		owner,
+		sender,
+		box,
+		scope,
+		factId,
+		successor,
+	);
 	const after = await readDefaultApprovalHistory(db, owner, box, scopeDigest);
 	assert.equal(after.nodes?.length, 2);
 	assert.equal(

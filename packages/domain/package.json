@@ -33,6 +33,7 @@
 		"./reviewed-capture": "./src/reviewed-capture.ts",
 		"./fact-proposal": "./src/fact-proposal.ts",
 		"./fact-proposal-store": "./src/fact-proposal-store.ts",
+		"./no-event-selection": "./src/no-event-selection.ts",
 		"./calendar-store": "./src/calendar-store.ts",
 		"./default-approval": "./src/default-approval.ts",
 		"./source-consent": "./src/source-consent.ts",
@@ -40,7 +41,7 @@
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
-		"test:unit": "tsx --test src/calendar-evidence.unit.test.ts src/default-approval.unit.test.ts src/policy-history.unit.test.ts src/fact-proposal.unit.test.ts src/source-selection.unit.test.ts src/followup-condition.unit.test.ts src/send-schedule.unit.test.ts src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts src/mail-recipients.unit.test.ts src/conversation-plan.unit.test.ts src/thread-header-evidence.unit.test.ts src/conversation-merges.unit.test.ts src/knowledge.unit.test.ts src/policy-selection.unit.test.ts src/learning-evidence.unit.test.ts",
+		"test:unit": "tsx --test src/no-event-selection.unit.test.ts src/calendar-evidence.unit.test.ts src/default-approval.unit.test.ts src/policy-history.unit.test.ts src/fact-proposal.unit.test.ts src/source-selection.unit.test.ts src/followup-condition.unit.test.ts src/send-schedule.unit.test.ts src/mailbox-access.unit.test.ts src/mailbox-setup.unit.test.ts src/mail-reconciliation.unit.test.ts src/mail-mime.unit.test.ts src/mail-reply.unit.test.ts src/mail-recipients.unit.test.ts src/conversation-plan.unit.test.ts src/thread-header-evidence.unit.test.ts src/conversation-merges.unit.test.ts src/knowledge.unit.test.ts src/policy-selection.unit.test.ts src/learning-evidence.unit.test.ts",
 		"test:integration": "node --env-file-if-exists=../../.env --import tsx --test src/calendar-store.integration.test.ts src/poll-queue.integration.test.ts src/conversation-store.integration.test.ts src/knowledge.integration.test.ts src/learning-observations.integration.test.ts src/manual-review-proof.integration.test.ts src/learning-authorization.integration.test.ts src/context-evidence.integration.test.ts src/decision-authority.integration.test.ts"
 	},
 	"dependencies": {
