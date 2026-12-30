@@ -414,6 +414,13 @@
 			"when": 1798636942128,
 			"tag": "0058_right_firebird",
 			"breakpoints": true
+		},
+		{
+			"idx": 59,
+			"version": "7",
+			"when": 1798637621285,
+			"tag": "0059_bouncy_wendell_vaughn",
+			"breakpoints": true
 		}
 	]
 }

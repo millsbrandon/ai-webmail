@@ -5,6 +5,7 @@ export type PolicyScope = {
 	organizationId: string;
 	mailboxId: string;
 	venueId: string;
+	audience: string;
 	subject: string;
 	unit: string;
 	currency: string;
@@ -117,6 +118,7 @@ const keys = [
 	"organizationId",
 	"mailboxId",
 	"venueId",
+	"audience",
 	"subject",
 	"unit",
 	"currency",

@@ -10,6 +10,7 @@ const scope = {
 	organizationId: "org",
 	mailboxId: "box",
 	venueId: "venue",
+	audience: "general_public",
 	subject: "synthetic_locker",
 	unit: "locker",
 	currency: "USD",
@@ -345,4 +346,15 @@ test("future successors and corroborating facts preserve deterministic evidence"
 		status: "review",
 		reason: "broken_history",
 	});
+});
+
+test("policy scope includes audience and never crosses public and restricted prices", () => {
+	const input = fixture();
+	input.facts = [fact("staff-only", 500, { audience: "staff" })];
+	assert.equal(selectPolicy(input).status, "review");
+	input.facts = [
+		fact("public", 1500),
+		fact("staff-only", 500, { audience: "staff" }),
+	];
+	assert.equal(selectPolicy(input).status, "review"); // Repository must supply the exact scoped set, not silently mix audiences.
 });

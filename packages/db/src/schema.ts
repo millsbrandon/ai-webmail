@@ -2185,3 +2185,64 @@ export const reviewedCaptureReceipts = app.table(
 		check("reviewed_capture_hash", sql`${t.requestHash} ~ '^[a-f0-9]{64}$'`),
 	],
 );
+
+export const factProposalRevisions = app.table(
+	"fact_proposal_revisions",
+	{
+		id: uuid("id").primaryKey(),
+		organizationId: uuid("organization_id").notNull(),
+		mailboxId: uuid("mailbox_id").notNull(),
+		proposalId: uuid("proposal_id").notNull(),
+		version: integer("version").notNull(),
+		intentId: uuid("intent_id").notNull(),
+		candidateRevisionId: uuid("candidate_revision_id").notNull(),
+		actorId: uuid("actor_id")
+			.notNull()
+			.references(() => users.id),
+		requestHash: text("request_hash").notNull(),
+		reason: text("reason").notNull(),
+		state: text("state", { enum: ["pending_review", "withdrawn"] }).notNull(),
+		terminal: boolean("terminal").notNull().default(false),
+		content: jsonb("content").$type<unknown>(),
+		contentDigest: text("content_digest"),
+		quoteText: text("quote_text"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.default(sql`clock_timestamp()`),
+	},
+	(t) => [
+		unique("fact_proposal_scope_id").on(t.organizationId, t.mailboxId, t.id),
+		unique("fact_proposal_version").on(
+			t.organizationId,
+			t.mailboxId,
+			t.proposalId,
+			t.version,
+		),
+		foreignKey({
+			name: "fact_proposal_review",
+			columns: [t.organizationId, t.mailboxId, t.intentId],
+			foreignColumns: [
+				manualReviewProofs.organizationId,
+				manualReviewProofs.mailboxId,
+				manualReviewProofs.intentId,
+			],
+		}).onDelete("cascade"),
+		foreignKey({
+			name: "fact_proposal_candidate",
+			columns: [t.organizationId, t.mailboxId, t.candidateRevisionId],
+			foreignColumns: [
+				reviewedCandidateRevisions.organizationId,
+				reviewedCandidateRevisions.mailboxId,
+				reviewedCandidateRevisions.id,
+			],
+		}).onDelete("cascade"),
+		check(
+			"fact_proposal_identity",
+			sql`${t.version}>0 and ${t.requestHash} ~ '^[a-f0-9]{64}$' and octet_length(${t.reason}) between 1 and 1000 and (not ${t.terminal} or ${t.state}='withdrawn')`,
+		),
+		check(
+			"fact_proposal_content",
+			sql`(${t.state}='pending_review' and ${t.content} is not null and jsonb_typeof(${t.content})='object' and octet_length(${t.content}::text)<=16384 and ${t.contentDigest} is not null and ${t.contentDigest} ~ '^[a-f0-9]{64}$' and ${t.quoteText} is not null and octet_length(${t.quoteText}) between 1 and 2048) or (${t.state}='withdrawn' and ${t.content} is null and ${t.contentDigest} is null and ${t.quoteText} is null)`,
+		),
+	],
+);
