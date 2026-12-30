@@ -2,6 +2,10 @@ import {
 	type SendAttachment,
 	validAttachments,
 } from "@ai-webmail/domain/mail-draft";
+import {
+	newSendScheduleAllowed,
+	parseSendSchedule,
+} from "@ai-webmail/domain/send-schedule";
 
 export {
 	type SendAttachment,
@@ -15,7 +19,7 @@ import {
 	getAccessibleMailbox,
 	type MailboxActor,
 } from "@ai-webmail/domain/mailbox-access";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 export function validSend(v: Record<string, unknown>) {
 	return (
 		typeof v.id === "string" &&
@@ -35,14 +39,36 @@ export async function queueSend(
 	mailboxId: string,
 	input: Record<string, unknown>,
 ) {
-	if (!validSend(input)) return null;
+	const scheduledAt = parseSendSchedule(input.scheduledAt);
+	if (!validSend(input) || scheduledAt === undefined) return null;
 	return db.transaction(async (tx) => {
 		if (!(await getAccessibleMailbox(tx, actor, mailboxId, "send", true)))
+			return null;
+		const [existing] = await tx
+			.select({ id: outbox.id })
+			.from(outbox)
+			.where(
+				and(
+					eq(outbox.id, input.id as string),
+					eq(outbox.organizationId, actor.organizationId),
+					eq(outbox.mailboxId, mailboxId),
+					eq(outbox.userId, actor.userId),
+				),
+			);
+		const clock = await tx.execute<{ now: Date }>(
+			sql`select clock_timestamp() as now`,
+		);
+		if (
+			!existing &&
+			!newSendScheduleAllowed(scheduledAt, new Date(clock.rows[0].now))
+		)
 			return null;
 		await tx
 			.insert(outbox)
 			.values({
 				id: input.id as string,
+				scheduledAt,
+				createdAt: sql`clock_timestamp()`,
 				...actor,
 				mailboxId,
 				recipient: input.recipient as string,
@@ -66,6 +92,7 @@ export async function queueSend(
 			);
 		if (
 			!row ||
+			row.scheduledAt?.getTime() !== scheduledAt?.getTime() ||
 			row.recipient !== input.recipient ||
 			row.cc !== (input.cc ?? "") ||
 			row.bcc !== (input.bcc ?? "") ||
@@ -94,7 +121,14 @@ export async function outgoing(
 	actor: MailboxActor,
 	mailboxId: string,
 	cancelId?: string,
+	beforeId?: unknown,
 ) {
+	if (
+		beforeId !== undefined &&
+		(typeof beforeId !== "string" ||
+			!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(beforeId))
+	)
+		return null;
 	return db.transaction(async (tx) => {
 		if (!(await getAccessibleMailbox(tx, actor, mailboxId, "send", true)))
 			return null;
@@ -111,6 +145,13 @@ export async function outgoing(
 				.returning({ id: outbox.id });
 			return { cancelled: !!cancelled };
 		}
+		if (beforeId) {
+			const [cursor] = await tx
+				.select({ id: outbox.id })
+				.from(outbox)
+				.where(and(scope, eq(outbox.id, beforeId as string)));
+			if (!cursor) return null;
+		}
 		const rows = await tx
 			.select({
 				id: outbox.id,
@@ -119,11 +160,22 @@ export async function outgoing(
 				state: outbox.state,
 				deliveryResult: outbox.deliveryResult,
 				createdAt: outbox.createdAt,
+				scheduledAt: outbox.scheduledAt,
 			})
 			.from(outbox)
-			.where(scope)
-			.orderBy(desc(outbox.createdAt))
-			.limit(50);
-		return { rows };
+			.where(
+				and(
+					scope,
+					beforeId
+						? sql`(${outbox.createdAt}, ${outbox.id}) < (select cursor.created_at, cursor.id from app.outbox cursor where cursor.id = ${beforeId}::uuid)`
+						: undefined,
+				),
+			)
+			.orderBy(desc(outbox.createdAt), desc(outbox.id))
+			.limit(51);
+		return {
+			rows: rows.slice(0, 50),
+			next: rows.length > 50 ? rows[49].id : null,
+		};
 	});
 }

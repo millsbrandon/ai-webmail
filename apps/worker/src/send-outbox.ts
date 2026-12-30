@@ -1,12 +1,13 @@
 import type { createDatabase } from "@ai-webmail/db/client";
 import { outbox } from "@ai-webmail/db/schema";
 import { getAccessibleMailbox } from "@ai-webmail/domain/mailbox-access";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { PollAccount } from "./live-poll";
 import { deliverMessage } from "./transport";
 export async function sendNext(
 	database: ReturnType<typeof createDatabase>,
 	account: PollAccount,
+	deliver: typeof deliverMessage = deliverMessage,
 ) {
 	await database.db
 		.update(outbox)
@@ -16,7 +17,7 @@ export async function sendNext(
 				eq(outbox.organizationId, account.organizationId),
 				eq(outbox.mailboxId, account.mailboxId),
 				eq(outbox.state, "submitting"),
-				lte(outbox.createdAt, new Date(Date.now() - 300000)),
+				sql`coalesce(${outbox.submissionStartedAt}, ${outbox.createdAt}) <= clock_timestamp() - interval '5 minutes'`,
 			),
 		);
 	const row = await database.db.transaction(async (tx) => {
@@ -28,10 +29,11 @@ export async function sendNext(
 					eq(outbox.mailboxId, account.mailboxId),
 					eq(outbox.organizationId, account.organizationId),
 					eq(outbox.state, "queued"),
-					lte(outbox.createdAt, new Date(Date.now() - 10000)),
+					sql`${outbox.createdAt} <= clock_timestamp() - interval '10 seconds'`,
+					sql`(${outbox.scheduledAt} is null or ${outbox.scheduledAt} <= clock_timestamp())`,
 				),
 			)
-			.orderBy(outbox.createdAt)
+			.orderBy(outbox.createdAt, outbox.id)
 			.limit(1)
 			.for("update", { skipLocked: true });
 		if (!r) return;
@@ -51,7 +53,7 @@ export async function sendNext(
 		}
 		await tx
 			.update(outbox)
-			.set({ state: "submitting" })
+			.set({ state: "submitting", submissionStartedAt: sql`clock_timestamp()` })
 			.where(eq(outbox.id, r.id));
 		return r;
 	});
@@ -63,7 +65,7 @@ export async function sendNext(
 		sentCopySaved: boolean;
 	} | null = null;
 	try {
-		const result = await deliverMessage(
+		const result = await deliver(
 			account,
 			row.recipient,
 			row.subject,
